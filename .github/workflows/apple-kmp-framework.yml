@@ -2,6 +2,18 @@ name: Apple KMP framework (manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted macOS runner label to test
+        required: true
+        type: choice
+        default: xcode-27
+        options:
+          - xcode-27
+          - macos-26-intel
+          - macos-15-intel
+          - macos-26
+          - macos-15
 
 permissions:
   contents: read
@@ -12,27 +24,57 @@ concurrency:
 
 jobs:
   ios-arm64-framework:
-    name: iOS device framework (ARM64)
-    runs-on: xcode-27
-    timeout-minutes: 60
+    name: iOS device framework (ARM64) on ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Verify Xcode 27 and ARM64 build host
+      - name: Record and validate macOS host
+        shell: bash
         run: |
           set -euo pipefail
-          test "$(uname -m)" = "arm64"
-          xcodebuild -version | tee "$RUNNER_TEMP/xcode-version.txt"
-          grep -q '^Xcode 27\.' "$RUNNER_TEMP/xcode-version.txt"
+          mkdir -p "$RUNNER_TEMP/apple-runner"
+          {
+            echo "runner_label=${{ inputs.runner }}"
+            echo "architecture=$(uname -m)"
+            echo "cpu_count=$(sysctl -n hw.ncpu)"
+            echo "memory_bytes=$(sysctl -n hw.memsize)"
+            echo "macos_version=$(sw_vers -productVersion)"
+            echo "xcode_version=$(xcodebuild -version | head -n 1)"
+            xcodebuild -showsdks
+          } | tee "$RUNNER_TEMP/apple-runner/runner-details.txt"
+
           xcodebuild -showsdks | grep -q 'iOS'
+          case "${{ inputs.runner }}" in
+            xcode-27)
+              test "$(uname -m)" = "arm64"
+              xcodebuild -version | grep -q '^Xcode 27\.'
+              ;;
+            macos-*-intel)
+              test "$(uname -m)" = "x86_64"
+              ;;
+            macos-*)
+              test "$(uname -m)" = "arm64"
+              ;;
+          esac
           echo "Kotlin target: iosArm64 (device)"
+          echo "Kotlin 2.5.0 officially lists Xcode 27.0; non-Xcode-27 runs are diagnostic compatibility attempts."
 
       - name: Set up JDK
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Verify JDK 21
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version 2>&1 | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
+          java -version 2>&1 | grep -qE 'version "21([.]|")'
+          echo "java_home=$JAVA_HOME" | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
 
       - name: Restore Gradle and Kotlin/Native caches
         uses: actions/cache@v4
@@ -61,5 +103,14 @@ jobs:
         with:
           name: apple-kmp-framework-log
           path: ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Preserve runner details
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-runner-details-${{ inputs.runner }}
+          path: ${{ runner.temp }}/apple-runner/runner-details.txt
           if-no-files-found: ignore
           retention-days: 7
