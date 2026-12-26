@@ -46,3 +46,10 @@
 - 真实执行 `:shared-ui:compileKotlinIosArm64` 和 `:shared-ui:linkDebugFrameworkIosArm64` 均成功；总构建耗时 7m31s，`lipo` 验证 Framework 包含 arm64。Kotlin 2.5.0、AGP 9.4.1、Gradle 9.6.0 与 CMP 1.13.0 均保持。
 - 修正 CMP Material 3 依赖坐标为 KMP 发布物后，无需删除 CardGroup 或简化其 API 即通过 iOS Kotlin 编译。此次证明的是 framework 编译链路，尚未证明 Xcode App、IPA、签名、安装或真机运行。
 - 新增 SwiftUI/UIKit 容器并将原版 CardGroup、Material 3 Expressive 主题及 Sakura 色彩接入 shared UI；workflow 增加 Release framework、Xcode App、unsigned IPA 与 arm64 校验步骤。等待下一次唯一串行 CI 运行验证。
+
+## 2026-12-26 — Release Framework 成功，Xcode Scheme 修正
+
+- Run [`51951863640`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51951863640) 基于提交 `589f73b`，`xcode-27` ARM64 runner 快速分配；Xcode 27.1、iOS SDK 27.1、JDK 21 检查通过。
+- `:shared-ui:compileKotlinIosArm64`、`:shared-ui:linkReleaseFrameworkIosArm64` 均成功；Gradle 报告 `BUILD SUCCESSFUL in 6m55s`，`lipo` 确认 release framework 为 arm64。
+- Xcode App 命令使用 `-target` 和 `-derivedDataPath`，Xcode 要求指定 scheme，故 App 步骤快速以 exit 64 退出；没有 App 或 IPA。保留 runner、Gradle、Xcode logs，具体错误已归档到构建记录。
+- 已添加显式共享 Xcode scheme，workflow 将使用 `xcodebuild -list` 核验 scheme，再通过 `-scheme RikkaHubApple` 编译。下一次单独手动触发用于验证 Xcode App 和 IPA。

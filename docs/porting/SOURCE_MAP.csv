@@ -23,6 +23,7 @@ new,shared-ui/src/iosMain/kotlin/me/rerere/rikkahub/ui/MainViewController.kt,new
 new,iosApp/ContentView.swift,new,created,Host the shared Compose controller through UIViewControllerRepresentable
 new,iosApp/RikkaHubAppleApp.swift,new,created,Define the SwiftUI app lifecycle and window root
 new,iosApp/RikkaHubApple.xcodeproj/project.pbxproj,new,created,Build a no-signing iPhone and iPad app target linked to the static KMP framework
+new,iosApp/RikkaHubApple.xcodeproj/xcshareddata/xcschemes/RikkaHubApple.xcscheme,new,created,Provide an explicit shared Xcode scheme for command-line build and derived-data output
 docs/icon.png,iosApp/Assets.xcassets/AppIcon.appiconset/RikkaHubAppIcon.png,resource-conversion,converted,Use the original repository icon in an Apple app icon asset catalog; license and trademark status remains separately tracked
 source snapshot .github/workflows/daily-build.yml,.github/workflows/daily-build.yml.disabled,kmp-change,disabled,Prevent scheduled builds and APK release actions from running in the Apple port repository
 source snapshot .github/workflows/release.yml,.github/workflows/release.yml.disabled,kmp-change,disabled,Prevent Android tag release and external publishing steps from running in the Apple port repository

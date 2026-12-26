@@ -116,17 +116,19 @@ jobs:
           derived_data="$RUNNER_TEMP/xcode-derived"
           ipa_root="$RUNNER_TEMP/ipa"
           result_bundle="$RUNNER_TEMP/RikkaHubApple.xcresult"
+          xcodebuild -list -project iosApp/RikkaHubApple.xcodeproj 2>&1 | tee "$RUNNER_TEMP/xcode-build.log"
           xcodebuild \
             -project iosApp/RikkaHubApple.xcodeproj \
-            -target RikkaHubApple \
+            -scheme RikkaHubApple \
             -configuration Release \
+            -destination 'generic/platform=iOS' \
             -sdk iphoneos \
             -derivedDataPath "$derived_data" \
             -resultBundlePath "$result_bundle" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY= \
-            2>&1 | tee "$RUNNER_TEMP/xcode-build.log"
+            2>&1 | tee -a "$RUNNER_TEMP/xcode-build.log"
 
           app="$derived_data/Build/Products/Release-iphoneos/RikkaHubApple.app"
           app_executable="$app/RikkaHubApple"
