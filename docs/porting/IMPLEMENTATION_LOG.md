@@ -71,3 +71,9 @@
 - 本次运行期间未改账户预算或启用付费 runner。该 macos-26/Xcode 26.6 端到端成功，但低于 Kotlin 2.5.0 官方列出的 Xcode 27.0 兼容版本；因此记为实测可用配置，不把它标成官方支持矩阵认证。Xcode 27 runner 仍保留用于后续完整链路复验。
 - 将手动 workflow 默认 runner 从 `xcode-27` 改为已证明 Framework→App→IPA 完整成功的 `macos-26`；`xcode-27`、Intel、macos-15 等选项仍保留供单次诊断。没有降级 Kotlin/AGP/Gradle、没有改 Android 原版源码或移除原版 UI 模块。
 - 这一成功只验收构建链路。IPA 是未签名包，尚未验证设备安装、启动、真实聊天功能或完整产品体验。
+
+## 2026-12-26 — iPad 启动崩溃定位与 plist 修复
+
+- 用户提供的 iPadOS 27.2.1 crash report 为启动后约 0.1 秒发生的 `EXC_CRASH / SIGABRT`。`lastExceptionBacktrace` 指向 Compose `androidx.compose.ui.uikit.PlistSanityCheck`，随后栈进入 `ComposeContainer.initializeComposeScene`、`CMPViewController` 和 SwiftUI 的 hosting view；这是 CMP 场景初始化阶段抛出 Kotlin 异常后 abort，不是 arm64 或签名加载失败。
+- 检查 `iosApp/Info.plist` 发现缺少 Compose Multiplatform 要求的 `CADisableMinimumFrameDurationOnPhone`。[JetBrains UIKit integration docs](https://kotlinlang.org/docs/multiplatform/compose-uikit-integration.html) 说明该属性应加入 Info.plist，缺失时 app 会在运行时崩溃。已添加 `<key>CADisableMinimumFrameDurationOnPhone</key><true/>`，并验证 plist XML 和布尔值。
+- 修复提交 `a51bdcf` 已推送到现有 private remote。手动构建 run [`51961253854`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51961253854) 使用 `macos-26`，排队 4m22s 后在没有 Runner step 的情况下取消；这不是构建失败，也没有新 IPA artifact。待 Runner 可分配后再手动重试，届时仍需在 iPad 上安装新 IPA 验证启动。
