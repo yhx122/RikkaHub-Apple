@@ -36,22 +36,29 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/apple-runner"
+          xcode_output="$(xcodebuild -version)"
+          sdk_output="$(xcodebuild -showsdks)"
           {
             echo "runner_label=${{ inputs.runner }}"
             echo "architecture=$(uname -m)"
             echo "cpu_count=$(sysctl -n hw.ncpu)"
             echo "memory_bytes=$(sysctl -n hw.memsize)"
             echo "macos_version=$(sw_vers -productVersion)"
-            xcode_output="$(xcodebuild -version)"
             echo "xcode_version=${xcode_output%%$'\n'*}"
-            xcodebuild -showsdks
+            printf '%s\n' "$sdk_output"
           } | tee "$RUNNER_TEMP/apple-runner/runner-details.txt"
 
-          xcodebuild -showsdks | grep -q 'iOS'
+          if [[ "$sdk_output" != *iOS* ]]; then
+            echo "iOS SDK is not installed" >&2
+            exit 1
+          fi
           case "${{ inputs.runner }}" in
             xcode-27)
               test "$(uname -m)" = "arm64"
-              xcodebuild -version | grep -q '^Xcode 27\.'
+              if [[ "${xcode_output%%$'\n'*}" != Xcode\ 27.* ]]; then
+                echo "Expected Xcode 27, got: ${xcode_output%%$'\n'*}" >&2
+                exit 1
+              fi
               ;;
             macos-*-intel)
               test "$(uname -m)" = "x86_64"
@@ -73,8 +80,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          java -version 2>&1 | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
-          java -version 2>&1 | grep -qE 'version "21([.]|")'
+          java_output="$(java -version 2>&1)"
+          printf '%s\n' "$java_output" | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
+          if [[ "$java_output" != *'version "21'* ]]; then
+            echo "Expected JDK 21" >&2
+            exit 1
+          fi
           echo "java_home=$JAVA_HOME" | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
 
       - name: Restore Gradle and Kotlin/Native caches

@@ -35,11 +35,26 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 - 首次手动云端验证记录：run [`51938225962`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938225962) 在排队约 4 分 50 秒后、尚未分配 runner 时取消；run [`51938866582`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938866582) 实际运行于 `xcode-27`，ARM64 host、Xcode 27/iOS SDK 检查和 JDK 21 setup 通过，随后因仓库中 `gradlew` 无 executable bit 而在 Gradle 启动前失败；日志 artifact 已保存。修复 executable bit 并推送 `c1b81ca` 后，run [`51939582958`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51939582958) 排队约 5 分 44 秒且没有 runner/checkout/build step，随后取消以免继续等待。没有一次完成 Gradle 配置或 Kotlin/Native link；不得据此宣称 KMP framework 或 IPA 构建成功。
 - 2026-12-26 又基于最新 `97849ad` 手动触发唯一一次重试：run [`51941574838`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51941574838) 被 GitHub 接受，但排队 7 分 11 秒仍没有 runner 分配或任何 job step，随后取消。GitHub Status 页面当时显示 Actions Operational；这不代表该账户的 `xcode-27` runner 队列可即时分配。运行详情没有提供 host 日志；usage 页面把取消作业列为 Linux 与 7m08s，但账户毛用量未变化，因此该值仅记为 GitHub UI 的 run-time 展示，不能当作已分配主机或已执行构建的证据。
 - 基于可选 Runner 矩阵，2026-12-26 手动触发 [`51943808966`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51943808966)，标签 `macos-26-intel`。Runner 约 3 秒分配；实际为 `x86_64`、4 CPU、15,032,385,536 bytes RAM（14 GiB）、macOS 26.7.3、Xcode 26.6、iOS/iOS Simulator SDK 26.5；Temurin JDK 21.0.13.1 setup 和检查成功。Gradle 9.6.0 完整配置 `:shared-ui`、`:app`、`:material3` 并打印 `BUILD SUCCESSFUL`，但 Kotlin/Native 明确报告当前 host `macos-x86_64` 不受支持，并禁用 `iosArm64` 和 `iosSimulatorArm64`。因此目标任务被跳过，framework 不存在，后续 `test -f` 验证使 workflow 以 exit code 1 结束。此为**真实主机兼容性失败**，不是排队失败，也不是 Gradle 配置错误。全 job 3m51s，其中 Gradle 3m21s；Gradle 与 runner-details artifacts 均已保存。runner 诊断原先用 `xcodebuild -version | head -n 1`，触发了一段 Broken pipe 噪声但没有中止 host 检查；已改为先捕获完整版本文本再取首行。
+- ARM64 标准标签 `macos-26` 的 run [`51944788787`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51944788787) 在 2026-12-26 立即获得 Runner。实测为 `arm64`、3 CPU、7,516,192,768 bytes RAM（7 GiB）、macOS 26.7.3、Xcode 26.6、iOS/iOS Simulator SDK 26.5、Temurin JDK 21.0.13.1。Gradle 9.6.0 和 `:shared-ui` 配置成功；Kotlin/Native 2.5.0 下载 ARM64 LLVM/libffi native dependencies，并真正执行到 `:shared-ui:compileKotlinIosArm64`。编译失败是源码/API 兼容问题：复制的 `CardGroup.kt` 在 CMP Material3 中访问不可见的 `LargeFlexibleTopAppBar`、`MaterialTheme.motionScheme` / `MotionScheme` 和 `Typography.titleSmallEmphasized`；`Color.kt` 引用的 `FloatingToolbarColors` / `FloatingToolbarDefaults` 未解析。Gradle 将 `:shared-ui:compileKotlinIosArm64` 标为失败，所以没有到 Framework link，也没有 Xcode App/IPA。全 job 3m31s，Gradle 3m10s；完整 Gradle log 与 Runner 规格 artifacts 已保存。此为**ARM64 host 可运行、共享 UI 编译失败**，不是 Runner 架构问题。
+- 2026-12-26 的 `xcode-27` run [`51945607486`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51945607486) 已实际获得 ARM64 runner，但 13 秒内在 `Record and validate macOS host` 退出；Xcode/JDK/Gradle 均未开始。日志截图显示 `xcodebuild -version | grep -q '^Xcode 27\.'` 触发 `xcodebuild` 的 uncaught `NSException` / abort trap 6（consumer 结束导致的输出管道问题），属于本仓库 host 检查脚本错误，不能算 Runner 或 Kotlin/Native 兼容性结论。runner-details artifact 已上传。已改为将 `xcodebuild -version` 和 `-showsdks` 输出捕获到变量后做字符串匹配，避免命令输出管道；JDK 版本校验也改为检查已捕获的 `java -version` 文本。
 - 这些 run 与最新账单页面核验期间未产生已计费金额；Actions 的 `$0` budget 阻止设置保持有效。Runner 可用性存在排队波动；下一次重试前应先确认当前账户额度和排队情况，避免无意义重复消耗 included minutes。
+
+### 实测 Runner 矩阵
+
+| Runner 标签 | 实际 host / toolchain | 结果 | 分类 |
+|---|---|---|---|
+| `xcode-27` (#1, #3, #4) | 曾排队 4m50s / 5m44s / 7m11s；没有 Runner step | 取消，没有编译 | 分配排队 |
+| `xcode-27` (#2) | ARM64、Xcode 27 和 iOS SDK 检查、JDK setup 通过 | `gradlew` executable bit 当时缺失，Gradle 未启动；已在 `c1b81ca` 修复 | 工程权限问题，非工具链结论 |
+| `macos-26-intel` (#5) | x86_64、4 CPU、14 GiB、macOS 26.7.3、Xcode 26.6、iOS SDK 26.5、JDK 21.0.13.1 | Kotlin/Native 禁用 iOS targets，未产生 framework | 主机架构不兼容 |
+| `macos-26` (#6) | ARM64、3 CPU、7 GiB、macOS 26.7.3、Xcode 26.6、iOS SDK 26.5、JDK 21.0.13.1 | Kotlin/Native 运行并进入 iOS Kotlin 编译；Material3 API 编译错误阻断 link | Runner 可用，UI 依赖/API 需要修正 |
+| `xcode-27` (#7) | ARM64 runner 被分配；runner-details artifact 已保存 | Host 校验在重复的 `xcodebuild -version | grep -q` 管道中崩溃；Gradle 未启动。已改为捕获输出后匹配 | Workflow host 检查脚本缺陷，待复跑 |
+| `macos-15-intel` | 尚未试跑 | — | 待试；K/N x86_64 host 限制预示无法生成 iOS framework |
+| `macos-15` | 尚未试跑 | — | 待试；需要核实当日实际架构、Xcode 和 SDK |
 
 ## 尚待实际确认
 
-- ARM64 `macos-26` / `macos-15` runner 的即时可分配性及当前已安装 Xcode 版本下的 Gradle/Kotlin Native link 结果；下一轮逐个试跑，避免同时占队列。
+- Xcode 27 ARM64 `xcode-27` 在改为无管道输出匹配后的真实 Gradle/Kotlin Native link 结果；按单次串行方式重试。
+- `macos-15` ARM64 runner 的实际硬件、Xcode、SDK 及当前代码下的构建结果；下一轮逐个试跑，避免同时占队列。
 - Gradle 9.6 / Kotlin 2.5 / AGP 9.4 在 `xcode-27` runner 上的真实 Native link 结果（此前获得 runner 的 run 在 Gradle 命令前失败；后续两次因队列未分配取消）。
 - Kotlin/Native 在 ARM64 runner 上下载工具链并 link `iosArm64` framework 的完整耗时。
 - Compose 1.13.0 iOS framework 与原版 Material 3 Expressive API 的编译兼容性。
