@@ -32,11 +32,12 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 - 只读核验时预算仍为 `$0.00` 且 `Usage blocked`，本月额度明细为 macOS 19 分钟、毛额 `$1.18`、计费 `$0.00`；Actions storage 约 `0.02 GB-hours`，计费 `$0.00`。该页面是账户共享用量，不能把全部变化归因于单次工作流。未调整预算，未启用付费。
 - 已创建 private remote [`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)，未创建公开 remote、协作者、仓库 secrets 或上传签名材料。导入的 Android schedule/release workflows 已禁用。
 - 首次手动云端验证记录：run [`51938225962`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938225962) 在排队约 4 分 50 秒后、尚未分配 runner 时取消；run [`51938866582`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938866582) 实际运行于 `xcode-27`，ARM64 host、Xcode 27/iOS SDK 检查和 JDK 21 setup 通过，随后因仓库中 `gradlew` 无 executable bit 而在 Gradle 启动前失败；日志 artifact 已保存。修复 executable bit 并推送 `c1b81ca` 后，run [`51939582958`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51939582958) 排队约 5 分 44 秒且没有 runner/checkout/build step，随后取消以免继续等待。没有一次完成 Gradle 配置或 Kotlin/Native link；不得据此宣称 KMP framework 或 IPA 构建成功。
+- 2026-12-26 又基于最新 `97849ad` 手动触发唯一一次重试：run [`51941574838`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51941574838) 被 GitHub 接受，但排队 7 分 11 秒仍没有 runner 分配或任何 job step，随后取消。GitHub Status 页面当时显示 Actions Operational；这不代表该账户的 `xcode-27` runner 队列可即时分配。运行详情没有提供 host 日志；usage 页面把取消作业列为 Linux 与 7m08s，但账户毛用量未变化，因此该值仅记为 GitHub UI 的 run-time 展示，不能当作已分配主机或已执行构建的证据。
 - 这些 run 与最新账单页面核验期间未产生已计费金额；Actions 的 `$0` budget 阻止设置保持有效。Runner 可用性存在排队波动；下一次重试前应先确认当前账户额度和排队情况，避免无意义重复消耗 included minutes。
 
 ## 尚待实际确认
 
-- Gradle 9.6 / Kotlin 2.5 / AGP 9.4 在 `xcode-27` runner 上的真实配置和 Native link 结果（首次有效 Gradle 命令尚未执行）。
+- Gradle 9.6 / Kotlin 2.5 / AGP 9.4 在 `xcode-27` runner 上的真实配置和 Native link 结果（唯一一次真正获得 runner 的 run 在 Gradle 命令前失败；修复后两次均因队列未分配而取消）。
 - Kotlin/Native 在 ARM64 runner 上下载工具链并 link `iosArm64` framework 的完整耗时。
 - Compose 1.13.0 iOS framework 与原版 Material 3 Expressive API 的编译兼容性。
 - IPA 的 Xcode project/archive/export 和 Sideloadly 安装流程；当前没有 Xcode app target。

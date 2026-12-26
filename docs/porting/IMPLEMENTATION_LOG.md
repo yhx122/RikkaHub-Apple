@@ -30,3 +30,11 @@
 - run [`51938225962`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938225962) 排队约 4 分 50 秒、无 runner step 后取消。run [`51938866582`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938866582) 验证了 ARM64 `xcode-27`、Xcode 27/iOS SDK 和 JDK 21；因 `gradlew` executable bit 缺失而未启动 Gradle。日志 artifact 已上传。提交 `c1b81ca` 修复 executable bit。run [`51939582958`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51939582958) 在排队约 5 分 44 秒且未启动任何 runner step 后取消。
 - 最新账户账单只读核验：macOS 19 分钟、毛额 `$1.18`、计费 `$0.00`；Actions storage 约 `0.02 GB-hours`、计费 `$0.00`。预算 `$0` / `Usage blocked` 保持未改。该用量是共享账户的汇总快照。
 - 结果：暂无 Gradle 配置成功证据、Kotlin/Native framework、Xcode app 或 IPA。下一次构建需等 runner 可用后再手动执行；不通过降低原版 Kotlin/AGP/Gradle 版本规避问题。
+
+## 2026-12-26 — 最新提交核对与 ARM64 队列重试
+
+- 远端 `main` 最新提交经 GitHub Commits 页面核对为 `97849ad`，与本地 `main` 一致；本地工作区干净。`git ls-tree HEAD gradlew` 显示 mode `100755`，可执行权限已保留。
+- GitHub Actions 状态页当时显示 All Systems Operational。账单页显示本月 gross `$1.18`、included usage 抵扣 `$1.18`、应付 `$0`；按仓库分组 `RikkaHub-Apple` gross `$0.06`。Actions budget 仍为 `$0.00` / `Usage blocked`。触发前后账单概览未变化。
+- 最新唯一一次手动重试 [`51941574838`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51941574838)，基于 `97849ad`，GitHub 收到 dispatch 后持续排队 7 分 11 秒；没有 Runner step 或 Gradle 日志，随后取消。Actions 整体 Operational 与该账号的特定 Runner 可用性不是同一保证。
+- 本机 Gradle/JDK 检查没有可用结果：PowerShell `java -version` 进程在本机环境中无响应后已中止；未安装或改动 JDK。此前确认本机仅有 Java 8 shim，缺少所需 JDK 21。
+- 阶段结论：Runner 分配未通过；Gradle、Kotlin/Native、CMP、Framework、Xcode App、IPA 均未通过构建验收。保留 Kotlin 2.5.0 / AGP 9.4.1 / Gradle 9.6.0 / Xcode 27，不降级；等待合理时机后再尝试一次。
