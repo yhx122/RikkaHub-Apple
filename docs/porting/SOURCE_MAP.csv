@@ -27,6 +27,6 @@ new,iosApp/RikkaHubApple.xcodeproj/xcshareddata/xcschemes/RikkaHubApple.xcscheme
 docs/icon.png,iosApp/Assets.xcassets/AppIcon.appiconset/RikkaHubAppIcon.png,resource-conversion,converted,Use the original repository icon in an Apple app icon asset catalog; license and trademark status remains separately tracked
 source snapshot .github/workflows/daily-build.yml,.github/workflows/daily-build.yml.disabled,kmp-change,disabled,Prevent scheduled builds and APK release actions from running in the Apple port repository
 source snapshot .github/workflows/release.yml,.github/workflows/release.yml.disabled,kmp-change,disabled,Prevent Android tag release and external publishing steps from running in the Apple port repository
-new,.github/workflows/apple-kmp-framework.yml,new,created,Manual ARM64 xcode-27 framework verification with cache and retained Gradle log
+new,.github/workflows/apple-kmp-framework.yml,new,created,Manual ARM64 macOS runner matrix for KMP framework, Xcode app, unsigned IPA, and arm64 verification with cache and retained logs
 new,.github/workflows/intel-source-check.yml,new,created,Manual Intel macOS compatibility/source check without Apple signing material
 gradle/libs.versions.toml,gradle/libs.versions.toml,upstream-baseline,imported,Record original dependency versions before KMP/CMP changes

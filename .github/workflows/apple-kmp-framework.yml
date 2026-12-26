@@ -103,10 +103,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          verify_arm64() {
+            local binary="$1"
+            local archs
+            archs="$(lipo -archs "$binary")"
+            printf 'Architectures: %s\n' "$archs"
+            case " $archs " in
+              *" arm64 "*) ;;
+              *) echo "Expected arm64 in $binary; found: $archs" >&2; return 1 ;;
+            esac
+          }
           ./gradlew :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
           framework="shared-ui/build/bin/iosArm64/releaseFramework/RikkaHubSharedUI.framework/RikkaHubSharedUI"
           test -f "$framework"
-          lipo -verify_arch arm64 "$framework"
+          verify_arm64 "$framework"
           lipo -info "$framework"
 
       - name: Build native iOS app and package unsigned IPA
@@ -134,7 +144,12 @@ jobs:
           app_executable="$app/RikkaHubApple"
           test -d "$app"
           test -f "$app_executable"
-          lipo -verify_arch arm64 "$app_executable"
+          archs="$(lipo -archs "$app_executable")"
+          printf 'App executable architectures: %s\n' "$archs"
+          case " $archs " in
+            *" arm64 "*) ;;
+            *) echo "Expected arm64 app executable; found: $archs" >&2; exit 1 ;;
+          esac
           lipo -info "$app_executable"
 
           mkdir -p "$ipa_root/Payload"
@@ -143,7 +158,12 @@ jobs:
           test -s "$ipa_root/RikkaHub-Apple-unsigned.ipa"
           mkdir -p "$ipa_root/verify"
           unzip -p "$ipa_root/RikkaHub-Apple-unsigned.ipa" Payload/RikkaHubApple.app/RikkaHubApple > "$ipa_root/verify/RikkaHubApple"
-          lipo -verify_arch arm64 "$ipa_root/verify/RikkaHubApple"
+          ipa_archs="$(lipo -archs "$ipa_root/verify/RikkaHubApple")"
+          printf 'IPA embedded app executable architectures: %s\n' "$ipa_archs"
+          case " $ipa_archs " in
+            *" arm64 "*) ;;
+            *) echo "Expected arm64 IPA executable; found: $ipa_archs" >&2; exit 1 ;;
+          esac
           lipo -info "$ipa_root/verify/RikkaHubApple"
           shasum -a 256 "$ipa_root/RikkaHub-Apple-unsigned.ipa"
 

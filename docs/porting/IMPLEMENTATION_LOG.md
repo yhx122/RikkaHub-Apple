@@ -54,3 +54,10 @@
 - Xcode App 命令使用 `-target` 和 `-derivedDataPath`，Xcode 要求指定 scheme，故 App 步骤快速以 exit 64 退出；没有 App 或 IPA。保留 runner、Gradle、Xcode logs，具体错误已归档到构建记录。
 - 已添加显式共享 Xcode scheme，workflow 将使用 `xcodebuild -list` 核验 scheme，再通过 `-scheme RikkaHubApple` 编译。下一次单独手动触发用于验证 Xcode App 和 IPA。
 - 修复提交 `b69583b` 已推送。`xcode-27` run [`51953140635`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953140635) 等待 Runner 3m03s、没有任何执行 step 后取消；这是排队中止，不计为 Xcode 编译失败。下一次只触发一个 `macos-26` ARM64 job，复用同一代码修复验证另一套 GitHub 主机配置。
+
+## 2026-12-26 — macOS 26 Release Framework 链接成功，架构检查脚本修正
+
+- Run [`51953630429`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429) 基于 `e670616`，ARM64 `macos-26` runner 快速分配。实测 ARM64、3 CPU、7 GiB RAM、macOS 26.7.3、Xcode 26.6/iOS SDK 26.5、Temurin JDK 21（环境检查通过）。
+- Gradle 配置成功；`:shared-ui:compileKotlinIosArm64` 和 `:shared-ui:linkReleaseFrameworkIosArm64` 完成，Gradle 输出 `BUILD SUCCESSFUL in 7m20s`。该步骤共 7m31s，run job 共 8m52s；Gradle/Kotlin cache 命中并恢复约 1.47 GiB，耗时 1m02s。
+- Job 随后在 `lipo -verify_arch arm64 "$framework"` 处退出：Xcode 26.6 的 lipo 将 Framework 路径识别为架构规格并报告 `unknown architecture specification flag`。因此这不是 Kotlin/Native 或 CMP 编译失败；由于步骤顺序，Xcode App 和 IPA 尚未执行。Framework log artifact [`17914112938`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429/artifacts/17914112938)，runner-details artifact [`17914347376`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429/artifacts/17914347376)。
+- 将 Framework、App 和打包后 IPA 中可执行文件的架构核验改为 `lipo -archs` 输出并显式检查 `arm64`，避免可变参数 `-verify_arch` 把文件路径解释为架构名。下一次只重跑一个 `macos-26` 构建，验证脚本修复后继续经过 Xcode 和 IPA 阶段。
