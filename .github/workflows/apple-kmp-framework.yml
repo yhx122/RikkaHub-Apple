@@ -102,12 +102,66 @@ jobs:
       - name: Build iOS ARM64 Compose framework
         shell: bash
         run: |
-          set -o pipefail
-          ./gradlew :shared-ui:linkDebugFrameworkIosArm64 --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
-          framework="shared-ui/build/bin/iosArm64/debugFramework/RikkaHubSharedUI.framework/RikkaHubSharedUI"
+          set -euo pipefail
+          ./gradlew :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+          framework="shared-ui/build/bin/iosArm64/releaseFramework/RikkaHubSharedUI.framework/RikkaHubSharedUI"
           test -f "$framework"
           lipo -verify_arch arm64 "$framework"
           lipo -info "$framework"
+
+      - name: Build native iOS app and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          derived_data="$RUNNER_TEMP/xcode-derived"
+          ipa_root="$RUNNER_TEMP/ipa"
+          result_bundle="$RUNNER_TEMP/RikkaHubApple.xcresult"
+          xcodebuild \
+            -project iosApp/RikkaHubApple.xcodeproj \
+            -target RikkaHubApple \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$derived_data" \
+            -resultBundlePath "$result_bundle" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY= \
+            2>&1 | tee "$RUNNER_TEMP/xcode-build.log"
+
+          app="$derived_data/Build/Products/Release-iphoneos/RikkaHubApple.app"
+          app_executable="$app/RikkaHubApple"
+          test -d "$app"
+          test -f "$app_executable"
+          lipo -verify_arch arm64 "$app_executable"
+          lipo -info "$app_executable"
+
+          mkdir -p "$ipa_root/Payload"
+          ditto "$app" "$ipa_root/Payload/RikkaHubApple.app"
+          (cd "$ipa_root" && /usr/bin/zip -qry RikkaHub-Apple-unsigned.ipa Payload)
+          test -s "$ipa_root/RikkaHub-Apple-unsigned.ipa"
+          mkdir -p "$ipa_root/verify"
+          unzip -p "$ipa_root/RikkaHub-Apple-unsigned.ipa" Payload/RikkaHubApple.app/RikkaHubApple > "$ipa_root/verify/RikkaHubApple"
+          lipo -verify_arch arm64 "$ipa_root/verify/RikkaHubApple"
+          lipo -info "$ipa_root/verify/RikkaHubApple"
+          shasum -a 256 "$ipa_root/RikkaHub-Apple-unsigned.ipa"
+
+      - name: Preserve Xcode build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-xcode-build-log
+          path: ${{ runner.temp }}/xcode-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Preserve unsigned ARM64 IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RikkaHub-Apple-unsigned-ARM64-IPA
+          path: ${{ runner.temp }}/ipa/RikkaHub-Apple-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Preserve build log
         if: always()

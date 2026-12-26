@@ -38,3 +38,11 @@
 - 最新唯一一次手动重试 [`51941574838`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51941574838)，基于 `97849ad`，GitHub 收到 dispatch 后持续排队 7 分 11 秒；没有 Runner step 或 Gradle 日志，随后取消。Actions 整体 Operational 与该账号的特定 Runner 可用性不是同一保证。
 - 本机 Gradle/JDK 检查没有可用结果：PowerShell `java -version` 进程在本机环境中无响应后已中止；未安装或改动 JDK。此前确认本机仅有 Java 8 shim，缺少所需 JDK 21。
 - 阶段结论：Runner 分配未通过；Gradle、Kotlin/Native、CMP、Framework、Xcode App、IPA 均未通过构建验收。保留 Kotlin 2.5.0 / AGP 9.4.1 / Gradle 9.6.0 / Xcode 27，不降级；等待合理时机后再尝试一次。
+
+## 2026-12-26 — Compose Multiplatform ARM64 Framework 成功
+
+- 重新检查当前远端 `main` 与 GitHub Actions 后，确认 `07cf0ab` 是远端最新提交；此后本地进行原生 app host 和 unsigned IPA 的正式构建集成。
+- `xcode-27` run [`51949725681`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51949725681) 在约 25 秒排队后启动。Host 为 ARM64、3 CPU、7 GiB RAM、macOS 27.0.1、Xcode 27.1/iOS SDK 27.1、Temurin JDK 21。
+- 真实执行 `:shared-ui:compileKotlinIosArm64` 和 `:shared-ui:linkDebugFrameworkIosArm64` 均成功；总构建耗时 7m31s，`lipo` 验证 Framework 包含 arm64。Kotlin 2.5.0、AGP 9.4.1、Gradle 9.6.0 与 CMP 1.13.0 均保持。
+- 修正 CMP Material 3 依赖坐标为 KMP 发布物后，无需删除 CardGroup 或简化其 API 即通过 iOS Kotlin 编译。此次证明的是 framework 编译链路，尚未证明 Xcode App、IPA、签名、安装或真机运行。
+- 新增 SwiftUI/UIKit 容器并将原版 CardGroup、Material 3 Expressive 主题及 Sakura 色彩接入 shared UI；workflow 增加 Release framework、Xcode App、unsigned IPA 与 arm64 校验步骤。等待下一次唯一串行 CI 运行验证。

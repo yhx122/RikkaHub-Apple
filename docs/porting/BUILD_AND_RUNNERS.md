@@ -8,7 +8,7 @@
 | Android Gradle Plugin | 9.4.1 | 保持原版 |
 | Gradle Wrapper | 9.6.0 | 保持原版 |
 | Compose Multiplatform | 1.13.0 | 新增；共享 Material 3 使用 CMP KMP artifact（基于 Jetpack Material 3 1.5.0） |
-| Xcode | 27.0 | 官方矩阵兼容；实际 Native link 尚待 CI |
+| Xcode | 27.1 (GitHub `xcode-27`) | Kotlin/Native `iosArm64` Release framework 已在 CI 实际链接成功；原生 App/IPA 仍待本轮 CI |
 
 Kotlin 官方矩阵列出 Kotlin 2.5.0 与 Gradle 8.14–9.8.1、AGP 8.8.2–9.4.1、Xcode 27.0 的兼容范围；当前 Gradle 与 AGP 均在范围内。[KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
 
@@ -18,11 +18,11 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 
 ## Runner 选择与架构约束
 
-- `.github/workflows/apple-kmp-framework.yml` 的手动 Runner 矩阵包括 `xcode-27`, `macos-26-intel`, `macos-15-intel`, `macos-26`, `macos-15`。每次只触发一个标签；保存实际 CPU 架构、核心数、内存、macOS、Xcode、SDK 和 JDK 信息，再运行 `:shared-ui:linkDebugFrameworkIosArm64`。该阶段只验证 KMP/CMP framework，不会产生 IPA。
+- `.github/workflows/apple-kmp-framework.yml` 的手动 Runner 矩阵包括 `xcode-27`, `macos-26-intel`, `macos-15-intel`, `macos-26`, `macos-15`。每次只触发一个标签；保存实际 CPU 架构、核心数、内存、macOS、Xcode、SDK 和 JDK 信息，再构建 Release `iosArm64` Framework、原生 iOS App，并检查 unsigned IPA 中的 arm64 可执行文件。
 - Xcode 27 runner image 为 ARM64，标准 runner 规格为 M1、3 vCPU、7 GB RAM。[Xcode 27 image](https://blog.github.com/changelog/2026-10-15-xcode-27-runner-image-generally-available/), [runner specs](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 - GitHub 的标准 Intel runner 有 4 vCPU、14 GB RAM，但本项目的真实日志显示 Kotlin/Native 2.5.0 不支持 `macos-x86_64`：它会禁用 `iosArm64` 与 `iosSimulatorArm64` targets。更多内存和核心数无法绕过这个 host 限制。Intel 标签只适合不要求 Kotlin/Native 的任务。
 - K/N target / framework 的构建机 host 架构和生成的 iOS app 架构是两件事：成功链路必须运行在支持的 macOS ARM64 host 上，最终真机 framework/app/IPA 仍需验证包含 iOS ARM64。
-- 等 Xcode app shell 接入后，真机 IPA 使用 iOS `iosArm64` target；签名信息不得进入仓库。runner 的架构和 app target 的架构分别记录。
+- 当前 Xcode app shell 为无签名的构建验证目标；真机 IPA 使用 iOS `iosArm64` target，签名信息不得进入仓库。runner 的架构和 app target 的架构分别记录。生成 unsigned IPA 不等于已签名、安装或真机运行验证。
 
 ## GitHub Actions 费用与触发约束
 
@@ -39,6 +39,8 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 - 2026-12-26 的 `xcode-27` run [`51945607486`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51945607486) 已实际获得 ARM64 runner，但 13 秒内在 `Record and validate macOS host` 退出；Xcode/JDK/Gradle 均未开始。日志截图显示 `xcodebuild -version | grep -q '^Xcode 27\.'` 触发 `xcodebuild` 的 uncaught `NSException` / abort trap 6（consumer 结束导致的输出管道问题），属于本仓库 host 检查脚本错误，不能算 Runner 或 Kotlin/Native 兼容性结论。runner-details artifact 已上传。已改为将 `xcodebuild -version` 和 `-showsdks` 输出捕获到变量后做字符串匹配，避免命令输出管道；JDK 版本校验也改为检查已捕获的 `java -version` 文本。
 - 这些 run 与最新账单页面核验期间未产生已计费金额；Actions 的 `$0` budget 阻止设置保持有效。Runner 可用性存在排队波动；下一次重试前应先确认当前账户额度和排队情况，避免无意义重复消耗 included minutes。
 - `xcode-27` run [`51948480589`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51948480589) 基于 `3889b4f`，约 45 秒内获得 ARM64 runner。实测 `arm64`、3 CPU、7,516,192,768 bytes RAM（7 GiB）、macOS 27.0.1、Xcode 27.1、iOS/iOS Simulator SDK 27.1、JDK 21。Gradle 9.6.0 与 `:shared-ui` 配置通过。构建失败根因不是配置缓存：`androidx.compose.material3:material3:1.5.0` 没有匹配 `ios_arm64` 的 KMP variant，只有 Android variants；Gradle 的配置缓存序列化提示是同一失败中的附带诊断。没有生成 Kotlin/Native framework，也没有 Xcode App/IPA。此次证据证明 Xcode 27.1 ARM64 Runner 可分配并启动真实 Gradle/Kotlin/Native 构建。下一提交改用 CMP 1.13.0 对应的 `org.jetbrains.compose.material3:material3:1.13.0` KMP artifact，不改原版 Material3 Android 依赖、Kotlin、AGP 或 Gradle 版本。
+- `xcode-27` run [`51949725681`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51949725681) 基于 `07cf0ab`，Runner 在约 25 秒内分配。实测 ARM64、3 CPU、7,516,192,768 bytes RAM（7 GiB）、macOS 27.0.1、Xcode 27.1、iOS/iOS Simulator SDK 27.1、Temurin JDK 21。`Gradle 9.6.0` 配置成功；`:shared-ui:compileKotlinIosArm64` 与 `:shared-ui:linkDebugFrameworkIosArm64` 均成功，整体 `BUILD SUCCESSFUL in 7m31s`。`lipo` 确认 `RikkaHubSharedUI` 是 arm64 Mach-O。Run 总耗时约 8 分钟。Gradle log artifact [`17913361318`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51949725681#artifacts) SHA-256 `5f199e1c1ba5bfede4f22155cb23aabc58904b2184ca7f98ef3689b9f219f5a8`；runner-details artifact SHA-256 `7f43fb7e4879304b1884d82b1983008f7316659a9ef910c58a23185c38207804`。这是首个真实 CMP iOS ARM64 Framework 成功构建；该 workflow 当时还没有 Xcode App/IPA 步骤。
+- Framework 成功后新增 SwiftUI `UIViewControllerRepresentable` 容器，链接静态 `RikkaHubSharedUI.framework`，Compose 入口接入移植的原版 `CardGroup`，主题沿用 Material 3 Expressive、Sakura 默认配色和原版扩展色。workflow 改为串行完成 Release Framework → Xcode App → unsigned IPA，并分别用 `lipo -verify_arch arm64` 验证 Framework 和 IPA 内 App 可执行文件。该 host UI 仅验证原版组件的实际链接显示入口，不代表完整产品已实现。
 
 ### 实测 Runner 矩阵
 
@@ -53,12 +55,12 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 | `macos-15-intel` (#10) | x86_64、4 CPU、14 GiB、macOS 15.8.3、Xcode 16.4、iOS SDK 18.5、JDK 21.0.13.1 | K/N 2.5.0 禁用 iOS targets，不生成 framework | 主机架构不兼容 |
 | `xcode-27` (#11) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21 | 真实 K/N 编译到共享源码；失败于 Material3 API access | Runner/toolchain 可启动，UI compile blocked |
 | `xcode-27` (#12) | 同 #11；本次 runner 约 45 秒分配 | Gradle 配置成功；错误的 AndroidX-only Material3 coordinate 无 iOS variant；无 Framework | 依赖坐标错误，修复待验证 |
+| `xcode-27` (#13) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21；约 25 秒排队 | Gradle/Kotlin 编译成功，Release host 尚未跑；Debug `RikkaHubSharedUI.framework` 成功并经 `lipo` 验证 arm64 | 首个 KMP/CMP iOS ARM64 Framework 成功 |
+| `xcode-27` (#14 pending) | 本地未签名 Xcode project/app host 已准备；等待 GitHub workflow run | 同一 job 将依次构建 Release framework、iOS app、unsigned IPA 并核验 IPA 内 arm64 | App/IPA 待实测 |
 
 ## 尚待实际确认
 
-- Xcode 27 ARM64 `xcode-27` 在改为无管道输出匹配后的真实 Gradle/Kotlin Native link 结果；按单次串行方式重试。
-- `macos-15` ARM64 runner 的实际硬件、Xcode、SDK 及当前代码下的构建结果；下一轮逐个试跑，避免同时占队列。
-- Gradle 9.6 / Kotlin 2.5 / AGP 9.4 在 `xcode-27` runner 上的真实 Native link 结果（此前获得 runner 的 run 在 Gradle 命令前失败；后续两次因队列未分配取消）。
-- Kotlin/Native 在 ARM64 runner 上下载工具链并 link `iosArm64` framework 的完整耗时。
-- Compose 1.13.0 iOS framework 与原版 Material 3 Expressive API 的编译兼容性。
-- IPA 的 Xcode project/archive/export 和 Sideloadly 安装流程；当前没有 Xcode app target。
+- 当前待完成：Release framework + SwiftUI/Xcode App + unsigned IPA 的串行 CI 构建；IPA arm64 架构核验及 Xcode 构建日志归档。
+- 已验证 `xcode-27` 支持原版 Kotlin/Native 2.5.0/Gradle 9.6.0、Compose Multiplatform 1.13.0 Material 3 KMP artifact，并在 Xcode 27.1 环境生成 arm64 Framework。
+- `macos-15` ARM64 只在较早的 M3 API 编译阶段跑过；当前完整 app/IPA job 不需再以旧 Xcode runner 替代正式 `xcode-27`。Intel 两种标准镜像已实际因 K/N host 架构不支持而排除。
+- IPA 生成不等于签名、安装、启动或用户功能验收；Sideloadly 安装以及设备运行需要后续单独验证。

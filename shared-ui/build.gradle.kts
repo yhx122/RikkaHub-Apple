@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Original RikkaHub relies on Material 3 Expressive APIs for its theme and controls.
+kotlin.compilerOptions {
+    optIn.add("androidx.compose.material3.ExperimentalMaterial3Api")
+    optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
+}
+
 kotlin {
     androidLibrary {
         namespace = "me.rerere.rikkahub.shared.ui"
