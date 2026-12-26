@@ -61,3 +61,13 @@
 - Gradle 配置成功；`:shared-ui:compileKotlinIosArm64` 和 `:shared-ui:linkReleaseFrameworkIosArm64` 完成，Gradle 输出 `BUILD SUCCESSFUL in 7m20s`。该步骤共 7m31s，run job 共 8m52s；Gradle/Kotlin cache 命中并恢复约 1.47 GiB，耗时 1m02s。
 - Job 随后在 `lipo -verify_arch arm64 "$framework"` 处退出：Xcode 26.6 的 lipo 将 Framework 路径识别为架构规格并报告 `unknown architecture specification flag`。因此这不是 Kotlin/Native 或 CMP 编译失败；由于步骤顺序，Xcode App 和 IPA 尚未执行。Framework log artifact [`17914112938`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429/artifacts/17914112938)，runner-details artifact [`17914347376`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429/artifacts/17914347376)。
 - 将 Framework、App 和打包后 IPA 中可执行文件的架构核验改为 `lipo -archs` 输出并显式检查 `arm64`，避免可变参数 `-verify_arch` 把文件路径解释为架构名。下一次只重跑一个 `macos-26` 构建，验证脚本修复后继续经过 Xcode 和 IPA 阶段。
+
+## 2026-12-26 — 首次完整 KMP/CMP iOS ARM64 IPA 构建成功
+
+- 远端 `main` 当时最新提交 `4a53220`。先后按单配置、退避方式尝试 `macos-26`、`xcode-27`、`macos-15`；排队无 Runner step 的 #17、#18、#19 和 #21 均记录为队列问题并取消，没有误报为编译失败。
+- `macos-26-intel` run [`51956876832`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51956876832) 快速分配，host 实为 x86_64/4 CPU/约 14 GiB/macOS 26.7.3/Xcode 26.6/iOS SDK 26.5，JDK 21 和 Gradle 配置通过。Kotlin/Native 明确不支持 `macos-x86_64` 并禁用 `iosArm64` 与 `iosSimulatorArm64`；记录为 host 架构阻塞，之后转回 ARM64 runner。
+- `macos-26` run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082) 在快速分配后 7m43s 完成。Host 为 ARM64、3 CPU、7 GiB、macOS 26.7.3、Xcode 26.6、iOS SDK 26.5、JDK 21。Gradle Release `iosArm64` CMP Framework link 成功，`RikkaHubSharedUI.framework` arm64 检查通过；Xcode Release app build 成功；签名关闭状态下打包 IPA，并从 IPA 解出的 app executable 再次通过 arm64 检查。
+- IPA artifact [`17915802702`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17915802702) 大小 8.45 MB，GitHub artifact SHA-256 `e8bfabbf4e1a3bb12611879311d24e4059e0208bbf116130e2c1d90335884817`。Gradle log [`17916385840`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17916385840)、runner details [`17916645016`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17916645016)、Xcode log [`17915074487`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17915074487) 已留存。
+- 本次运行期间未改账户预算或启用付费 runner。该 macos-26/Xcode 26.6 端到端成功，但低于 Kotlin 2.5.0 官方列出的 Xcode 27.0 兼容版本；因此记为实测可用配置，不把它标成官方支持矩阵认证。Xcode 27 runner 仍保留用于后续完整链路复验。
+- 将手动 workflow 默认 runner 从 `xcode-27` 改为已证明 Framework→App→IPA 完整成功的 `macos-26`；`xcode-27`、Intel、macos-15 等选项仍保留供单次诊断。没有降级 Kotlin/AGP/Gradle、没有改 Android 原版源码或移除原版 UI 模块。
+- 这一成功只验收构建链路。IPA 是未签名包，尚未验证设备安装、启动、真实聊天功能或完整产品体验。

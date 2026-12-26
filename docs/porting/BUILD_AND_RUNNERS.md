@@ -8,7 +8,7 @@
 | Android Gradle Plugin | 9.4.1 | 保持原版 |
 | Gradle Wrapper | 9.6.0 | 保持原版 |
 | Compose Multiplatform | 1.13.0 | 新增；共享 Material 3 使用 CMP KMP artifact（基于 Jetpack Material 3 1.5.0） |
-| Xcode | 27.1 (GitHub `xcode-27`) | Kotlin/Native `iosArm64` Release framework 已在 CI 实际链接成功；原生 App/IPA 仍待本轮 CI |
+| Xcode | `xcode-27` 为官方兼容优先项；当前成功路径实测 Xcode 26.6 | Kotlin 2.5.0 的 iOS ARM64 Release Framework、Xcode App 与未签名 IPA 已在 `macos-26` / Xcode 26.6 完整构建；xcode-27 的完整串行复验仍可作为后续兼容验证 |
 
 Kotlin 官方矩阵列出 Kotlin 2.5.0 与 Gradle 8.14–9.8.1、AGP 8.8.2–9.4.1、Xcode 27.0 的兼容范围；当前 Gradle 与 AGP 均在范围内。[KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
 
@@ -18,7 +18,7 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 
 ## Runner 选择与架构约束
 
-- `.github/workflows/apple-kmp-framework.yml` 的手动 Runner 矩阵包括 `xcode-27`, `macos-26-intel`, `macos-15-intel`, `macos-26`, `macos-15`。每次只触发一个标签；保存实际 CPU 架构、核心数、内存、macOS、Xcode、SDK 和 JDK 信息，再构建 Release `iosArm64` Framework、原生 iOS App，并检查 unsigned IPA 中的 arm64 可执行文件。
+- `.github/workflows/apple-kmp-framework.yml` 的手动 Runner 矩阵包括 `xcode-27`, `macos-26-intel`, `macos-15-intel`, `macos-26`, `macos-15`。默认项现在为已实测完整成功的 `macos-26`；每次只触发一个标签。工作流保存实际 CPU 架构、核心数、内存、macOS、Xcode、SDK 和 JDK 信息，再构建 Release `iosArm64` Framework、原生 iOS App，并检查 Framework、App 与 unsigned IPA 中的 arm64 可执行文件。
 - Xcode 27 runner image 为 ARM64，标准 runner 规格为 M1、3 vCPU、7 GB RAM。[Xcode 27 image](https://blog.github.com/changelog/2026-10-15-xcode-27-runner-image-generally-available/), [runner specs](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 - GitHub 的标准 Intel runner 有 4 vCPU、14 GB RAM，但本项目的真实日志显示 Kotlin/Native 2.5.0 不支持 `macos-x86_64`：它会禁用 `iosArm64` 与 `iosSimulatorArm64` targets。更多内存和核心数无法绕过这个 host 限制。Intel 标签只适合不要求 Kotlin/Native 的任务。
 - K/N target / framework 的构建机 host 架构和生成的 iOS app 架构是两件事：成功链路必须运行在支持的 macOS ARM64 host 上，最终真机 framework/app/IPA 仍需验证包含 iOS ARM64。
@@ -59,14 +59,36 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 | `xcode-27` (#13) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21；约 25 秒排队 | Gradle/Kotlin 编译成功，Release host 尚未跑；Debug `RikkaHubSharedUI.framework` 成功并经 `lipo` 验证 arm64 | 首个 KMP/CMP iOS ARM64 Framework 成功 |
 | `xcode-27` (#14) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21；快速分配 | Release Framework 成功，`lipo` arm64 通过；Xcode 在 1 秒内退出 code 64，因为 `-target` 与 `-derivedDataPath` 要求 scheme | Xcode CLI 参数失败；无 App/IPA |
 | `xcode-27` (#15) | 已排队 3m03s，没有任何 Runner step；按排队退避取消 | 无主机、无编译；已改试另一个 ARM64 Runner | 分配排队，不是编译失败 |
-| `macos-26` (#16) | ARM64、3 CPU、7 GiB、macOS 26.7.3、Xcode 26.6/iOS SDK 26.5、Temurin JDK 21.0.13.1；Runner 快速分配 | Gradle `BUILD SUCCESSFUL in 7m20s`，Release Framework link 成功；之后架构检查命令因 `lipo -verify_arch` 参数顺序错误退出，Xcode/IPA steps skipped。修复为 `lipo -archs` 后检查架构，待重跑 | Framework/Kotlin 主机路径通过；workflow 校验脚本错误，非 K/N 或 Runner 兼容性失败 |
+| `macos-26` (#16) | ARM64、3 CPU、7 GiB、macOS 26.7.3、Xcode 26.6/iOS SDK 26.5、Temurin JDK 21.0.13.1；Runner 快速分配 | Gradle `BUILD SUCCESSFUL in 7m20s`，Release Framework link 成功；之后架构检查命令因 `lipo -verify_arch` 参数顺序错误退出，Xcode/IPA steps skipped。该脚本错误已由 #22 端到端验证修复 | Framework/Kotlin 主机路径通过；workflow 校验脚本错误，非 K/N 或 Runner 兼容性失败 |
+| `macos-26` (#22) | ARM64、3 CPU、7 GiB、macOS 26.7.3、Xcode 26.6/iOS SDK 26.5、JDK 21；Runner 快速分配 | Release CMP Framework、Xcode Release App、未签名 ARM64 IPA 均成功；Framework、App 和 IPA 内可执行文件的 `lipo -archs` 检查均通过；全 job 7m39s、run 7m43s | 当前已确认的完整免费 hosted-runner 构建路径 |
 
 `macos-26` run [`51953630429`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429) 的总 job 时长为 8m52s，其中 Gradle step 为 7m31s；缓存恢复 1m02s，命中并下载约 1.47 GiB 缓存。Gradle 明确报告 `BUILD SUCCESSFUL in 7m20s`，并完成 `:shared-ui:compileKotlinIosArm64` 与 `:shared-ui:linkReleaseFrameworkIosArm64`。随后执行 `lipo -verify_arch arm64 <framework-path>`，当前 Runner 的 lipo 将文件路径当作待解析的架构名并报 `unknown architecture specification flag`；因此该次不能将 Framework 记为已通过 workflow 的架构验收，也不能声称 Xcode/IPA 失败。Framework log artifact 为 [`17914112938`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429/artifacts/17914112938)，Runner details artifact 为 [`17914347376`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953630429/artifacts/17914347376)。修正后的 workflow 将通过 `lipo -archs` 比对 `arm64`，再串行执行 Xcode App 与 IPA 打包。
 
-## 尚待实际确认
+## 当前验收状态与剩余验证
 
-- 当前待完成：修正 `lipo` 架构检查后重跑 Release framework + SwiftUI/Xcode App + unsigned IPA 串行 CI；IPA arm64 核验及 Xcode 构建日志归档。
-- #14 的 Xcode scheme 参数问题已在 `b69583b` 修复；#15 在排队 3m03s 后未获 runner 并已取消。#16 使用 ARM64 `macos-26` 已证明 Gradle/Kotlin 编译与 Release framework link 成功，但工作流的 `lipo -verify_arch` 参数写法错误使 job 失败，Xcode step 被跳过。架构检查脚本修复后继续使用 `macos-26` 作为下一次单独尝试。
-- 已验证 `xcode-27` 支持原版 Kotlin/Native 2.5.0/Gradle 9.6.0、Compose Multiplatform 1.13.0 Material 3 KMP artifact，并在 Xcode 27.1 环境生成 arm64 Framework。
-- `macos-15` ARM64 只在较早的 M3 API 编译阶段跑过；当前完整 app/IPA job 不需再以旧 Xcode runner 替代正式 `xcode-27`。Intel 两种标准镜像已实际因 K/N host 架构不支持而排除。
-- IPA 生成不等于签名、安装、启动或用户功能验收；Sideloadly 安装以及设备运行需要后续单独验证。
+Run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082) 是第一条完整成功的 KMP/CMP Apple 构建链路。它使用了上游 Kotlin 2.5.0、AGP 9.4.1、Gradle 9.6.0 和 CMP 1.13.0，未降级工具链、未删除共享 UI。实际运行命令与分段结果：
+
+1. Runner / Xcode / iOS SDK 检查：通过；Runner 为 ARM64 macos-26。
+2. JDK：Temurin JDK 21 setup 与版本断言通过。
+3. Gradle / Kotlin Native / CMP：`./gradlew :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace` 成功；`RikkaHubSharedUI.framework` 生成，`lipo -archs` 通过 arm64 检查。
+4. Xcode：先用 `xcodebuild -list -project iosApp/RikkaHubApple.xcodeproj` 验证共享 scheme，再以 `RikkaHubApple` / Release / `generic/platform=iOS` / `iphoneos` 编译；code signing 明确关闭。App 编译成功，App 可执行文件 arm64 检查通过。
+5. IPA：把 App 放入 `Payload` 并生成未签名 IPA；从 IPA 解出应用可执行文件，再次以 `lipo -archs` 确认 arm64。IPA 生成成功不代表签名、安装或真机运行成功。
+
+实际 host：`architecture=arm64`、3 CPU、7,516,192,768 bytes RAM（7 GiB）、macOS 26.7.3、Xcode 26.6、iOS 和 iOS Simulator SDK 26.5。GitHub `macos-26` 的实测 Xcode 版本低于 Kotlin 2.5.0 官方兼容表列出的 Xcode 27.0；本次端到端成功是强实证，但不能替代上游官方支持声明。因此当前工作流默认选择该已验证且可快速分配的 runner，`xcode-27` 仍保留为正式兼容目标和后续完整链路复验选项。
+
+run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082) 总耗时 7m43s；iOS Framework Gradle step 5m27s，Xcode App + IPA step 30s，cache restore 42s。Artifacts 保留 7 天：IPA [`17915802702`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17915802702)（8.45 MB；GitHub artifact SHA-256 `e8bfabbf4e1a3bb12611879311d24e4059e0208bbf116130e2c1d90335884817`）、Gradle log [`17916385840`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17916385840)、runner details [`17916645016`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17916645016)、Xcode log [`17915074487`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082/artifacts/17915074487)。
+
+后续仍需单独完成：`xcode-27` 上完整串行复验；真机签名/旁加载/启动；CMP 页面真实显示与交互验收；聊天、Provider、持久化等产品功能验收。以上不影响当前“Framework → Xcode App → ARM64 IPA”的云端构建链路已通过。
+
+### 最近 Runner 队列试验（#17–#22）
+
+| Run | 标签 | 分配/实际耗时 | 结果 |
+|---|---|---|---|
+| [#17 `51955348367`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51955348367) | `macos-26` | 约 3m26s 排队 | 无 Runner step；按退避取消，排队失败，不是编译失败 |
+| [#18 `51955864960`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51955864960) | `xcode-27` | 约 3m29s 排队 | 无 Runner step；取消 |
+| [#19 `51956298487`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51956298487) | `macos-15` | 约 4m10s 排队 | 无 Runner step；取消 |
+| [#20 `51956876832`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51956876832) | `macos-26-intel` | 迅速分配；约 5m16s 后取消 | host 是 x86_64、4 CPU、约 14 GiB、macOS 26.7.3、Xcode 26.6/iOS SDK 26.5；JDK 21 与 Gradle 配置通过，但 Kotlin/Native 明确不支持 `macos-x86_64`，禁用 iOS targets。不是排队失败 |
+| [#21 `51957509839`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51957509839) | `xcode-27` | 约 4m30s 排队 | 无 Runner step；取消 |
+| [#22 `51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082) | `macos-26` | 快速分配；7m43s 完成 | 完整 Release Framework、App、unsigned ARM64 IPA 成功 |
+
+队列记录与真实编译失败分开统计。`xcode-27` 与 `macos-26` 都已证明可分配并运行 ARM64 K/N 任务；但本轮 `macos-26` 是首个完整 Framework→Xcode→IPA 成功配置。Intel 规格更高，但两种 Intel 标签都不适合此 iOS K/N Framework 目标，因为 Kotlin/Native macOS host 不支持 x86_64。

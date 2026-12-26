@@ -7,7 +7,7 @@ on:
         description: GitHub-hosted macOS runner label to test
         required: true
         type: choice
-        default: xcode-27
+        default: macos-26
         options:
           - xcode-27
           - macos-26-intel
