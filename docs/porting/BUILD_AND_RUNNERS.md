@@ -58,12 +58,13 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 | `xcode-27` (#12) | 同 #11；本次 runner 约 45 秒分配 | Gradle 配置成功；错误的 AndroidX-only Material3 coordinate 无 iOS variant；无 Framework | 依赖坐标错误，修复待验证 |
 | `xcode-27` (#13) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21；约 25 秒排队 | Gradle/Kotlin 编译成功，Release host 尚未跑；Debug `RikkaHubSharedUI.framework` 成功并经 `lipo` 验证 arm64 | 首个 KMP/CMP iOS ARM64 Framework 成功 |
 | `xcode-27` (#14) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21；快速分配 | Release Framework 成功，`lipo` arm64 通过；Xcode 在 1 秒内退出 code 64，因为 `-target` 与 `-derivedDataPath` 要求 scheme | Xcode CLI 参数失败；无 App/IPA |
-| `xcode-27` (#15 pending) | 新增共享 scheme；Xcode step 改为 `-scheme RikkaHubApple` | 重新执行 Release framework → Xcode App → unsigned IPA 与 arm64 校验 | 待实测 |
+| `xcode-27` (#15) | 已排队 3m03s，没有任何 Runner step；按排队退避取消 | 无主机、无编译；已改试另一个 ARM64 Runner | 分配排队，不是编译失败 |
+| `macos-26` (#16 pending) | ARM64 标准 Runner；此前实测 3 CPU、7 GiB、Xcode 26.6/iOS SDK 26.5、JDK 21 | 当前提交含共享 Scheme，依次尝试 Release Framework、Xcode App、unsigned IPA | 待实测；Xcode 26.6 是兼容性诊断配置 |
 
 ## 尚待实际确认
 
 - 当前待完成：Release framework + SwiftUI/Xcode App + unsigned IPA 的串行 CI 构建；IPA arm64 架构核验及 Xcode 构建日志归档。
-- #14 已通过 ARM64 Release Framework，剩余错误为 Xcode invocation 必须显式使用 shared scheme；#15 将验证修复后的 `xcodebuild -list` 和 App/IPA steps。
+- #14 已通过 ARM64 Release Framework，剩余错误为 Xcode invocation 必须显式使用 shared scheme；修复已在 `b69583b`，#15 在排队 3m03s 后未获 runner 并已取消。#16 改由 ARM64 `macos-26` 验证 `xcodebuild -list` 和 App/IPA steps。
 - 已验证 `xcode-27` 支持原版 Kotlin/Native 2.5.0/Gradle 9.6.0、Compose Multiplatform 1.13.0 Material 3 KMP artifact，并在 Xcode 27.1 环境生成 arm64 Framework。
 - `macos-15` ARM64 只在较早的 M3 API 编译阶段跑过；当前完整 app/IPA job 不需再以旧 Xcode runner 替代正式 `xcode-27`。Intel 两种标准镜像已实际因 K/N host 架构不支持而排除。
 - IPA 生成不等于签名、安装、启动或用户功能验收；Sideloadly 安装以及设备运行需要后续单独验证。

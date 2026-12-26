@@ -53,3 +53,4 @@
 - `:shared-ui:compileKotlinIosArm64`、`:shared-ui:linkReleaseFrameworkIosArm64` 均成功；Gradle 报告 `BUILD SUCCESSFUL in 6m55s`，`lipo` 确认 release framework 为 arm64。
 - Xcode App 命令使用 `-target` 和 `-derivedDataPath`，Xcode 要求指定 scheme，故 App 步骤快速以 exit 64 退出；没有 App 或 IPA。保留 runner、Gradle、Xcode logs，具体错误已归档到构建记录。
 - 已添加显式共享 Xcode scheme，workflow 将使用 `xcodebuild -list` 核验 scheme，再通过 `-scheme RikkaHubApple` 编译。下一次单独手动触发用于验证 Xcode App 和 IPA。
+- 修复提交 `b69583b` 已推送。`xcode-27` run [`51953140635`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51953140635) 等待 Runner 3m03s、没有任何执行 step 后取消；这是排队中止，不计为 Xcode 编译失败。下一次只触发一个 `macos-26` ARM64 job，复用同一代码修复验证另一套 GitHub 主机配置。
