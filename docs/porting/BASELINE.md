@@ -7,7 +7,7 @@
 - 源码工作目录没有 `.git`，因此当前无法记录其 Git tag、commit 或完整上游历史。
 - 旁边的归档 `D:\creat\rikkahub-3.4.1.zip` SHA-256：`D316C6B9969C75A35F864D93C84AEE55E18B601123043C12AF98A2256885A53A`。该值仅标识归档；归档与已导入工作目录是否逐文件一致尚未核对。
 - 导入目标：`D:\creat\RikkaHub-Apple`
-- 本地 Git 分支：`main`；author 已通过仓库级 `.git/config` 配置，全局 Git 配置未修改。Cloud build 需要私有 remote；目前尚未创建 remote。
+- 本地 Git 分支：`main`；author 已通过仓库级 `.git/config` 配置，全局 Git 配置未修改。私有 remote：[`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)。基线与 KMP 起始变更提交为 `51c578d`，macOS wrapper 可执行位修复为 `c1b81ca`。
 
 ## 导入处理
 

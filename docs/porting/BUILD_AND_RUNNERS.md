@@ -29,11 +29,14 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 - CI 不接收 Apple ID 密码、签名私钥、Provisioning Profile 或 Provider key。
 - 个人 GitHub Free 页面显示每月 `$12` included compute。本月 Actions 显示 18 分钟 macOS usage、毛 `$1.12`、included `$1.12`、实付 `$0`。当前可见余额约 `$10.88`，按标准 `$0.062/min` 粗估约 175 分钟；共享额度会变化。[GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 - Actions budget 为 `$0.00` 且状态显示 `Usage blocked`。未修改预算。首次手动构建只使用当前 included compute；如额度或策略阻止 runner 启动，则停止报告，不启用额外付费。
-- 此刻没有 remote、上传或云端 run。准备云构建时仅使用 private repository；不创建公开 remote。
+- 只读核验时预算仍为 `$0.00` 且 `Usage blocked`，本月额度明细为 macOS 19 分钟、毛额 `$1.18`、计费 `$0.00`；Actions storage 约 `0.02 GB-hours`，计费 `$0.00`。该页面是账户共享用量，不能把全部变化归因于单次工作流。未调整预算，未启用付费。
+- 已创建 private remote [`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)，未创建公开 remote、协作者、仓库 secrets 或上传签名材料。导入的 Android schedule/release workflows 已禁用。
+- 首次手动云端验证记录：run [`51938225962`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938225962) 在排队约 4 分 50 秒后、尚未分配 runner 时取消；run [`51938866582`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51938866582) 实际运行于 `xcode-27`，ARM64 host、Xcode 27/iOS SDK 检查和 JDK 21 setup 通过，随后因仓库中 `gradlew` 无 executable bit 而在 Gradle 启动前失败；日志 artifact 已保存。修复 executable bit 并推送 `c1b81ca` 后，run [`51939582958`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51939582958) 排队约 5 分 44 秒且没有 runner/checkout/build step，随后取消以免继续等待。没有一次完成 Gradle 配置或 Kotlin/Native link；不得据此宣称 KMP framework 或 IPA 构建成功。
+- 这些 run 与最新账单页面核验期间未产生已计费金额；Actions 的 `$0` budget 阻止设置保持有效。Runner 可用性存在排队波动；下一次重试前应先确认当前账户额度和排队情况，避免无意义重复消耗 included minutes。
 
 ## 尚待实际确认
 
-- Gradle 9.6 / Kotlin 2.5 / AGP 9.4 对当前 Windows 和 `xcode-27` runner 的真实配置结果。
+- Gradle 9.6 / Kotlin 2.5 / AGP 9.4 在 `xcode-27` runner 上的真实配置和 Native link 结果（首次有效 Gradle 命令尚未执行）。
 - Kotlin/Native 在 ARM64 runner 上下载工具链并 link `iosArm64` framework 的完整耗时。
 - Compose 1.13.0 iOS framework 与原版 Material 3 Expressive API 的编译兼容性。
 - IPA 的 Xcode project/archive/export 和 Sideloadly 安装流程；当前没有 Xcode app target。

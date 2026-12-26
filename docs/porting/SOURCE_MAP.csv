@@ -19,4 +19,6 @@ new,shared-ui/build.gradle.kts,new,created,Introduce a Kotlin Multiplatform and 
 new,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/theme/ThemeLocals.kt,new,created,Provide common theme locals required by migrated design tokens
 source snapshot .github/workflows/daily-build.yml,.github/workflows/daily-build.yml.disabled,kmp-change,disabled,Prevent scheduled builds and APK release actions from running in the Apple port repository
 source snapshot .github/workflows/release.yml,.github/workflows/release.yml.disabled,kmp-change,disabled,Prevent Android tag release and external publishing steps from running in the Apple port repository
+new,.github/workflows/apple-kmp-framework.yml,new,created,Manual ARM64 xcode-27 framework verification with cache and retained Gradle log
+new,.github/workflows/intel-source-check.yml,new,created,Manual Intel macOS compatibility/source check without Apple signing material
 gradle/libs.versions.toml,gradle/libs.versions.toml,upstream-baseline,imported,Record original dependency versions before KMP/CMP changes
