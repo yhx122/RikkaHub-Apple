@@ -7,7 +7,7 @@
 | Kotlin / Kotlin Gradle Plugin | 2.5.0 | 保持原版 |
 | Android Gradle Plugin | 9.4.1 | 保持原版 |
 | Gradle Wrapper | 9.6.0 | 保持原版 |
-| Compose Multiplatform | 1.13.0 | 新增；Material 3 基于 1.5.0 |
+| Compose Multiplatform | 1.13.0 | 新增；共享 Material 3 使用 CMP KMP artifact（基于 Jetpack Material 3 1.5.0） |
 | Xcode | 27.0 | 官方矩阵兼容；实际 Native link 尚待 CI |
 
 Kotlin 官方矩阵列出 Kotlin 2.5.0 与 Gradle 8.14–9.8.1、AGP 8.8.2–9.4.1、Xcode 27.0 的兼容范围；当前 Gradle 与 AGP 均在范围内。[KMP compatibility guide](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html)
@@ -38,6 +38,7 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 - ARM64 标准标签 `macos-26` 的 run [`51944788787`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51944788787) 在 2026-12-26 立即获得 Runner。实测为 `arm64`、3 CPU、7,516,192,768 bytes RAM（7 GiB）、macOS 26.7.3、Xcode 26.6、iOS/iOS Simulator SDK 26.5、Temurin JDK 21.0.13.1。Gradle 9.6.0 和 `:shared-ui` 配置成功；Kotlin/Native 2.5.0 下载 ARM64 LLVM/libffi native dependencies，并真正执行到 `:shared-ui:compileKotlinIosArm64`。编译失败是源码/API 兼容问题：复制的 `CardGroup.kt` 在 CMP Material3 中访问不可见的 `LargeFlexibleTopAppBar`、`MaterialTheme.motionScheme` / `MotionScheme` 和 `Typography.titleSmallEmphasized`；`Color.kt` 引用的 `FloatingToolbarColors` / `FloatingToolbarDefaults` 未解析。Gradle 将 `:shared-ui:compileKotlinIosArm64` 标为失败，所以没有到 Framework link，也没有 Xcode App/IPA。全 job 3m31s，Gradle 3m10s；完整 Gradle log 与 Runner 规格 artifacts 已保存。此为**ARM64 host 可运行、共享 UI 编译失败**，不是 Runner 架构问题。
 - 2026-12-26 的 `xcode-27` run [`51945607486`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51945607486) 已实际获得 ARM64 runner，但 13 秒内在 `Record and validate macOS host` 退出；Xcode/JDK/Gradle 均未开始。日志截图显示 `xcodebuild -version | grep -q '^Xcode 27\.'` 触发 `xcodebuild` 的 uncaught `NSException` / abort trap 6（consumer 结束导致的输出管道问题），属于本仓库 host 检查脚本错误，不能算 Runner 或 Kotlin/Native 兼容性结论。runner-details artifact 已上传。已改为将 `xcodebuild -version` 和 `-showsdks` 输出捕获到变量后做字符串匹配，避免命令输出管道；JDK 版本校验也改为检查已捕获的 `java -version` 文本。
 - 这些 run 与最新账单页面核验期间未产生已计费金额；Actions 的 `$0` budget 阻止设置保持有效。Runner 可用性存在排队波动；下一次重试前应先确认当前账户额度和排队情况，避免无意义重复消耗 included minutes。
+- `xcode-27` run [`51948480589`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51948480589) 基于 `3889b4f`，约 45 秒内获得 ARM64 runner。实测 `arm64`、3 CPU、7,516,192,768 bytes RAM（7 GiB）、macOS 27.0.1、Xcode 27.1、iOS/iOS Simulator SDK 27.1、JDK 21。Gradle 9.6.0 与 `:shared-ui` 配置通过。构建失败根因不是配置缓存：`androidx.compose.material3:material3:1.5.0` 没有匹配 `ios_arm64` 的 KMP variant，只有 Android variants；Gradle 的配置缓存序列化提示是同一失败中的附带诊断。没有生成 Kotlin/Native framework，也没有 Xcode App/IPA。此次证据证明 Xcode 27.1 ARM64 Runner 可分配并启动真实 Gradle/Kotlin/Native 构建。下一提交改用 CMP 1.13.0 对应的 `org.jetbrains.compose.material3:material3:1.13.0` KMP artifact，不改原版 Material3 Android 依赖、Kotlin、AGP 或 Gradle 版本。
 
 ### 实测 Runner 矩阵
 
@@ -48,8 +49,10 @@ AGP 9+ 的 KMP shared library 使用 `com.android.kotlin.multiplatform.library`�
 | `macos-26-intel` (#5) | x86_64、4 CPU、14 GiB、macOS 26.7.3、Xcode 26.6、iOS SDK 26.5、JDK 21.0.13.1 | Kotlin/Native 禁用 iOS targets，未产生 framework | 主机架构不兼容 |
 | `macos-26` (#6) | ARM64、3 CPU、7 GiB、macOS 26.7.3、Xcode 26.6、iOS SDK 26.5、JDK 21.0.13.1 | Kotlin/Native 运行并进入 iOS Kotlin 编译；Material3 API 编译错误阻断 link | Runner 可用，UI 依赖/API 需要修正 |
 | `xcode-27` (#7) | ARM64 runner 被分配；runner-details artifact 已保存 | Host 校验在重复的 `xcodebuild -version | grep -q` 管道中崩溃；Gradle 未启动。已改为捕获输出后匹配 | Workflow host 检查脚本缺陷，待复跑 |
-| `macos-15-intel` | 尚未试跑 | — | 待试；K/N x86_64 host 限制预示无法生成 iOS framework |
-| `macos-15` | 尚未试跑 | — | 待试；需要核实当日实际架构、Xcode 和 SDK |
+| `macos-15` (#9) | ARM64、3 CPU、7 GiB、macOS 15.8.3、Xcode 16.4、iOS SDK 18.5、JDK 21.0.13.1 | Gradle 配置及 K/N 运行成功；`compileKotlinIosArm64` 被 M3 Expressive API 访问问题阻断 | 兼容诊断主机；非正式版本基准 |
+| `macos-15-intel` (#10) | x86_64、4 CPU、14 GiB、macOS 15.8.3、Xcode 16.4、iOS SDK 18.5、JDK 21.0.13.1 | K/N 2.5.0 禁用 iOS targets，不生成 framework | 主机架构不兼容 |
+| `xcode-27` (#11) | ARM64、3 CPU、7 GiB、macOS 27.0.1、Xcode 27.1、iOS SDK 27.1、JDK 21 | 真实 K/N 编译到共享源码；失败于 Material3 API access | Runner/toolchain 可启动，UI compile blocked |
+| `xcode-27` (#12) | 同 #11；本次 runner 约 45 秒分配 | Gradle 配置成功；错误的 AndroidX-only Material3 coordinate 无 iOS variant；无 Framework | 依赖坐标错误，修复待验证 |
 
 ## 尚待实际确认
 

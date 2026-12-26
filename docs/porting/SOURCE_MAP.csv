@@ -13,7 +13,7 @@ web/,web/,upstream-baseline,imported,Review embedded server and frontend indepen
 workspace/,workspace/,upstream-baseline,imported,Preserve workspace behavior with Apple sandbox adapters
 terminal/,terminal/,upstream-baseline,imported,Preserve capability in scope; replace Android-only runtime pieces only after evaluation
 app/src/main/java/me/rerere/rikkahub/ui/components/ui/CardGroup.kt,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/ui/CardGroup.kt,kmp-change,migrated,Move the original reusable Compose component to shared commonMain; omit only the Android Studio preview wrapper
-app/src/main/java/me/rerere/rikkahub/ui/theme/Color.kt,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/theme/Color.kt,kmp-change,migrated,Move platform-neutral Material 3 Expressive color helpers for shared Android and iOS UI
+app/src/main/java/me/rerere/rikkahub/ui/theme/Color.kt,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/theme/Color.kt,kmp-change,migrated,Shared color helpers are under KMP compile validation; FloatingToolbar API compatibility remains to be verified against CMP's KMP Material 3 artifact
 app/src/main/java/me/rerere/rikkahub/ui/theme/Theme.kt,app/src/main/java/me/rerere/rikkahub/ui/theme/Theme.kt,kmp-change,adapted,Use the shared LocalDarkMode composition local while preserving Android-only system bars and dynamic-color behavior
 new,shared-ui/build.gradle.kts,new,created,Introduce a Kotlin Multiplatform and Compose Multiplatform Android/iOS shared UI module
 new,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/theme/ThemeLocals.kt,new,created,Provide common theme locals required by migrated design tokens

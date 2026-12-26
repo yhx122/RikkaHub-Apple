@@ -33,8 +33,8 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.animation)
             implementation(compose.foundation)
-            // Pin the same Material 3 Expressive artifact as the Android source tree.
-            implementation(libs.androidx.material3)
+            // Use CMP's KMP publication; AndroidX's direct 1.5.0 coordinate has only an Android variant.
+            implementation(libs.compose.material3)
             implementation(compose.ui)
         }
     }
