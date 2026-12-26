@@ -33,7 +33,8 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.animation)
             implementation(compose.foundation)
-            implementation(compose.material3)
+            // Pin the same Material 3 Expressive artifact as the Android source tree.
+            implementation(libs.androidx.material3)
             implementation(compose.ui)
         }
     }
