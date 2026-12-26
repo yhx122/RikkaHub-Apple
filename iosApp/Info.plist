@@ -24,6 +24,8 @@
 	<true/>
 	<key>UIApplicationSupportsMultipleScenes</key>
 	<true/>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiresFullScreen</key>
