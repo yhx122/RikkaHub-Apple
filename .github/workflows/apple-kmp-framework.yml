@@ -42,7 +42,8 @@ jobs:
             echo "cpu_count=$(sysctl -n hw.ncpu)"
             echo "memory_bytes=$(sysctl -n hw.memsize)"
             echo "macos_version=$(sw_vers -productVersion)"
-            echo "xcode_version=$(xcodebuild -version | head -n 1)"
+            xcode_output="$(xcodebuild -version)"
+            echo "xcode_version=${xcode_output%%$'\n'*}"
             xcodebuild -showsdks
           } | tee "$RUNNER_TEMP/apple-runner/runner-details.txt"
 
