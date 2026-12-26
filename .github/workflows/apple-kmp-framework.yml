@@ -1,0 +1,64 @@
+name: Apple KMP framework (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-kmp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-arm64-framework:
+    name: iOS device framework (ARM64)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Verify Xcode 27 and ARM64 build host
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -q 'iOS'
+          echo "Kotlin target: iosArm64 (device)"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Restore Gradle and Kotlin/Native caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-${{ runner.arch }}-kmp-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-kmp-
+
+      - name: Build iOS ARM64 Compose framework
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :shared-ui:linkDebugFrameworkIosArm64 --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+          framework="shared-ui/build/bin/iosArm64/debugFramework/RikkaHubSharedUI.framework/RikkaHubSharedUI"
+          test -f "$framework"
+          lipo -verify_arch arm64 "$framework"
+          lipo -info "$framework"
+
+      - name: Preserve build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-kmp-framework-log
+          path: ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,25 @@
+# 实施日志
+
+## 2026-12-26 — 工程导入与启动记录
+
+- 已创建 `D:\creat\RikkaHub-Apple`，导入 3.4.1 源码基线；统计 1,579 文件、600 目录。
+- 已保留根许可证、原版资源和现有模块结构；添加 `PORTING.md` 及 `docs/porting/` 迁移记录。
+- 已新增跨平台工程忽略规则，覆盖 Apple/Gradle 构建产物、服务配置和签名材料；原版规则保留。
+- 已建立 `TASKS.md` 任务依赖表；目前 P1（Runner/Xcode/Kotlin 工具链决策）阻塞 P2/P3 的真实工程配置。
+- 已初始化本地 Git `main`，没有 remote；仓库级 Git author 已配置，全局配置未修改。
+- 未修改原版源码目录或旧 Lite；未安装依赖、推送或触发 GitHub Actions。
+
+## 2026-12-26 — 方案 A 与额度核验
+
+- 用户选择保留 Kotlin 2.5.0 / AGP 9.4.1 / Gradle 9.6.0，iOS 使用 ARM64 `xcode-27` Runner。
+- GitHub 账户页面只读显示 Free included compute `$12`/月；本月 Actions 18 分钟、毛 `$1.12`、实付 `$0`。Actions `$0` budget 当前显示 `Usage blocked`，没有调整。
+- 可见 included compute 余量估算 `$10.88`；共享额度会随其他使用变化。未触发 Actions。
+- 账户 GitHub noreply 身份已写入本地 `.git/config`，全局 Git 配置未修改。
+
+## 2026-12-26 — KMP/CMP 首轮集成
+
+- 新增 `:shared-ui` KMP/CMP 模块，保留 Kotlin 2.5.0、AGP 9.4.1、Gradle 9.6.0；配置 Android、`iosArm64` 和 `iosSimulatorArm64` targets，框架名 `RikkaHubSharedUI`。
+- 按 AGP 9 要求使用 Android-KMP library plugin；Compose Multiplatform 1.13.0 / Material 3 1.5.0。
+- 将原版 `CardGroup.kt` 和 `Color.kt` 移到 `shared-ui/src/commonMain`，保留包名及组件实现；仅移除 Android Studio Preview wrapper。Android app 增加 `:shared-ui` 依赖；主题系统栏/动态取色仍留在 Android 层，共享 `LocalDarkMode` 状态放到 commonMain。
+- 禁用导入的 daily/release Actions workflows，避免误跑 schedule、Android 发布流程和 secret 写入脚本。新增手动触发的 ARM64 `xcode-27` framework workflow 与 Intel `macos-15-intel` check workflow。
+- Gradle 配置与 Native link 尚未编译；首轮 cloud run 只验证 iOS ARM64 framework，不产 IPA。工作流只在私有仓库手动运行，Actions budget 保护保持不变。

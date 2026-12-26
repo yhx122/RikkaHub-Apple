@@ -1,0 +1,28 @@
+name: Intel macOS source and Gradle check (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-check:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check source formatting and Gradle runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
+          uname -m
+          java -version
+          ./gradlew --version

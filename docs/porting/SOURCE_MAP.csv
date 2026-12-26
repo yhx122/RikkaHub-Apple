@@ -1,0 +1,22 @@
+source_path,target_path,category,status,reason
+app/,app/,upstream-baseline,imported,Keep original app concepts and trace feature migrations to their Android source
+ai/,ai/,upstream-baseline,imported,Provider protocols and UI message abstractions are primary KMP candidates
+common/,common/,upstream-baseline,imported,Shared utilities require per-file platform dependency review
+document/,document/,upstream-baseline,imported,Preserve original document formats and processing behavior
+material3/,material3/,upstream-baseline,imported,Preserve original theme and Material color utilities
+mediagen/,mediagen/,upstream-baseline,imported,Preserve image and video generation flows
+oauth/,oauth/,upstream-baseline,imported,Review OAuth flows and move secrets behind platform secure storage
+search/,search/,upstream-baseline,imported,Preserve search providers and webpage retrieval
+speech/,speech/,upstream-baseline,imported,Share portable logic and bridge Apple speech services
+ui/,ui/,upstream-baseline,imported,Preserve Compose UI components for CMP migration
+web/,web/,upstream-baseline,imported,Review embedded server and frontend independently for iOS lifecycle constraints
+workspace/,workspace/,upstream-baseline,imported,Preserve workspace behavior with Apple sandbox adapters
+terminal/,terminal/,upstream-baseline,imported,Preserve capability in scope; replace Android-only runtime pieces only after evaluation
+app/src/main/java/me/rerere/rikkahub/ui/components/ui/CardGroup.kt,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/ui/CardGroup.kt,kmp-change,migrated,Move the original reusable Compose component to shared commonMain; omit only the Android Studio preview wrapper
+app/src/main/java/me/rerere/rikkahub/ui/theme/Color.kt,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/theme/Color.kt,kmp-change,migrated,Move platform-neutral Material 3 Expressive color helpers for shared Android and iOS UI
+app/src/main/java/me/rerere/rikkahub/ui/theme/Theme.kt,app/src/main/java/me/rerere/rikkahub/ui/theme/Theme.kt,kmp-change,adapted,Use the shared LocalDarkMode composition local while preserving Android-only system bars and dynamic-color behavior
+new,shared-ui/build.gradle.kts,new,created,Introduce a Kotlin Multiplatform and Compose Multiplatform Android/iOS shared UI module
+new,shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/theme/ThemeLocals.kt,new,created,Provide common theme locals required by migrated design tokens
+source snapshot .github/workflows/daily-build.yml,.github/workflows/daily-build.yml.disabled,kmp-change,disabled,Prevent scheduled builds and APK release actions from running in the Apple port repository
+source snapshot .github/workflows/release.yml,.github/workflows/release.yml.disabled,kmp-change,disabled,Prevent Android tag release and external publishing steps from running in the Apple port repository
+gradle/libs.versions.toml,gradle/libs.versions.toml,upstream-baseline,imported,Record original dependency versions before KMP/CMP changes
