@@ -11,16 +11,62 @@ class OAuthCredentialVaultStoreTest {
     @Test
     fun storesTokensInVaultAndRemovesStaleOptionalValues() = runTest {
         val vault = FakeVault()
-        val store = OAuthCredentialVaultStore(vault)
-        assertTrue(store.save("provider", OAuthTokenResponse("access", refreshToken = "refresh", idToken = "id")))
+        val store = OAuthCredentialVaultStore(vault) { 1_000L }
+        assertTrue(store.save("provider", OAuthTokenResponse("access", refreshToken = "refresh", idToken = "id", expiresIn = 60)))
         assertEquals("access", vault.getSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN))
         assertEquals("refresh", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
         assertEquals("id", vault.getSecret("provider", OAuthCredentialVaultStore.ID_TOKEN))
+        assertEquals("60", vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_IN))
+        assertEquals("61000", vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT))
 
         assertTrue(store.save("provider", OAuthTokenResponse("next")))
         assertEquals("next", vault.getSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN))
         assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
         assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.ID_TOKEN))
+        assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT))
+    }
+
+    @Test
+    fun refreshRotationReplacesRefreshTokenAndMissingRefreshTokenPreservesPriorValue() = runTest {
+        val vault = FakeVault()
+        val store = OAuthCredentialVaultStore(vault) { 10_000L }
+        assertTrue(store.save("provider", OAuthTokenResponse("access-1", refreshToken = "refresh-1", idToken = "id-1", expiresIn = 60)))
+
+        assertTrue(store.saveRefreshResponse("provider", OAuthTokenResponse("access-2", refreshToken = "refresh-2", expiresIn = 120)))
+        assertEquals("refresh-2", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
+        assertEquals("id-1", vault.getSecret("provider", OAuthCredentialVaultStore.ID_TOKEN))
+        assertEquals("130000", vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT))
+
+        assertTrue(store.saveRefreshResponse("provider", OAuthTokenResponse("access-3")))
+        assertEquals("refresh-2", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
+        assertEquals("id-1", vault.getSecret("provider", OAuthCredentialVaultStore.ID_TOKEN))
+        // The latest response omitted expires_in, so the previous token expiry is no longer valid.
+        assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_IN))
+        assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT))
+    }
+
+    @Test
+    fun refreshWriteFailureKeepsPreviousCredentialsAndExpiry() = runTest {
+        val vault = FakeVault().apply {
+            setSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN, "old-access")
+            setSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN, "old-refresh")
+            setSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT, "99999")
+            failSetFor = OAuthCredentialVaultStore.REFRESH_TOKEN
+        }
+        val store = OAuthCredentialVaultStore(vault) { 1_000L }
+
+        assertFalse(store.saveRefreshResponse("provider", OAuthTokenResponse("new-access", refreshToken = "rotated")))
+        assertEquals("old-access", vault.getSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN))
+        assertEquals("old-refresh", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
+        assertEquals("99999", vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT))
+    }
+
+    @Test
+    fun expiryCalculationRejectsUnknownNonPositiveAndOverflowValues() {
+        assertEquals(61_000L, OAuthTokenResponse("a", expiresIn = 60).expiresAtEpochMillis(1_000L))
+        assertEquals(null, OAuthTokenResponse("a").expiresAtEpochMillis(1_000L))
+        assertEquals(null, OAuthTokenResponse("a", expiresIn = 0).expiresAtEpochMillis(1_000L))
+        assertEquals(null, OAuthTokenResponse("a", expiresIn = Long.MAX_VALUE).expiresAtEpochMillis(Long.MAX_VALUE - 1))
     }
 
     @Test
