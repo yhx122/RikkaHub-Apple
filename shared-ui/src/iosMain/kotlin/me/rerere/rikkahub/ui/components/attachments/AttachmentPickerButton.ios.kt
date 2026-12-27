@@ -38,8 +38,11 @@ actual fun AttachmentPickerButton(
                 forOpeningContentTypes = listOf(UTTypeItem),
                 asCopy = true,
             )
+            picker.allowsMultipleSelection = true
             val delegate = PickerDelegate(
-                onPicked = { url -> copyIntoPrivateStorage(url)?.let(callback) },
+                onPicked = { urls ->
+                    urls.forEach { url -> copyIntoPrivateStorage(url)?.let(callback) }
+                },
                 clear = { activeDelegate = null },
             )
             activeDelegate = delegate
@@ -54,14 +57,14 @@ actual fun AttachmentPickerButton(
 
 /** Retained by Compose state while the picker is presented; the source URL is never persisted. */
 private class PickerDelegate(
-    private val onPicked: (NSURL) -> Unit,
+    private val onPicked: (List<NSURL>) -> Unit,
     private val clear: () -> Unit,
 ) : NSObject(), UIDocumentPickerDelegateProtocol {
     override fun documentPicker(
         controller: UIDocumentPickerViewController,
         didPickDocumentsAtURLs: List<*>,
     ) {
-        (didPickDocumentsAtURLs.firstOrNull() as? NSURL)?.let(onPicked)
+        onPicked(didPickDocumentsAtURLs.mapNotNull { it as? NSURL })
         clear()
     }
 
