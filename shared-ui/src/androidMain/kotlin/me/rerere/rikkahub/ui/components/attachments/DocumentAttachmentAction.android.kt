@@ -28,7 +28,8 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
             val roots = listOf(File(context.filesDir, "attachments").canonicalFile, File(context.filesDir, "rikkahub/capsule-attachments/files").canonicalFile)
             require(roots.any { file.path.startsWith(it.path + File.separator) } && file.isFile)
             val shared = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(shared, "*/*")
+            val mimeType = attachmentFallbackMimeType(fileName).takeUnless { it == "application/octet-stream" } ?: "*/*"
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(shared, mimeType)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             null
         } catch (_: ActivityNotFoundException) {
