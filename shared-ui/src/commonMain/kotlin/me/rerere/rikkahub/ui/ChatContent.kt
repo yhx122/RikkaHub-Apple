@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
@@ -168,6 +169,35 @@ internal fun ChatMessageEditAction(
                 ) { Text("重新生成") }
             },
             dismissButton = { TextButton(onClick = { showEditor = false }) { Text("取消") } },
+        )
+    }
+}
+
+/** Add this only to the final selected assistant message; the callback should call regenerateLastAnswer(). */
+@Composable
+internal fun ChatMessageRegenerateAction(
+    message: ChatMessage,
+    enabled: Boolean,
+    onRegenerate: () -> Unit,
+) {
+    if (message.role != ChatRole.ASSISTANT) return
+    var confirming by remember(message.id) { mutableStateOf(false) }
+    TextButton(enabled = enabled, onClick = { confirming = true }) { Text("重新生成回答") }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("重新生成回答？") },
+            text = { Text("现有回答会保留为一个分支。") },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled,
+                    onClick = {
+                        confirming = false
+                        onRegenerate()
+                    },
+                ) { Text("重新生成") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("取消") } },
         )
     }
 }
