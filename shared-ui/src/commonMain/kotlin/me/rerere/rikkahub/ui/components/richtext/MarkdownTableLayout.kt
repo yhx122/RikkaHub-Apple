@@ -15,7 +15,9 @@ internal fun markdownTableCopyLabel(copied: Boolean): String = if (copied) "已�
 
 internal fun markdownTableHeaderAccessibilityLabel(content: String?): String? =
     markdownTableRows(content).firstOrNull()?.let { cells ->
-        "表格列：${cells.mapIndexed { index, label -> label.ifBlank { "第 ${index + 1} 列" } }.joinToString("，")}"
+        "表格列：${cells.mapIndexed { index, label ->
+            decodeTableCell(label).ifBlank { "第 ${index + 1} 列" }
+        }.joinToString("，")}"
     }
 
 /** The renderer supplies body row indices starting at one, after the header row. */
@@ -25,8 +27,8 @@ internal fun markdownTableRowAccessibilityLabel(content: String?, rowIndex: Int)
     val header = rows.firstOrNull() ?: return null
     val row = rows.getOrNull(rowIndex) ?: return null
     val values = header.mapIndexed { column, label ->
-        val columnName = label.ifBlank { "第 ${column + 1} 列" }
-        "$columnName：${row.getOrNull(column).orEmpty()}"
+        val columnName = decodeTableCell(label).ifBlank { "第 ${column + 1} 列" }
+        "$columnName：${decodeTableCell(row.getOrNull(column).orEmpty())}"
     }
     return "第 $rowIndex 行，${values.joinToString("，")}"
 }
@@ -38,6 +40,8 @@ private fun markdownTableRows(content: String?): List<List<String>> = content.or
     .map(::tableCells)
     .filterNot(::isAlignmentRow)
     .toList()
+
+private fun decodeTableCell(cell: String): String = cell.replace("\\|", "|")
 
 /** Keeps small tables at viewport width and makes wide columns and unbreakable values scrollable. */
 internal fun markdownTableWidthMultiplier(content: String): Float {
