@@ -1,0 +1,95 @@
+package me.rerere.rikkahub.shared.core.tools
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class McpFunctionToolAdapterTest {
+    @Test
+    fun listsEnabledToolsAndRoutesArgumentsToStatefulSession() = runTest {
+        var routedServer = ""
+        var routedName = ""
+        var routedArgs: JsonObject? = null
+        var authorizedWithApproval = false
+        val adapter = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(
+                    McpRemoteTool("disabled", inputSchemaJson = "{}", enabled = false),
+                    McpRemoteTool("search", "Search records", """{"type":"object","properties":{"query":{"type":"string"}}}""", requiresApproval = true),
+                )
+
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
+                    routedServer = serverId
+                    routedName = toolName
+                    routedArgs = arguments
+                    return McpRemoteToolResult(listOf(Json.parseToJsonElement("""{"type":"text","text":"done"}""").jsonObject))
+                }
+            },
+            authorization = McpToolAuthorization { serverId, toolName, requiresApproval ->
+                authorizedWithApproval = serverId == "server-a" && toolName == "search" && requiresApproval
+                true
+            },
+        )
+
+        val registry = adapter.createRegistry(listOf("server-a"))
+        assertEquals(listOf("mcp_0"), registry.definitions.map { it.name })
+        val result = registry.execute(ChatPart.Tool("call-1", "mcp_0", """{"query":"hello"}"""))
+        assertTrue(result is ToolExecutionResult.Success)
+        assertEquals("server-a", routedServer)
+        assertEquals("search", routedName)
+        assertEquals("hello", routedArgs?.get("query")?.jsonPrimitive?.content)
+        assertTrue(authorizedWithApproval)
+        assertTrue((result as ToolExecutionResult.Success).outputJson.contains("\"text\":\"done\""))
+    }
+
+    @Test
+    fun deniedPermissionProducesMcpErrorWithoutCallingRemoteTool() = runTest {
+        var calls = 0
+        val registry = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(
+                    McpRemoteTool("delete-record", inputSchemaJson = "{\"type\":\"object\"}", requiresApproval = true),
+                )
+
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
+                    calls++
+                    return McpRemoteToolResult(emptyList())
+                }
+            },
+            authorization = McpToolAuthorization { _, _, _ -> false },
+        ).createRegistry(listOf("server-a"))
+
+        val result = registry.execute(ChatPart.Tool("call-2", "mcp_0", "{}")) as ToolExecutionResult.Success
+        assertEquals(0, calls)
+        assertTrue(result.outputJson.contains("\"isError\":true"))
+        assertTrue(result.outputJson.contains("Tool permission was denied"))
+    }
+
+    @Test
+    fun serverErrorResultIsPreservedAndThrownFailureIsSanitized() = runTest {
+        var failCall = false
+        val registry = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
+                    if (failCall) error("token and server body must not escape")
+                    return McpRemoteToolResult(emptyList(), isError = true)
+                }
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        ).createRegistry(listOf("server-a"))
+
+        val serverError = (registry.execute(ChatPart.Tool("call-3", "mcp_0", "{}")) as ToolExecutionResult.Success).outputJson
+        assertTrue(serverError.contains("\"isError\":true"))
+        failCall = true
+        val failed = (registry.execute(ChatPart.Tool("call-4", "mcp_0", "{}")) as ToolExecutionResult.Success).outputJson
+        assertTrue(failed.contains("MCP tool call failed"))
+        assertFalse(failed.contains("token and server body"))
+    }
+}
