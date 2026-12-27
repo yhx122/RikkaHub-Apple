@@ -1,0 +1,79 @@
+package me.rerere.rikkahub.shared.core.provider
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import me.rerere.rikkahub.shared.core.security.CredentialVault
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class OpenAiCompatibleModelDiscoveryTest {
+    @Test
+    fun discoversModelsAndUsesVaultCredentialWithoutLeakingIt() = runTest {
+        var requestedUrl = ""
+        var authorization: String? = null
+        var customHeader: String? = null
+        val client = HttpClient(MockEngine { request ->
+            requestedUrl = request.url.toString()
+            authorization = request.headers[HttpHeaders.Authorization]
+            customHeader = request.headers["X-Tenant"]
+            respond(
+                content = """{"object":"list","data":[{"id":"model-a"},{"id":"model-b","name":"Friendly"}]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        })
+        val discovery = OpenAiCompatibleModelDiscovery(
+            client,
+            FakeVault(mapOf("apiKey" to "secret-value", "header:X-Tenant" to "tenant-value")),
+        )
+
+        val models = discovery.discover(profile().copy(customHeaderNames = listOf("X-Tenant")))
+
+        assertTrue(requestedUrl.endsWith("/v1/models"))
+        assertEquals("Bearer secret-value", authorization)
+        assertEquals("tenant-value", customHeader)
+        assertEquals(listOf(DiscoveredModel("model-a"), DiscoveredModel("model-b", "Friendly")), models)
+        client.close()
+    }
+
+    @Test
+    fun reportsOnlyStatusForHttpFailure() = runTest {
+        val secret = "server-body-secret"
+        val client = HttpClient(MockEngine {
+            respond(secret, HttpStatusCode.Unauthorized)
+        })
+        val error = assertFailsWith<ModelDiscoveryException> {
+            OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(profile())
+        }
+        assertEquals(401, error.statusCode)
+        assertFalse(error.message.orEmpty().contains(secret))
+        client.close()
+    }
+
+    @Test
+    fun malformedJsonReturnsContentFreeError() = runTest {
+        val secret = "private response detail"
+        val client = HttpClient(MockEngine { respond("not json: $secret") })
+        val error = assertFailsWith<ModelDiscoveryException> {
+            OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(profile())
+        }
+        assertEquals(ModelDiscoveryProblem.INVALID_RESPONSE, error.problem)
+        assertFalse(error.message.orEmpty().contains(secret))
+        client.close()
+    }
+
+    private fun profile() = OpenAiCompatibleProfile("test-provider", "Test", "https://example.test/v1", "chosen-model")
+
+    private class FakeVault(private val values: Map<String, String>) : CredentialVault {
+        override fun getSecret(providerId: String, credentialName: String): String? = values[credentialName]
+        override fun setSecret(providerId: String, credentialName: String, value: String): Boolean = false
+        override fun removeSecret(providerId: String, credentialName: String): Boolean = false
+    }
+}
