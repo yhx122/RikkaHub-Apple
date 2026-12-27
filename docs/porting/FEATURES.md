@@ -34,3 +34,11 @@
 ## Agent 与 Function Calling 边界
 
 Function Calling 描述一次或多次模型工具请求、工具执行结果及回传。Agent 还需管理跨轮任务状态、执行步骤、失败恢复和权限策略。两者使用同一工具协议时仍须分别记录实现和验收；iOS 文件、网络、Shell 等能力由平台执行适配器约束，不能由模型响应直接绕过权限边界。
+
+## 2026-12-27 实现状态更新
+
+- **附件/导入**：Android backup capsule 的 attachment resolver→exporter→importer round-trip 已有 JVM 测试；文档附件支持受限 MIME 与严格 UTF-8 导入、stage 并生成消息 part；shared composer 已接入 Android OpenDocument 与 iOS document picker。图片按 MIME 成 `ChatPart.Image`，HEIF/AVIF 按真实 `ftyp` brands 检查；图片预览和三种 Provider transport 已接入 Android/iOS 本地 resolver，限定 app-private 根目录与 24 MiB 上限。文本附件 common resolver 通过 OpenAI/Anthropic/Gemini wire tests，Android/iOS bounded readers 和 root injection 已实现，限 1 MiB。原版 PDF/DOCX/PPTX/EPUB parser、OCR、搜索、语音/TTS、媒体生成仍待做。状态：部分实现，Native 编译和真机未验证。
+- **聊天/持久化**：多会话 CRUD、消息树、per-session 草稿逻辑和消息分支选择已有共享实现及测试；附件 picker 已接入 composer；可搜索、置顶优先和日期分组历史列表已接入会话弹窗，并支持 pin/unpin、rename、delete 和 VoiceOver 选中/操作语义。状态：部分实现，iPad UI/数据库接入/设备持久化未验证。
+- **Provider/Function Calling**：OpenAI-compatible、Anthropic、Gemini、模型发现、OAuth 交换逻辑及 allowlist 工具执行器均有共享测试；聊天 session 现可有限轮 dispatch 注册工具并回送结果；本地图片和受支持的文本附件 resolver 已接入 Android/iOS root。状态：部分实现，平台 OAuth redirect delivery、完整文档解析、真实 API 和 Native 编译未验证。
+- **BetterText**：现有 CMP Markdown renderer 的 GFM/高亮/选择功能保留；代码块显示语言标题与复制控件。LaTeX 与 BetterText 完整等价仍未实现，不能标完成。
+- **CI**：#35 在旧提交 `1cc4cf0` 的 iOS Native 编译失败；当前修复待新的 ARM64 macOS run。141 项 JVM 测试通过不代表 Compose、Native 或真机通过。

@@ -151,3 +151,14 @@
 - 来源与许可：[`BASELINE.md`](BASELINE.md) / [`SOURCE_MAP.csv`](SOURCE_MAP.csv)
 - 关键决策：[`DECISIONS.md`](DECISIONS.md)
 - 逐次实施记录：[`IMPLEMENTATION_LOG.md`](IMPLEMENTATION_LOG.md)
+
+## 2026-12-27 第二阶段更新
+
+- 远端 `origin/main` 已确认可访问，推送前 HEAD 为 `978d9fe`；本地后续已有 picker、staged image、composer、renderer、Function Calling 和事务协调器提交/改动。下一步先集成并推送，自动触发免费 `macos-26` ARM64 workflow。
+- JDK 21 / Gradle 9.6.0 离线 shared JVM suite：141/141 通过，包含 SHA-256 空串及 `abc` 标准向量、工具循环、HEIF/AVIF、Android URI round-trip、capsule 未知字段回环、图片消息事务回滚、composer MIME 分流、pin/unpin 和三 Provider 文本附件 wire encoding。不能替代 Native/UI/真机验证。
+- #35 (`1cc4cf0`) 首个源码错误是 `AppleConversationCapsuleFileStore.ios.kt` 的 NSData API/opt-in 和 `Pkce.ios.kt` CommonCrypto binding。当前以 NSFileManager API 与 common SHA-256 修复；等待下一次 ARM64 编译验证。
+- Android 本地编译被离线环境缺少 Gradle plugin `org.gradle.kotlin.kotlin-dsl:6.6.4` 阻断，尚未到 shared-ui Kotlin 编译阶段。
+- Provider wire 层和 Compose root 已注入 image/text document resolver；Android/iOS 实际 reader 限定 app-private roots，image 使用共用格式嗅探/24 MiB cap，text 使用 bounded 1 MiB cap；仍待 Native 编译。
+- 文档 common resolver 已将 UTF-8 文本附件以带文件名标记送到 OpenAI/Anthropic/Gemini，执行 MIME、严格 UTF-8 和大小校验。原版 PDF/DOCX/PPTX/EPUB parser 尚未移植。
+- shared-ui 历史列表已接入会话弹窗，保留搜索、pin/unpin、rename/delete，并暴露 VoiceOver 选中/操作语义；Compose 目标编译待 CI。
+- 仓库仍为 private：已知历史试用密钥没有服务方撤销/确认路径，61 项视觉资源许可与署名仍未核实。只记录这两个已知公开条件阻塞，没有重复做全仓审计；解除阻塞后按授权公开。

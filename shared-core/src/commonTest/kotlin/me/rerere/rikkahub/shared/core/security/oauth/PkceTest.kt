@@ -8,6 +8,18 @@ import kotlin.test.assertFails
 
 class PkceTest {
     @Test
+    fun platformSha256MatchesStandardVectors() {
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            Sha256.digest(byteArrayOf()).toHex(),
+        )
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            Sha256.digest("abc".encodeToByteArray()).toHex(),
+        )
+    }
+
+    @Test
     fun rfc7636AppendixBVerifierProducesExpectedS256Challenge() {
         val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
         val crypto = DeterministicCrypto()
@@ -101,5 +113,9 @@ class PkceTest {
             }
             return bytes.toByteArray()
         }
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { byte ->
+        (byte.toInt() and 0xff).toString(16).padStart(2, '0')
     }
 }

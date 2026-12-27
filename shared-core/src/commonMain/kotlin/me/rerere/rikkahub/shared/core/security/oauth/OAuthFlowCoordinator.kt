@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.shared.core.security.oauth
 
+import kotlinx.coroutines.CancellationException
 /** Provider parameters needed to create one authorization transaction. */
 data class OAuthFlowRequest(
     val providerId: String,
@@ -81,6 +82,8 @@ class OAuthFlowSession internal constructor(
                             additionalParameters = request.additionalParameters,
                         ),
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     return OAuthFlowResult.TokenExchangeFailed
                 }

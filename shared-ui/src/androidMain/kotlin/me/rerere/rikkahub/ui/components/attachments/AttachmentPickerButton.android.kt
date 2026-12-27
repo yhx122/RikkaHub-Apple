@@ -21,6 +21,7 @@ import java.util.UUID
 actual fun AttachmentPickerButton(
     onAttachmentPicked: (PickedAttachment) -> Unit,
     modifier: Modifier,
+    enabled: Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -32,7 +33,7 @@ actual fun AttachmentPickerButton(
             }
         }
     }
-    Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = modifier) { Text("添加文件") }
+    Button(enabled = enabled, onClick = { picker.launch(arrayOf("*/*")) }, modifier = modifier) { Text("添加文件") }
 }
 
 private fun copyIntoPrivateStorage(context: Context, source: Uri): PickedAttachment? = runCatching {
@@ -46,9 +47,19 @@ private fun copyIntoPrivateStorage(context: Context, source: Uri): PickedAttachm
     val target = File(folder, UUID.randomUUID().toString() + extension?.let { ".$it" }.orEmpty())
     resolver.openInputStream(source)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
         ?: error("Selected document could not be opened")
+    val fallbackMime = when (extension?.lowercase()) {
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "heic" -> "image/heic"
+        "heif" -> "image/heif"
+        "avif" -> "image/avif"
+        else -> "application/octet-stream"
+    }
     PickedAttachment(
         uri = Uri.fromFile(target).toString(),
         fileName = originalName,
-        mimeType = resolver.getType(source) ?: "application/octet-stream",
+        mimeType = resolver.getType(source)?.takeIf { it.isNotBlank() } ?: fallbackMime,
     )
 }.getOrNull()

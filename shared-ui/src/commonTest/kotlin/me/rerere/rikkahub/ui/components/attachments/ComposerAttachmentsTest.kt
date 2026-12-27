@@ -29,6 +29,20 @@ class ComposerAttachmentsTest {
         )
     }
 
+    @Test
+    fun mapsImageMimeTypesToImagePartsAndKeepsOtherFilesAsDocuments() {
+        assertEquals(
+            listOf(
+                ChatPart.Image("file:///private/photo.heic", "image/heic"),
+                document("notes.txt"),
+            ),
+            buildUserMessageParts("", listOf(
+                PickedAttachment("file:///private/photo.heic", "photo.heic", "image/heic"),
+                picked("notes.txt"),
+            )),
+        )
+    }
+
     private fun picked(name: String) = PickedAttachment("file:///private/$name", name, "application/octet-stream")
     private fun document(name: String) = ChatPart.Document("file:///private/$name", name, "application/octet-stream")
 }

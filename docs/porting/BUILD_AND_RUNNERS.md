@@ -140,3 +140,15 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Windows JDK 21、Gradle 9.6.0 离线独立 shared JVM suite：114 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。新增覆盖 OAuth URL/token exchange/refresh/callback coordinator、Android backup 附件解析及 capsule round-trip、草稿持久化向后兼容、document attachment builder/staged-store bridge、FunctionToolRegistry 和消息角色/分支/用量标签。
 - 该 suite 不验证 iOS Kotlin/Native、Apple Security/CommonCrypto/Foundation 实际签名、CMP iOS target、Xcode 或设备 UI。下一个 ARM64 run 应直接验证完整提交，并从首个真实错误开始修复。
 - 无 paid runner/service；当前 workflow `workflow_dispatch` 输入 `runner=macos-26`，runner label 路由 ARM64。GitHub 队列如受 capacity 影响，构建期间继续本地开发，不重复排队。
+
+## 2026-12-27 — 第二阶段当前批次
+
+- `git fetch origin` 经 VPN 成功，推送前 `origin/main=978d9fe`。#33 成功/#34 取消均为旧源码；#35 (`52078056150`) 对 `1cc4cf0` 失败在 `compileKotlinIosSimulatorArm64`，首批真实错误为 Foundation NSData/store API 与 Kotlin/Native CommonCrypto binding。修复已提交或待集成；新 push 将由 workflow 自动触发免费 ARM64 macos-26 run。
+- Windows/JDK 21/Gradle 9.6.0 离线 shared JVM suite：125 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。包括 PKCE common SHA-256 空串和 `abc` 两条标准向量、function tool loop、staged image persistence/rollback、Android capsule round-trip。
+- 本地 `:shared-ui:compileDebugKotlinAndroid` 在 Gradle 配置阶段失败，因为离线缓存没有 `org.gradle.kotlin.kotlin-dsl:6.6.4`；该结果不说明 Kotlin 源码编译失败。获取依赖网络恢复后再执行，或以公开仓库 CI 验证。
+- 无 paid runner/service；未增加 workflow dispatch。推送触发后在 CI 运行期间继续开发，不重复排队。
+
+### 最新共享测试结果
+
+- 当前集成 common JVM suite：141 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。新增 pin/unpin 状态不变式、Android URI decode 边界和 document local resolver 的 OpenAI/Anthropic/Gemini 请求序列化。
+- 该结果运行时尚未包含之后的 Compose history VoiceOver layout、platform resolver/Root injection 和 iOS Native store/SHA 修复验证；下一次 ARM64 `macos-26` dispatch 应覆盖这些改动。

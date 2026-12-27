@@ -48,7 +48,7 @@ class StagedImageAttachmentTest {
             )
             val staged = assertIs<StagedImageAttachmentResult.Staged>(result)
             assertEquals(expectedMime, staged.part.mimeType)
-            assertEquals(expectedMime, stored?.mimeType)
+            assertEquals(sourceUrl, stored?.sourceUrl)
             staged.files.commit()
         }
     }

@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.migration
 
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
@@ -10,6 +11,7 @@ import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
 
 /** App-private iOS attachment store with staged, reversible capsule imports. */
+@OptIn(ExperimentalForeignApi::class)
 object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
     private val fileManager = NSFileManager.defaultManager
     private var didCleanAbandonedStaging = false
@@ -59,7 +61,7 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
                 val stagedFile = "$stagingPath/$token"
                 val destinationFile = "$finalPath/$token"
                 val data = attachment.bytes.toNSData()
-                check(data.writeToFile(stagedFile, atomically = true)) {
+                check(fileManager.createFileAtPath(stagedFile, contents = data, attributes = null)) {
                     "Could not stage conversation attachment"
                 }
                 stagedPaths[attachment.sourceUrl] = stagedFile to destinationFile
@@ -87,7 +89,7 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
         }
     }
 
-    private inner class StagedFiles(
+    private class StagedFiles(
         private val stagingPath: String,
         private val finalPath: String,
         private val paths: Map<String, Pair<String, String>>,
@@ -101,7 +103,7 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
 
         override suspend fun commit() {
             check(!finished) { "Attachment transaction is already finished" }
-            createDirectory(finalPath)
+            AppleConversationCapsuleFileStore.createDirectory(finalPath)
             val movedPaths = mutableListOf<String>()
             try {
                 paths.values.forEach { (stagedFile, destinationFile) ->
@@ -111,12 +113,12 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
                     }
                     movedPaths += destinationFile
                 }
-                removeIfPresent(stagingPath)
+                AppleConversationCapsuleFileStore.removeIfPresent(stagingPath)
                 committed = true
                 finished = true
             } catch (failure: Throwable) {
-                movedPaths.forEach(::removeIfPresent)
-                removeIfPresent(stagingPath)
+                movedPaths.forEach(AppleConversationCapsuleFileStore::removeIfPresent)
+                AppleConversationCapsuleFileStore.removeIfPresent(stagingPath)
                 finished = true
                 throw failure
             }
@@ -124,16 +126,16 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
 
         override suspend fun rollback() {
             if (finished && !committed) return
-            removeIfPresent(stagingPath)
-            if (committed) paths.values.forEach { (_, destinationFile) -> removeIfPresent(destinationFile) }
+            AppleConversationCapsuleFileStore.removeIfPresent(stagingPath)
+            if (committed) paths.values.forEach { (_, destinationFile) -> AppleConversationCapsuleFileStore.removeIfPresent(destinationFile) }
             finished = true
             committed = false
         }
     }
 
     private fun ByteArray.toNSData(): NSData = if (isEmpty()) {
-        NSData.data()
+        NSData.dataWithBytes(bytes = null, length = 0u)
     } else {
-        usePinned { pinned -> NSData.create(bytes = pinned.addressOf(0), length = size.toULong()) }
+        usePinned { pinned -> NSData.dataWithBytes(bytes = pinned.addressOf(0), length = size.toULong()) }
     }
 }

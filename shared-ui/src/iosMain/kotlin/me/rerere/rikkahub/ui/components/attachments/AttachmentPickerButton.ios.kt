@@ -26,10 +26,12 @@ import platform.darwin.NSObject
 actual fun AttachmentPickerButton(
     onAttachmentPicked: (PickedAttachment) -> Unit,
     modifier: Modifier,
+    enabled: Boolean,
 ) {
     val callback by rememberUpdatedState(onAttachmentPicked)
     var activeDelegate by remember { mutableStateOf<PickerDelegate?>(null) }
     Button(
+        enabled = enabled,
         onClick = {
             val presenter = topPresenter() ?: return@Button
             val picker = UIDocumentPickerViewController(
@@ -114,6 +116,9 @@ private fun mimeTypeForExtension(extension: String?): String = when (extension?.
     "jpg", "jpeg" -> "image/jpeg"
     "gif" -> "image/gif"
     "webp" -> "image/webp"
+    "heic" -> "image/heic"
+    "heif" -> "image/heif"
+    "avif" -> "image/avif"
     "mp3" -> "audio/mpeg"
     "wav" -> "audio/wav"
     "mp4" -> "video/mp4"

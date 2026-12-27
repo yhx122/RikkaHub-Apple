@@ -7,12 +7,17 @@ plugins {
 sourceSets {
     main.kotlin {
         srcDirs '../../shared-core/src/commonMain/kotlin',
-                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/richtext'
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/richtext',
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/attachments'
         // Transport tests supply a Ktor MockEngine instead of the Darwin/OkHttp factory.
-        exclude '**/PlatformChatHttpClient.kt'
+        exclude '**/PlatformChatHttpClient.kt', '**/AttachmentPickerButton.kt', '**/ChatImagePreview.kt',
+                '**/ChatCodeTextStyle.kt', '**/PlatformLocalImageResolver.kt',
+                '**/PlatformLocalDocumentResolver.kt'
     }
     test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
-            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext'
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext',
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/attachments'
+    test.kotlin.exclude '**/ChatImagePreviewTest.kt', '**/ChatCodeTextStyleTest.kt'
 }
 
 dependencies {

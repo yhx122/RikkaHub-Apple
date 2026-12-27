@@ -1,10 +1,7 @@
 package me.rerere.rikkahub.shared.core.security.oauth
 
 import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.refTo
 import kotlinx.cinterop.usePinned
-import platform.CommonCrypto.CC_SHA256
 import platform.Security.SecRandomCopyBytes
 import platform.Security.errSecSuccess
 import platform.Security.kSecRandomDefault
@@ -21,12 +18,6 @@ object AppleOAuthPkceCrypto : OAuthPkceCrypto {
     }
 
     override fun sha256(data: ByteArray): ByteArray {
-        val digest = ByteArray(32)
-        data.usePinned { input ->
-            digest.usePinned { output ->
-                CC_SHA256(input.addressOf(0), data.size.convert(), output.addressOf(0))
-            }
-        }
-        return digest
+        return Sha256.digest(data)
     }
 }

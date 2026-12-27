@@ -65,6 +65,12 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.attachments.AttachmentPickerButton
+import me.rerere.rikkahub.ui.components.attachments.ChatImagePreview
+import me.rerere.rikkahub.ui.components.attachments.PickedAttachment
+import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
+import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalImageResolver
+import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalDocumentResolver
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
@@ -99,7 +105,16 @@ fun RikkaHubAppleRoot(
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
     val scope = rememberCoroutineScope()
-    val transport = remember(credentialVault, client) { ProfileChatTransport(client, credentialVault) { catalog } }
+    val imageResolver = rememberPlatformLocalImageResolver()
+    val documentResolver = rememberPlatformLocalDocumentResolver()
+    val transport = remember(credentialVault, client, imageResolver, documentResolver) {
+        ProfileChatTransport(
+            client,
+            credentialVault,
+            imageResolver = imageResolver,
+            documentResolver = documentResolver,
+        ) { catalog }
+    }
     val session = remember(initialConversation.id, transport) { StreamingChatSession(initialConversation, scope, transport) }
     LaunchedEffect(session, profile) {
         session.updateConfig(profile?.toConversationConfig() ?: initialConversation.config)
@@ -389,6 +404,7 @@ private fun ChatPanel(
     onHistory: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
+    var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -430,14 +446,33 @@ private fun ChatPanel(
         if (conversationLoadFailed) Text("本地会话文件无法读取，发送已停用以保护现有数据。", color = MaterialTheme.colorScheme.error)
         if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)
         snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (pendingAttachments.isNotEmpty()) {
+            Text(
+                "待发送文件：${pendingAttachments.joinToString("、") { it.fileName }}",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
                 modifier = Modifier.weight(1f), maxLines = 5, enabled = !snapshot.isGenerating,
             )
+            AttachmentPickerButton(
+                enabled = !snapshot.isGenerating && !conversationLoadFailed,
+                onAttachmentPicked = { attachment ->
+                    pendingAttachments = pendingAttachments + attachment
+                },
+            )
             Button(
-                enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null && draft.isNotBlank(),
-                onClick = { if (session.send(listOf(ChatPart.Text(draft.trim()))) != null) onDraftChange(chatId, "") },
+                enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&
+                    (draft.isNotBlank() || pendingAttachments.isNotEmpty()),
+                onClick = {
+                    val parts = buildUserMessageParts(draft, pendingAttachments)
+                    if (session.send(parts) != null) {
+                        onDraftChange(chatId, "")
+                        pendingAttachments = emptyList()
+                    }
+                },
             ) { Text("发送") }
         }
     }
@@ -461,7 +496,10 @@ private fun MessageCard(message: ChatMessage) {
                         Text("推理", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(part.text) }
                     }
-                    is ChatPart.Image -> Text("图片附件：${part.uri}")
+                    is ChatPart.Image -> ChatImagePreview(
+                        uri = part.uri,
+                        contentDescription = "聊天图片附件",
+                    )
                     is ChatPart.Document -> Text("文件附件：${part.fileName}")
                     is ChatPart.Audio -> Text("音频附件：${part.uri}")
                     is ChatPart.Video -> Text("视频附件：${part.uri}")
