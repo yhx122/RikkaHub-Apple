@@ -67,7 +67,12 @@ class ProfileChatTransportTest {
                     "conversation",
                     "assistant",
                     createdAtEpochMillis = 1,
-                    config = ConversationConfig(builtInSearchEnabled = true),
+                    config = ConversationConfig(
+                        builtInSearchEnabled = true,
+                        temperature = 0.35,
+                        topP = 0.72,
+                        maxTokens = 1200,
+                    ),
                 ),
                 scope = backgroundScope,
                 transport = ProfileChatTransport(client, vault) { restoredCatalog },
@@ -81,6 +86,9 @@ class ProfileChatTransportTest {
             assertEquals("profile-secret", requestKey)
             assertEquals(true, requestBody.contains("\"model\":\"claude-test\""))
             assertTrue(requestBody.contains("web_search_20250305"))
+            assertTrue(requestBody.contains("\"temperature\":0.35"))
+            assertTrue(requestBody.contains("\"top_p\":0.72"))
+            assertTrue(requestBody.contains("\"max_tokens\":1200"))
             val snapshot = session.snapshot.value
             assertFalse(snapshot.isGenerating)
             assertNull(snapshot.errorMessage)

@@ -20,6 +20,30 @@ import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
     @Test
+    fun conversationSystemPromptIsPrependedToProviderContextWithoutChangingHistory() = runTest {
+        var sent: List<ChatMessage>? = null
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                id = "conversation",
+                assistantId = "assistant",
+                createdAtEpochMillis = 1,
+                systemPrompt = "Answer as a concise tutor.",
+            ),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                sent = messages
+                flow { emit(ChatStreamEvent.Finished("stop")) }
+            },
+        )
+
+        session.send(listOf(ChatPart.Text("question")))!!.join()
+
+        assertEquals(listOf(ChatRole.SYSTEM, ChatRole.USER), sent?.map(ChatMessage::role))
+        assertEquals("Answer as a concise tutor.", sent?.first()?.textContent())
+        assertEquals(listOf(ChatRole.USER, ChatRole.ASSISTANT), session.snapshot.value.conversation.selectedMessages.map(ChatMessage::role))
+    }
+
+    @Test
     fun updateConfigKeepsExistingMessages() = runTest {
         val user = ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("kept")), 1)
         val conversation = ChatConversation(

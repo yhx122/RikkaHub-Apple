@@ -24,6 +24,9 @@ fun AssistantConfigSnapshot.initialConversationConfig(
         ?: if (legacyReasoning == false) ReasoningLevel.OFF else ReasoningLevel.AUTO
     return ConversationConfig(
         assistantChatModelId = assistant.string("chatModelId"),
+        temperature = assistant.string("temperature")?.toDoubleOrNull(),
+        topP = assistant.string("topP")?.toDoubleOrNull(),
+        maxTokens = assistant.string("maxTokens")?.toIntOrNull()?.takeIf { it > 0 },
         reasoningLevel = reasoning,
         reasoningEnabled = null,
         webSearchEnabled = assistant.boolean("enableWebSearch") ?: false,

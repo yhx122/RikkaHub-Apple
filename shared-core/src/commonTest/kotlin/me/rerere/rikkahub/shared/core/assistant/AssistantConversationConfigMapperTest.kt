@@ -9,12 +9,15 @@ class AssistantConversationConfigMapperTest {
     @Test
     fun mapsAndroidAssistantDefaultsIntoNewConversationSnapshot() {
         val assistant = AssistantConfigSnapshot.decode(
-            """{"assistant":{"id":"assistant-1","chatModelId":"model-ref-1","reasoningLevel":"xhigh","enableWebSearch":true,"mcpServers":["mcp-a","mcp-b"],"workspaceId":"workspace-a","enabledSkills":["review","search"]}}""",
+            """{"assistant":{"id":"assistant-1","chatModelId":"model-ref-1","reasoningLevel":"xhigh","temperature":0.5,"topP":0.8,"maxTokens":3000,"enableWebSearch":true,"mcpServers":["mcp-a","mcp-b"],"workspaceId":"workspace-a","enabledSkills":["review","search"]}}""",
         )
 
         assertEquals(
             ConversationConfig(
                 assistantChatModelId = "model-ref-1",
+                temperature = 0.5,
+                topP = 0.8,
+                maxTokens = 3000,
                 reasoningLevel = ReasoningLevel.XHIGH,
                 webSearchEnabled = true,
                 builtInSearchEnabled = true,

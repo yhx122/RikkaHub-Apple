@@ -42,6 +42,9 @@ class NativeChatTransport(
     private val documentResolver: LocalDocumentResolver? = null,
     private val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     private val builtInSearchEnabled: Boolean = false,
+    private val temperature: Double? = null,
+    private val topP: Double? = null,
+    private val maxTokens: Int? = null,
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
@@ -200,7 +203,9 @@ class NativeChatTransport(
 
     private fun anthropicBody(messages: List<ChatMessage>) = buildJsonObject {
         put("model", profile.modelId)
-        put("max_tokens", 4096)
+        put("max_tokens", maxTokens?.takeIf { it > 0 } ?: 4096)
+        temperature?.let { put("temperature", it) }
+        topP?.let { put("top_p", it) }
         put("stream", true)
         when (reasoningLevel) {
             ReasoningLevel.AUTO -> Unit
@@ -340,9 +345,14 @@ class NativeChatTransport(
                 })
             }
         }
-        if ((tools.isEmpty() && !builtInSearchEnabled) || reasoningLevel != ReasoningLevel.AUTO) {
+        if ((tools.isEmpty() && !builtInSearchEnabled) || reasoningLevel != ReasoningLevel.AUTO ||
+            temperature != null || topP != null || maxTokens != null
+        ) {
             put("generationConfig", buildJsonObject {
                 if (tools.isEmpty() && !builtInSearchEnabled) put("responseMimeType", "text/plain")
+                temperature?.let { put("temperature", it) }
+                topP?.let { put("topP", it) }
+                maxTokens?.takeIf { it > 0 }?.let { put("maxOutputTokens", it) }
                 if (reasoningLevel != ReasoningLevel.AUTO) {
                     put("thinkingConfig", buildJsonObject {
                         val isGemini3 = profile.modelId.contains(Regex("gemini-3", RegexOption.IGNORE_CASE))

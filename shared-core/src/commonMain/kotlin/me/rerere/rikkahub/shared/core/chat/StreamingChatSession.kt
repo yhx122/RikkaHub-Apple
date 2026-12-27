@@ -96,7 +96,12 @@ class StreamingChatSession(
             val updated = current
                 .append(user, userNodeId, now)
                 .append(assistant, assistantNodeId, now)
-            PreparedGeneration(updated, assistantNodeId, assistant, updated.selectedMessages.dropLast(1))
+            PreparedGeneration(
+                updated,
+                assistantNodeId,
+                assistant,
+                withSystemPrompt(updated, updated.selectedMessages.dropLast(1), now),
+            )
         }
     }
 
@@ -110,7 +115,12 @@ class StreamingChatSession(
             val now = nowMillis()
             val assistant = newAssistantMessage(current, now)
             val updated = current.upsert(node.id, assistant, now)
-            PreparedGeneration(updated, node.id, assistant, updated.selectedMessages.dropLast(1))
+            PreparedGeneration(
+                updated,
+                node.id,
+                assistant,
+                withSystemPrompt(updated, updated.selectedMessages.dropLast(1), now),
+            )
         }
     }
 
@@ -426,6 +436,16 @@ class StreamingChatSession(
         modelId = conversation.config?.modelId,
         modelNameSnapshot = conversation.config?.modelNameSnapshot,
     )
+
+    private fun withSystemPrompt(
+        conversation: ChatConversation,
+        messages: List<ChatMessage>,
+        now: Long,
+    ): List<ChatMessage> {
+        val prompt = conversation.systemPrompt?.takeIf(String::isNotBlank) ?: return messages
+        return listOf(ChatMessage(role = ChatRole.SYSTEM, parts = listOf(ChatPart.Text(prompt)), createdAtEpochMillis = now)) +
+            messages.filterNot { it.role == ChatRole.SYSTEM }
+    }
 
     private data class PreparedGeneration(
         val conversation: ChatConversation,
