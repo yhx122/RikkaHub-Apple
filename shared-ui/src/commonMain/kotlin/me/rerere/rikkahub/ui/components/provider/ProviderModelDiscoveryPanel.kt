@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -68,16 +71,18 @@ fun ProviderModelDiscoveryPanel(
             else if (models.isNotEmpty()) Text("发现 ${models.size} 个模型")
         }
         errorMessage?.let { Text(it) }
-        models.forEach { model ->
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(
-                    selected = model.id == profile.modelId,
-                    onClick = { onModelSelected(model.id) },
-                    enabled = enabled && !isLoading,
-                )
-                Column {
-                    Text(model.displayName)
-                    if (model.displayName != model.id) Text(model.id)
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+            items(models, key = DiscoveredModel::id) { model ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = model.id == profile.modelId,
+                        onClick = { onModelSelected(model.id) },
+                        enabled = enabled && !isLoading,
+                    )
+                    Column {
+                        Text(model.displayName)
+                        if (model.displayName != model.id) Text(model.id)
+                    }
                 }
             }
         }
