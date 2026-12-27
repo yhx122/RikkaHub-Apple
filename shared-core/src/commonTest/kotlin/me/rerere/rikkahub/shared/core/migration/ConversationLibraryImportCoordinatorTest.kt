@@ -41,7 +41,7 @@ class ConversationLibraryImportCoordinatorTest {
         assertEquals("imported-b", committed.library.activeId)
         assertEquals("Existing", committed.library.conversations.first().title)
         assertEquals(
-            listOf("rollback:conflict", "rollback:duplicate", "commit:a", "commit:b"),
+            listOf("rollback:duplicate", "rollback:conflict", "commit:a", "commit:b"),
             events,
         )
 
