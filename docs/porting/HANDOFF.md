@@ -244,3 +244,11 @@
 - Full shared JVM suite: **303/303 passed** (JDK 25, Gradle 9.6.0). A separate Android host rollback regression test was added for persistence failure/cancellation; `androidHostTest` did not produce output within 60 seconds and was stopped, so that test is still unverified.
 - ARM64 #45 (`52114825389`) remains queued on `macos-26` for `fa282f1`, not current `f884f88`. Keep developing while queued; use one latest-tip ARM64 run only after #45 completes or capacity is available.
 - Current source preserves image/document/audio/video parts when editing a user message. Provider OAuth does not have Android provider token-auth-method metadata; Android’s `tokenEndpointAuthMethod` applies to dynamic client registration, which this app does not implement.
+
+## Current sprint checkpoint — 2026-12-27
+
+- Local `main` is at `84e9afd` (with `a7c662e`, `cddcd22`, `da2356c`, `a1f04d5`, `9e52df0`, and earlier commits beneath it); the observed `origin/main` is still `739c32e`. `git fetch` currently fails because this terminal cannot resolve `github.com`; retry push once DNS/network recovers.
+- Shared JVM suite passed **306/306**, 0 failures/errors at `a7c662e`. This includes assistant reminder/workspace fields, attachment ZIP picker/error policy and earlier chat/Markdown/import coverage. It does not compile Compose Native or validate iOS UI/device behavior. The later `84e9afd` export error-message mapping has not yet been included in that suite run.
+- Assistant editor now exposes time reminder enable/interval and workspace ID. Capsule import picker restricts to ZIP archives and gives actionable bounded-size/empty-file messages; export maps expected missing/oversized attachment errors to recoverable Chinese feedback.
+- GitHub UI confirms #45 (`52114825389`) failed without acquiring the hosted ARM64 runner due to capacity; #33 (`52052610253`) completed successfully on an older revision. After push, dispatch one `macos-26` workflow for the exact latest SHA. Do not attribute #33/#45 results to this source.
+- Remaining verification: Kotlin/Native shared-core/shared-ui simulator tests, framework, Xcode app/IPA, native picker and device. Android host rollback tests remain unverified locally.

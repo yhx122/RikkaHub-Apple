@@ -102,3 +102,12 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - Capsule failure/cancellation rollback has new Android host regression coverage, but `:shared-core:androidHostTest` hung without output on this Windows environment and remains unverified.
 - Rich-message UI now has image-load fallback text, code-block remaining-line/state announcements, and multimodal edit retention. OAuth launch is blocked when the edited OAuth profile differs from the saved one or a flow is pending.
 - Shared JVM suite passed 303/303. ARM64 #45 remains queued for older SHA `fa282f1`; no current-tip Native or device result is claimed.
+
+## Current sprint checkpoint — 2026-12-27
+
+- [x] Assistant time reminder enable/interval surfaced with typed persistence patch and validation assertions.
+- [x] Assistant workspace ID surfaced with typed persistence patch and round-trip assertion.
+- [x] Capsule picker filtered to ZIP archives; invalid/empty/over-limit selections receive actionable feedback; export expected failures map to recoverable user-facing text.
+- [x] Shared JVM suite at `a7c662e`: **306/306 passed**, no failures/errors. The later `84e9afd` export message mapping is not included in that run.
+- [ ] Push local commits and dispatch one free `macos-26` ARM64 build for the latest SHA; verify Native simulator tests, framework, Xcode app and IPA.
+- [ ] Validate Android host attachment rollback tests and native picker/device behavior.

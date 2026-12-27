@@ -75,3 +75,9 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **Chat/BetterText:** multimodal user-message edit retains attachment parts; direct copy and code-block collapse state announce useful VoiceOver feedback; Markdown image failures display alt text. Common/JVM checks passed; Apple renderer and device validation remain pending.
 - **Provider/OAuth:** stale unsaved OAuth settings cannot launch authorization, and duplicate pending starts are disabled. No unsupported authentication-method fields were added because Android only uses that metadata for dynamic registration.
 - Overall migration remains partial and is not device-verified.
+
+## Current feature checkpoint — 2026-12-27
+
+- **Assistant config:** time reminder toggle and positive minute interval plus workspace ID can be edited and persisted through typed patches. Shared round-trip assertions are present.
+- **Attachments:** capsule archive picking accepts ZIP MIME/type only. Import size/empty-file and export missing/unreadable/size failures produce recoverable Chinese feedback while unknown failures retain a safe generic message.
+- **Verification:** 306/306 shared JVM tests passed at `a7c662e`; `84e9afd` is newer and pending rerun. No current-tip Apple Native build/device result yet.
