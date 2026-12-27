@@ -92,3 +92,17 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 | [#22 `51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51958086082) | `macos-26` | 快速分配；7m43s 完成 | 完整 Release Framework、App、unsigned ARM64 IPA 成功 |
 
 队列记录与真实编译失败分开统计。`xcode-27` 与 `macos-26` 都已证明可分配并运行 ARM64 K/N 任务；但本轮 `macos-26` 是首个完整 Framework→Xcode→IPA 成功配置。Intel 规格更高，但两种 Intel 标签都不适合此 iOS K/N Framework 目标，因为 Kotlin/Native macOS host 不支持 x86_64。
+
+## 2026-12-27 — 当前提交的 CI 记录
+
+本节更新前文对 Run #22 的“最新”措辞。#22 是首个端到端链路成功；随后 #25 是最新成功构建和用户真机启动验收。#26–#29 都失败在新聊天代码对应的 Gradle 编译/测试前置阶段，没有新的 App 或 IPA。
+
+| Run | Commit / Runner | 结果与证据 |
+|---|---|---|
+| [#25 `51963353123`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51963353123) | `7931501`, `xcode-27` ARM64 | 完整 Framework→Xcode App→unsigned ARM64 IPA 成功。IPA artifact [`17918491479`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51963353123/artifacts/17918491479)，8.48 MB，SHA-256 `98423c428a873fd4f5fcdef1fa26b3ca4ea2dc674e3eb6f9052377a37112c138`。用户用 Sideloadly 签名安装并确认在 iPad15,7 / iPadOS 27.2.1 启动，CMP/Sakura/Material/中文显示正常。此版本没有当前聊天实现。 |
+| [#26 `52037237989`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52037237989) | `95e557b`, ARM64 `xcode-27` | shared-core test 源码编译失败：测试使用 `Flow.toList()` 的调用不在 coroutine context。不是产品 API 失败；后续在 `bc38cde` 把测试包入 `runTest`。未生成 App/IPA。 |
+| [#27 `52038691996`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52038691996) | `bc38cde`, ARM64 `xcode-27` | K/N iOS compile 失败：commonMain 的 `HashMap.toSortedMap()` 不可用，其余诊断为连锁错误。改用 `toList().sortedBy`，后续 CI 到达更深的 shared-ui 编译。未生成 App/IPA。 |
+| [#28 `52041214861`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52041214861) | `2191540`, ARM64 `xcode-27` | Runner、JDK 21、Gradle 项目配置完成；`shared-ui:compileKotlinIosArm64` 失败。初始 `SelectionContainer` import 包路径不对，`Header` trailing lambda 参数误按 `Modifier` 匹配。已在 `9e2bd6d` 修复；Run #29 在 shared-core 更早失败，因此这两处修复还未被编译验证。无 Xcode App/IPA。 |
+| [#29 `52042235007`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007) | `9e2bd6d`, ARM64 `macos-26` | 手动 dispatch 后 Runner 约几十秒内启动；实测 ARM64、macOS 26、Xcode 26.6/iOS SDK 26.5、JDK 21 检查通过。`./gradlew :shared-core:iosSimulatorArm64Test :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace` 在 `ProviderProfileRepository.kt:59:46` 和 `:59:72` 失败：`Url.host` 是 nullable `String?`，直接调用 `isNotBlank()` 与 `isEmpty()` 不安全。common tests 未得到通过证据；Framework、Xcode、IPA 未执行。Gradle log artifact [`17948584541`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17948584541)，Runner details [`17949440086`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17949440086)。 |
+
+当前唯一经用户真机验证的 IPA 仍是 Run #25 / commit `7931501` 的 artifact `17918491479`；没有本地 `.ipa` 文件，没有 Run #26–#29 生成的 IPA。用户签名后的设备副本位置不在仓库/工作区中。Run #29 之后没有触发新 workflow。本次交接未核查新账单；workflow 的 `$0` / `Usage blocked` 保护没有被改动。

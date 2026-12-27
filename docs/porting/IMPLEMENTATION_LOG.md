@@ -96,3 +96,10 @@
 - 继续完善 CMP 聊天界面：Provider profile 切换更新会话配置而不重建/丢弃消息树；生成期间禁止切换，消息节点的多个答案可切换分支。为会话配置和分支选择新增 common tests，尚未运行 CI。
 - 加入会话保存失败状态；如果已有快照无法解码，持久化 collector 不写入新空会话，保护原文件。Apple app-support 快照写入后设置 `completeUntilFirstUserAuthentication` 文件保护。
 - Profile metadata 校验非空唯一 ID、HTTP(S) host 和 active profile；拒绝 URL userinfo/query/fragment，避免把凭据放进 UserDefaults。自定义 header 只持久化名称，值从 CredentialVault/Keychain 读取。此实现和 Swift 文件属性均待 CI 编译验证。
+
+## 2026-12-27 — Run #28/#29 编译诊断与项目交接
+
+- 只读核对远端 `main` 为 `9e2bd6d928a562d7f21aca1303f95feb0a394b81`；本地 `main` / `origin/main` 一致，工作区在交接文档编辑前干净。最近提交：`bc38cde` 流会话/Keychain、`2191540` CMP 聊天纵向切片与快照 store、`d239a89` 会话状态保护和答案分支、`9e2bd6d` 修复两个 CMP 编译调用错误。
+- Run #28（`52041214861`，基于 `2191540`，`xcode-27`）Runner/JDK 通过，Gradle 到 `:shared-ui:compileKotlinIosArm64` 失败：旧 `SelectionContainer` 导入无法解析，宽屏 `Header` 的 trailing lambda 被当成 `Modifier` 参数。两处已在 `9e2bd6d` 改为 Foundation text selection 包路径及命名 `onToggle` 参数；Run #29 未执行到 shared-ui 编译，因此这项修复仍未验证。
+- Run #29（[`52042235007`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007)，基于 `9e2bd6d`，ARM64 `macos-26`，job `160913414721`）Runner/JDK 通过；Gradle 失败于 `:shared-core:compileKotlinIosArm64`。明确错误是 `ProviderProfileRepository.kt:59:46` 和 `:59:72` 对 nullable `Url.host` 调用 `isNotBlank()` / `isEmpty()`。Simulator tests 与 Release Framework 未获成功证据；Xcode 和 IPA 步骤均未执行。日志 artifact [`17948584541`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17948584541)，runner details [`17949440086`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17949440086)。
+- 本交接回合只更新文档；没有改 Kotlin/Swift 源码、触发 workflow、等待 CI 或更改 Actions 预算。当前失败修复留给新总指挥与开发 Agent。

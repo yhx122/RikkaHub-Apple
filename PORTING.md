@@ -4,12 +4,11 @@
 
 ## 当前状态
 
-- 原版 3.4.1 源码快照已导入；上游目录和 Lite 工程未修改。
-- 本地 Git `main` 已初始化，仓库级 author 已配置；提交 `51c578d` 与 `c1b81ca` 已推送到 private remote [`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)。
-- 已新增 `:shared-ui` KMP/CMP 模块并配置 Android、iOS ARM64 和 iOS Simulator ARM64 targets；首次真实编译尚未运行。
-- 已迁移原版 `CardGroup` 与 Material 3 Expressive 颜色辅助实现；这不代表完整页面、聊天功能或 IPA 已完成。
-- 所有原版功能仍在移植范围内；详见 `docs/porting/FEATURES.md`。
-- iOS CI 使用 ARM64 `xcode-27` runner；Intel runner 用于兼容检查。首次云端尝试尚未到达 Gradle/Kotlin Native 编译；费用与逐次运行证据见 `docs/porting/BUILD_AND_RUNNERS.md`。
+- 原版 3.4.1 源码快照已导入；原版目录和旧版 Lite 未修改。当前 `main` / `origin/main` 同为 `9e2bd6d`，工作区干净。
+- CMP-first 工程已走通完整构建链路；Run #25 的 ARM64 IPA 由用户在 iPad15,7 / iPadOS 27.2.1 侧载并确认正常启动。此证据只覆盖启动和基础 Compose 视觉，不代表聊天或完整功能已完成。
+- `:shared-core`、`:shared-ui` 有聊天纵向切片源码；最新 Run #29 仍在 Gradle/Kotlin 编译阶段失败，当前提交没有新 IPA。详细状态和接管建议见 [`docs/porting/HANDOFF.md`](docs/porting/HANDOFF.md)。
+- 全部原版功能仍在目标范围；状态见 [`docs/porting/FEATURES.md`](docs/porting/FEATURES.md)。
+- iOS 最低部署目标为 iOS 15.0。Actions 只手动触发，使用 ARM64 runner，保持零额外付费约束；逐次证据见 [`docs/porting/BUILD_AND_RUNNERS.md`](docs/porting/BUILD_AND_RUNNERS.md)。
 
 ## 记录入口
 
@@ -19,5 +18,6 @@
 - [构建机型与工具链](docs/porting/BUILD_AND_RUNNERS.md)
 - [决策记录](docs/porting/DECISIONS.md)
 - [实施日志](docs/porting/IMPLEMENTATION_LOG.md)
+- [总指挥交接](docs/porting/HANDOFF.md)
 
 任何平台限制都必须留下证据、替代方案和用户决定；不得以构建通过代替功能验收。

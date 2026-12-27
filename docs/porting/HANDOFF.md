@@ -1,0 +1,139 @@
+# RikkaHub-Apple 总指挥交接
+
+更新日期：2026-12-27
+
+源码基线：`9e2bd6d`；本次 HEAD 是仅含交接文档的后续提交
+仓库：[`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)，private，branch `main`
+
+## 1. 项目使命与边界
+
+- 产品唯一基线是 `D:\creat\rikkahub-3.4.1` 的 RikkaHub 3.4.1 Android 源码快照。完整移植目标有效，原版实际存在的普通用户/高级功能不因平台困难自动删除。
+- 目标是完整、稳定、适合日常使用的 iOS/iPadOS 应用，以 iPad 为先并兼容 iPhone。内部阶段构建不是 Lite/MVP/正式交付。
+- 采用 CMP-first 混合结构：CMP 承载可以保留的原版 Compose UI；KMP 承载可移植领域/Provider/聊天业务；SwiftUI/UIKit 处理 Apple 系统集成、沙盒文件、窗口和系统服务。
+- `D:\creat\RikkaHub-iOS-Lite` 是聊天体验未达到可用要求的失败产品案例。不得继承其 UI、消息/API 架构；其独立基础代码只有另行核验后才可考虑。
+- iOS 最低部署目标为 15.0。API/OAuth 密钥必须留在 Keychain；不得写入 Git、日志或 UserDefaults。TLS 校验不得关闭。工具执行要经过用户许可和平台沙盒，不给模型默认任意权限。
+- GitHub Actions 只用现有免费额度，`$0 / Usage blocked` 保护不改；不启用付费 Runner，不创建公开 remote。已有仓库级授权允许向当前 private remote 推送项目提交。
+
+## 2. Git 与工作区
+
+交接核查时，`main` 和 `origin/main` 均指向 `9e2bd6d928a562d7f21aca1303f95feb0a394b81`，`git status --short --branch` 为 `## main...origin/main`，没有未提交或未推送的源码改动。远程指向 `https://github.com/yhx122/RikkaHub-Apple.git`。交接文档的提交不包含产品源码。
+
+近期源码提交：
+
+| Commit | 内容 |
+|---|---|
+| `95e557b` | shared-core 起步：聊天领域模型、SSE 和 OpenAI Compatible transport、Ktor Android/Apple engine。 |
+| `bc38cde` | 流式会话生命周期、Keychain 接口/Swift adapter、会话单测；修正之前 coroutine test 调用。 |
+| `2191540` | CMP 聊天纵向切片、Provider profile/快照 store 与 Apple adapters。 |
+| `d239a89` | Provider 配置切换保留消息树、答案分支选择和配置/快照错误保护。 |
+| `9e2bd6d` | Run #28 发现的 selection import 路径和 Header 参数调用修复；尚未被成功编译验证。 |
+
+更早的源码基线、许可证及 Runner 记录见 [`BASELINE.md`](BASELINE.md) 和 [`BUILD_AND_RUNNERS.md`](BUILD_AND_RUNNERS.md)。
+
+## 3. 当前代码结构与接口
+
+### 已存在模块
+
+- `shared-core/`：KMP Android、iOS ARM64、iOS Simulator ARM64 targets。
+- `shared-ui/`：CMP Android/iOS shared module；使用 Kotlin 2.5.0、AGP 9.4.1、Gradle 9.6.0、Compose Multiplatform 1.13.0。
+- `iosApp/`：SwiftUI app target、UIKit/Compose bridge、Keychain 和文件快照适配；部署目标 15.0。`Info.plist` 有 `CADisableMinimumFrameDurationOnPhone`，此前启动闪退已在 Run #25 版本修复并由用户真机确认。
+- `.github/workflows/apple-kmp-framework.yml`：手动触发、默认 ARM64 `macos-26`，可选 ARM64 `xcode-27`；跑 common Simulator test、Release ARM64 Framework、Xcode app、unsigned IPA 和 `lipo` 检查。Runner/JDK/Gradle/Xcode 日志会作为 artifact 留存。
+
+### KMP 公共模型/边界（均是新写或适配，不是原版模型的原样复制）
+
+- `ChatConversation`、`MessageNode`：序列化节点树和答案 alternatives/selected index；含 title、assistantId、时间、配置等基本字段。
+- `ChatMessage` / sealed `ChatPart`：目前有 Text、Reasoning、Image、Document、Tool、Audio、Video；`ChatUsage`、`ToolApproval` 也已定义。
+- `StreamingChatSession`：`StateFlow<ChatSessionSnapshot>`，实现 send、stop、regenerate、selected branch 与增量文本/推理/用量更新。
+- `ChatStreamTransport.stream(conversation, messages): Flow<ChatStreamEvent>`：通用会话到 Provider 的边界；当前 events 有 TextDelta、ReasoningDelta、ToolCallDelta、Usage、Finished。
+- `OpenAiCompatibleStreamingProvider`：Ktor SSE Chat Completions 请求/解码起步实现；平台 engine 用 OkHttp/Darwin。覆盖范围不足以声称 OpenAI、DeepSeek 或 Ollama 已通过实际服务验收。
+- `ConversationSnapshotStore` / `ConversationRepository`：按 ID 读写/删除单份序列化 JSON；没有 Room schema 兼容、迁移或目录索引。
+- `ProviderProfileStore` / `ProviderProfileRepository`：多个 profile 的非秘密 metadata；`CredentialVault`：密钥平台接口。
+- Swift adapters：`AppleKeychainCredentialVault.swift` 用 generic password + `WhenUnlockedThisDeviceOnly`；`AppleProviderProfileStore.swift` 写 UserDefaults 非秘密 JSON；`AppleConversationSnapshotStore.swift` 在 app Application Support 原子写 JSON 并设文件保护。
+
+**纵向切片边界：** `RikkaHubAppleRoot.kt` 目前把 provider 编辑、会话加载/保存、聊天显示和输入控件合在一个 CMP root。它仅是继续移植前的集成支架，不是最终产品架构。它固定使用 `primary` 单一会话，Provider profile 也不是原版 Provider 模型。不要为了扩展它而把这套临时 schema 当成最终公共架构。
+
+## 4. 原版实现复用现状
+
+- 直接迁入 shared common 的原版 Compose 组件：`app/src/main/java/me/rerere/rikkahub/ui/components/ui/CardGroup.kt`；只去掉 Android Studio Preview wrapper。Run #25 的旧版本在 iPad 真机显示了 Material 组件。
+- 原版 `app/.../ui/theme/Color.kt` 迁到 shared UI；原版 `Theme.kt` 的配色/Expressive 主题实现按 CMP/iOS 边界适配为 `RikkaHubAppleTheme.kt`。Android system bars/dynamic color 仍留在 Android side。
+- `RikkaHubAppleRoot.kt` 是新实现，暂时复用 CardGroup/theme，不是原版聊天页面的直接迁移。当前 UI 包含真实 HTTP 代码路径，但这条路径尚无真实 Provider API 测试。
+- 原版 `Conversation.kt`、`UIMessagePart.kt`、`SseEvent.kt`、OpenAI decoder 是现有 KMP 类型的设计来源/适配参照，不代表原版数据或协议语义已兼容。
+- BetterText 未迁移：目前 message content 用基础 Compose `Text`；Markdown/GFM、LaTeX、代码高亮、完整选择/长文能力均未实现。不能标成“已移植”。
+- 应用图标资源经过转换；商标/品牌和第三方资源授权仍需要按 [`BASELINE.md`](BASELINE.md) 的清单审查。
+- 逐文件来源和分类持续维护在 [`SOURCE_MAP.csv`](SOURCE_MAP.csv)。
+
+## 5. 最新构建、测试、IPA 与真机事实
+
+### Actions Run #28 与 #29
+
+- [Run #28](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52041214861)，commit `2191540`，ARM64 `xcode-27`，总计约 5m03。Runner/JDK/Gradle 配置成功，随后 `:shared-ui:compileKotlinIosArm64` 失败。错误：`androidx.compose.foundation.SelectionContainer` unresolved；宽屏 `Header(...) { ... }` 被解析成缺少 `onToggle`，lambda 位置被认为应是 `Modifier`。已在 `9e2bd6d` 改成 `androidx.compose.foundation.text.selection.SelectionContainer` 和显式 `onToggle = ...`。
+- [Run #29](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007)，commit `9e2bd6d`，ARM64 `macos-26`，job `160913414721`，全 run 2m16。Runner 与 JDK 21 通过，Gradle 1m10 后失败：`shared-core/.../ProviderProfileRepository.kt:59:46` 与 `:59:72`，Ktor `Url.host` 是 nullable `String?`，当前代码分别直接调用 `isNotBlank()` 与 `isEmpty()`。这是当前未修复代码阻塞；没有 Xcode App 或 IPA。日志 artifact [`17948584541`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17948584541)，Runner details [`17949440086`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17949440086)。
+- #29 workflow 请求 `:shared-core:iosSimulatorArm64Test` 和 `:shared-ui:linkReleaseFrameworkIosArm64`，但在 compile task 失败。不要报告本轮测试通过，也不要报告 #28 修复已经验证。
+- Run #29 之后未再运行 Actions；本轮交接未触发新构建。
+
+### 功能验证层级
+
+| 类别 | 当前事实 |
+|---|---|
+| 已写入源码 | SSE parser、OpenAI Compatible Ktor streaming transport、chat session、messages/alternatives、provider metadata repository、JSON snapshot repository、CMP chat 起步界面、Swift Keychain/metadata/file adapters；见上面的近期 commits。 |
+| 已编译 | 旧提交的 `:shared-ui` Framework、Xcode App 和 ARM64 IPA 以前成功。**当前源码头 `9e2bd6d` 未编译成功。** |
+| 自动测试 | common tests 已写；最近 test+framework job 在 shared-core 编译错误处终止；没有当前提交的 green suite 证据。 |
+| 实际 Provider/API | 未完成；没有用户提供密钥，因此 DeepSeek、OpenAI Compatible、Anthropic、Gemini、Ollama/局域网服务均无本轮实测。 |
+| 真机 | Run #25 的旧 IPA 真机启动和基础 Compose 画面已由用户确认；没有聊天、Keychain、数据恢复或当前提交真机验证。 |
+
+最新可用构建产物仍是 [Run #25 IPA artifact `17918491479`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51963353123/artifacts/17918491479)，它来自 commit `7931501`，8.48 MB，SHA-256 `98423c428a873fd4f5fcdef1fa26b3ca4ea2dc674e3eb6f9052377a37112c138`。这是未签名 artifact，用户在设备端用 Sideloadly 签名安装。工作区没有本地 `.ipa`；签名后副本路径不在仓库记录中。该 IPA 不能作为当前聊天代码的安装包。
+
+## 6. 功能进度 / 技术债务
+
+目标范围保持完整，具体逐类状态见 [`FEATURES.md`](FEATURES.md)。目前只有基础构建和第一轮聊天纵向切片；没有任何正式产品功能组达到完整验收。
+
+- 聊天：当前只有单会话文本起步；多会话列表、创建/删除/重命名、消息编辑、完整分支语义和全上下文规则未迁移。
+- Provider：profile 可手动输入模型 ID，协议目前只有 OpenAI Compatible 起步实现。Provider-specific 参数、模型发现、Anthropic、Gemini、OAuth、实际 API 错误恢复未完成。
+- Persistence：仅 JSON 单快照支架；原版 Room entities/DAO/schema/migrations、导入、备份恢复、多会话索引未移植。
+- Rendering：BetterText 的流式 Markdown、GFM、LaTeX、代码高亮、选择与长文本尚未移植。
+- Tool/function/Agent：provider wire layer 有 tool DTO/event 起点；完整 tool call/result 生命周期、审批和执行、Agent 循环、MCP、Skills 以及 Workspace/SSH/Terminal/Git 工具均未迁移。模型端 function call 不等于 agent 自主执行。
+- Apple experience：已有 SwiftUI shell + CMP controller；尚无成熟多栏导航、Stage Manager/多窗口、file/photo picker、分享、VoiceOver、键盘/触控板等验收。
+- Tests：现有测试用例不是运行通过证据。所有功能状态应分开记作源码/实现/编译/自动测试/API/真机。
+
+## 7. 多 Agent 接手建议
+
+### 需要总指挥统一并冻结的接口
+
+1. 与原版 `Conversation` / `MessageNodeEntity` / AI `Message` / `UIMessagePart` 的语义映射和 migration version；先决定保留还是 adapter 转换，不要再扩散当前临时 `ChatConversation` 字段。
+2. Provider capability/credential/account/model/catalog 和统一 request/stream/error interfaces；需覆盖多模态、tool call、reasoning、usage 和 OAuth，不可以 OpenAI Compatible 为所有 Provider 的最终模型。
+3. Repository 接口：多会话 CRUD、观察/排序/分页、导入/导出、原版 DB migration、原子备份/恢复和冲突策略。
+4. UI state/navigation boundary：会话选择、生成事件、平台权限请求；CMP UI 不直连 Apple storage implementation。
+5. Tool approval/execution boundary：明确授权、沙盒路径、可审计记录和 Apple 限制，Function Calling 与 Agent 分开验收。
+6. 依赖目录、Kotlin/CMP 版本、Xcode workflow 和 `RikkaHubAppleRoot.kt` 的集成所有权。
+
+### 可并行的任务（各自在独立目录/文件组开工）
+
+- BetterText 原版源码/依赖适配调查和 CMP shared renderer 改造；单独处理 markdown/math/highlight/select，不改 provider/model 文件。
+- Anthropic 与 Gemini 等 Provider 协议的源码 mapping/transport adapter；先围绕总指挥批准的 transport interface 实现，不碰聊天 UI。
+- Apple 文件/照片 picker、分享、剪贴板、语音等 Swift adapters；每种 adapter 以窄 protocol 暴露，不直接更改 shared UI root。
+- 原版 Room schema、migration 和导入格式调查；产出字段/兼容性映射，等统一 repository interface 再落代码。
+- 原版 Agent/MCP/Skills/Workspace/Terminal/Shell/Git/SSH 功能分组审计与 Apple sandbox 方案设计；工具执行器实现需等待统一 permission interface。
+
+### 高冲突区与协作规则
+
+- 高冲突：`RikkaHubAppleRoot.kt`、`ChatConversation.kt`、`StreamingChatSession.kt`、`OpenAiCompatibleStreamingProvider.kt`、Provider/shared model interfaces、`libs.versions.toml`、两套 shared Gradle 配置、Apple workflow、`FEATURES.md`/`TASKS.md`/`SOURCE_MAP.csv`。
+- 一名 Agent/单 PR 拥有一个高冲突接口或文件组。并行工作先提交 mapping/接口 proposal；总指挥先定 contract 再允许多个 adapter 落实现。不要让 Agent 同时编辑 monolithic root、version catalog 或工作流。
+- 每个 PR 记录对应的 Android 源路径和改动类别（upstream / kmp-change / ios-platform / new），附最小 compile/test 证据；失败 run 不能被后续 cherry-pick 的绿灯掩盖。
+
+## 8. 下一阶段优先顺序
+
+1. 修复 `ProviderProfileRepository.kt:59` 的可空 host 校验；先让 `:shared-core:iosSimulatorArm64Test` 和 `:shared-ui:linkReleaseFrameworkIosArm64` 通过，再走 Xcode/IPA。此项是当前明确的 CI blocker。
+2. 让 `9e2bd6d` 中两个 shared UI 变更进入真实 iOS 编译，并验证当前 UI/Swift adapters 是否都兼容；不能以 #25 旧 IPA 代替。
+3. 总指挥复核临时消息/Provider schema 与原版字段后冻结 model/repository contract；把 `RikkaHubAppleRoot` 拆成可维护的 screens/view models。
+4. 并行推进 BetterText 和 Provider protocol adapters，另起完整会话库/import/migration 工作；不先做高级工具 UI 空壳。
+5. 建设真实服务验证（等待用户提供可安全使用的测试凭据），再进行设备侧聊天/持久化/附件测试。任何密钥不要提交或输出到 logs。
+6. 逐组将原版普通功能/高级功能纳入可追踪验收，随后做 iPad 窗口/输入/VoiceOver 完整验收。正式交付仍须包含测试、已知问题、安装指引和最新 ARM64 IPA。
+
+## 9. 入口文档
+
+- 完整范围：[`FEATURES.md`](FEATURES.md)
+- 阶段与依赖：[`TASKS.md`](TASKS.md)
+- 构建命令/Runner/CI：[`BUILD_AND_RUNNERS.md`](BUILD_AND_RUNNERS.md)
+- 来源与许可：[`BASELINE.md`](BASELINE.md) / [`SOURCE_MAP.csv`](SOURCE_MAP.csv)
+- 关键决策：[`DECISIONS.md`](DECISIONS.md)
+- 逐次实施记录：[`IMPLEMENTATION_LOG.md`](IMPLEMENTATION_LOG.md)
