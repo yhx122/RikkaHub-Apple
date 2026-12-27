@@ -213,3 +213,8 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Local JDK 25 / Gradle 9.6.0 offline shared JVM run passed **306/306** tests at `a7c662e`; the attachment export feedback commit `84e9afd` came later and is not included.
 - #45 (`52114825389`) ended due to hosted macOS ARM64 capacity and did not acquire a runner. #33 (`52052610253`) succeeded on an older source revision. Neither verifies the current source.
 - Terminal `git fetch` reported DNS resolution failure for `github.com`. Retry network push; only then dispatch one manual `macos-26` build on the exact pushed tip. No IPA or Native pass is claimed.
+
+### Integration update — 2026-12-27
+
+- `b610334`: shared JVM suite **307/307 passed**, 0 failures/errors.
+- #46 (`52118799747`) was accepted/queued on free `macos-26` for SHA `5c8c9da`. Current unpushed commits are not covered. Wait until this run releases capacity before dispatching the next current-tip build.

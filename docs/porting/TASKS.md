@@ -111,3 +111,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Shared JVM suite at `a7c662e`: **306/306 passed**, no failures/errors. The later `84e9afd` export message mapping is not included in that run.
 - [ ] Push local commits and dispatch one free `macos-26` ARM64 build for the latest SHA; verify Native simulator tests, framework, Xcode app and IPA.
 - [ ] Validate Android host attachment rollback tests and native picker/device behavior.
+
+## Integration update — 2026-12-27
+
+- [x] Capsule import review displays sanitized document names and image/audio/video counts; preview failures roll back earlier staged files and leave selection retryable.
+- [x] Shared JVM suite passed **307/307** at `b610334`.
+- [ ] Push current local commits; #46 is already queued at older pushed SHA `5c8c9da`.
+- [ ] Verify a current-tip ARM64 build after #46 releases capacity; run Android host rollback tests and native/device validation.

@@ -81,3 +81,8 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **Assistant config:** time reminder toggle and positive minute interval plus workspace ID can be edited and persisted through typed patches. Shared round-trip assertions are present.
 - **Attachments:** capsule archive picking accepts ZIP MIME/type only. Import size/empty-file and export missing/unreadable/size failures produce recoverable Chinese feedback while unknown failures retain a safe generic message.
 - **Verification:** 306/306 shared JVM tests passed at `a7c662e`; `84e9afd` is newer and pending rerun. No current-tip Apple Native build/device result yet.
+
+## Integration update — 2026-12-27
+
+- **Capsule import:** review shows sanitized document names and image/audio/video counts. If preview fails partway, staged files are rolled back, stale review state is cleared, and the user can retry.
+- **Verification:** shared JVM suite passed 307/307 at `b610334`. #46 targets pushed `5c8c9da`, not these attachment changes. Apple Native and device status remains pending.

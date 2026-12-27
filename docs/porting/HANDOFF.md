@@ -252,3 +252,10 @@
 - Assistant editor now exposes time reminder enable/interval and workspace ID. Capsule import picker restricts to ZIP archives and gives actionable bounded-size/empty-file messages; export maps expected missing/oversized attachment errors to recoverable Chinese feedback.
 - GitHub UI confirms #45 (`52114825389`) failed without acquiring the hosted ARM64 runner due to capacity; #33 (`52052610253`) completed successfully on an older revision. After push, dispatch one `macos-26` workflow for the exact latest SHA. Do not attribute #33/#45 results to this source.
 - Remaining verification: Kotlin/Native shared-core/shared-ui simulator tests, framework, Xcode app/IPA, native picker and device. Android host rollback tests remain unverified locally.
+
+## Integration update — 2026-12-27
+
+- Local tip is `b610334`; `5c8c9da` is pushed. Current attachments commits add sanitized document names/media-type counts to import review and rollback already staged attachments on a later archive-preview failure. `4f937aa` reverts the attempted local-date history grouping because the standalone harness lacks the required `kotlinx.datetime` API.
+- Shared JVM suite at `b610334`: **307/307 passed**, 0 failures/errors. This does not verify Native compilation, iPad layout, Apple pickers or device behavior.
+- ARM64 #46 (`52118799747`) was accepted and queued for pushed SHA `5c8c9da` using free `macos-26`. It predates local attachments updates; do not attribute its result to `b610334`. Avoid dispatching another runner while #46 remains queued/running.
+- Next: commit/push the current verified attachments batch, check #46 when useful, and run the next free ARM64 build once on the pushed current tip. Android host rollback coverage still needs Android host test execution.
