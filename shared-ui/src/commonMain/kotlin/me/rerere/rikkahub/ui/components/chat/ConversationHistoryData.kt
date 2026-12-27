@@ -4,7 +4,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.ui.components.richtext.markdownPreviewLine
-import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -58,7 +58,7 @@ internal fun conversationHistoryPreview(conversation: ChatConversation): String 
 
 internal fun conversationDateLabel(date: LocalDate, today: LocalDate): String = when {
     date == today -> "今天"
-    date == today.minus(1, DateTimeUnit.DAY) -> "昨天"
+    date == today.minus(DatePeriod(days = 1)) -> "昨天"
     date.year == today.year -> "${date.monthNumber}月${date.dayOfMonth}日"
     else -> "${date.year}年${date.monthNumber}月${date.dayOfMonth}日"
 }
