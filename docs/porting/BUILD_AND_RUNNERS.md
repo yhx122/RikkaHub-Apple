@@ -133,3 +133,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - 当前独立 JVM suite 85 tests，0 failures/errors/skipped，包含 assistant typed config patches、capsule exporter round-trip、iOS staging path policy、文档 UTF-8 importer、message copy sheet helper 和 Markdown fence/URI rules；仍不等于 Kotlin/Native/Xcode/真机验证。
 
 本地副本 `D:\creat\RikkaHub-Apple-builds\52047988953\RikkaHub-Apple-unsigned.ipa`，11,433,317 字节，SHA-256 `273a886fe4a73d98664e4aa0db73f050d4d153b1b97506f5acb92c02848aa641` 与 CI 相同。已检查 ZIP CRC、Mach-O arm64、MinimumOSVersion 15.0、CADisableMinimumFrameDurationOnPhone=true。需自行签名。未做真实 API 或此版本 iPad 侧载验收。e040bfa 后加的只读校验器不在此 IPA 内，新增 6 项仅在 JVM 验证。
+
+## 2026-12-27 — 第二阶段持续开发批次
+
+- VPN 全局模式下 `git ls-remote` 已连接 GitHub；远端 `main` 当前为 `22994aae5f06418f4f4241215c993b5481b81fcc`。本地集成提交尚待推送，推送后只 dispatch 一次免费 ARM64 `macos-26` workflow。#33/#34 的结果都早于本批源码。
+- Windows JDK 21、Gradle 9.6.0 离线独立 shared JVM suite：112 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。新增覆盖 OAuth URL/token exchange/refresh/callback coordinator、Android backup 附件解析及 capsule round-trip、草稿持久化向后兼容、document attachment builder、FunctionToolRegistry 和消息角色/分支/用量标签。
+- 该 suite 不验证 iOS Kotlin/Native、Apple Security/CommonCrypto/Foundation 实际签名、CMP iOS target、Xcode 或设备 UI。下一个 ARM64 run 应直接验证完整提交，并从首个真实错误开始修复。
+- 无 paid runner/service；当前 workflow `workflow_dispatch` 输入 `runner=macos-26`，runner label 路由 ARM64。GitHub 队列如受 capacity 影响，构建期间继续本地开发，不重复排队。

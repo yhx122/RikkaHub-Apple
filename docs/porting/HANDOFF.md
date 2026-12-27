@@ -4,10 +4,10 @@
 
 ## 当前接手回合（2026-12-27）
 
-- VPN 已恢复 Git 通路；已推送到 `22994aa`，当前本地 HEAD 含 capsule iOS file store、assistant snapshot/typed patches、capsule exporter、GFM 边界测试与消息复制 sheet。文档导入校验切片和交接更新待统一推送。
-- Actions #33 成功（`0dd9e6e`，ARM64 `macos-26`，21m41s），不能验证当前 HEAD。#34 对旧提交 `5a4e6db` 排队后启动，取消前使用约 4 分钟 ARM64 Runner，状态为 cancelled。当前独立 JVM 集成套件 85/85 通过；下一次 ARM64 run 待当前批次推送后触发。
-- 当前源码含 CMP GFM/高亮/选择、会话库、OpenAI/Anthropic/Gemini transport、原生 Anthropic/Gemini Function Calling、assistant/config JSON 保真 patch、Android conversation capsule exporter/importer、iOS 附件暂存 store、文本选择复制和 Markdown URI policy；另有纯文本/Markdown/JSON/XML/YAML 文件解码与限额校验。LaTeX/完整 BetterText、OAuth PKCE crypto、真实 API、Room/UI 导入入口与设备验收仍未完成；iOS Foundation adapter 尚待 Native 编译。
-- 未改写或公开远端。已知试用密钥处于历史提交中，当前没有服务方撤销/失效确认入口；61 项图标/视觉资源的来源授权也待确认。按用户指示记录阻塞并继续开发；公开条件未满足前维持 private，不重复全面扫描。
+- 当前新增：Android backup 附件路径 resolver→capsule exporter/importer round-trip；conversation 草稿持久化且旧快照默认空；消息标题按记录模型名、精确分支位置和 usage 摘要；OAuth PKCE、授权 URL、auth-code/refresh exchange、state callback parser 与注入 secure-store coordinator；Function Tool Registry 与 plain-text document attachment builder。独立 JVM 套件 112/112 通过。Native framework、iPad UI/真实 Provider 验收仍待新 ARM64 CI。
+- 本地新增提交包括 `e7ebc9a` PKCE、`2884edc` OAuth HTTP、`162ed83` callback state、`0707d84` Android 附件解析、`d6f1382` 模型标题、`826c2e7` 分支标记、`2cd5578` OAuth body content type、`2cc5580` OAuth coordinator、`8ae73c5` 草稿持久化；function registry/document builder 和本轮交接待提交。远端仍在 `22994aa`，集成通过后推送并仅启动一次免费 `macos-26` workflow。
+- Actions #33 成功（旧提交 `0dd9e6e`，ARM64 `macos-26`）；#34 是对旧提交 `5a4e6db` 的取消 run（约 4 分钟）。它们都未验证当前 HEAD。
+- 公开检查只处理已知阻塞：历史试用 key 无服务方撤销权限/确认，61 项图标及视觉资源的授权来源未核清；据此保持 private，不重复全面扫描或公开仓库。
 
 ## 当前开发检查点
 
