@@ -16,9 +16,41 @@ class StagedImageAttachmentTest {
         assertEquals("image/jpeg", StagedImageAttachment.sniffMediaType(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0x01)))
         assertEquals("image/gif", StagedImageAttachment.sniffMediaType("GIF89a".encodeToByteArray()))
         assertEquals("image/webp", StagedImageAttachment.sniffMediaType("RIFF1234WEBP".encodeToByteArray()))
-        assertEquals("image/heic", StagedImageAttachment.sniffMediaType("0000ftypheic".encodeToByteArray()))
-        assertEquals("image/heif", StagedImageAttachment.sniffMediaType("0000ftypmif1".encodeToByteArray()))
-        assertEquals("image/avif", StagedImageAttachment.sniffMediaType("0000ftypavif".encodeToByteArray()))
+        assertEquals("image/heic", StagedImageAttachment.sniffMediaType(isoBmff("heic")))
+        assertEquals("image/heif", StagedImageAttachment.sniffMediaType(isoBmff("mif1")))
+        assertEquals("image/avif", StagedImageAttachment.sniffMediaType(isoBmff("avif")))
+    }
+
+    @Test
+    fun sniffsCompatibleBrandsAndRejectsTruncatedOrMalformedIsoBmffHeaders() {
+        assertEquals("image/avif", StagedImageAttachment.sniffMediaType(isoBmff("mif1", listOf("avif"))))
+        assertEquals("image/heic", StagedImageAttachment.sniffMediaType(isoBmff("mif1", listOf("heic"))))
+        assertEquals(null, StagedImageAttachment.sniffMediaType("0000ftypheic".encodeToByteArray()))
+        assertEquals(null, StagedImageAttachment.sniffMediaType(isoBmff("avif").copyOf(15)))
+        assertEquals(null, StagedImageAttachment.sniffMediaType(isoBmff("heic").copyOf().also { it[3] = 0x20 }))
+    }
+
+    @Test
+    fun stagedIsoBmffImagesKeepDetectedHeifAndAvifMimeTypes() = runTest {
+        for ((brand, expectedMime) in listOf("heic" to "image/heic", "mif1" to "image/heif", "avif" to "image/avif")) {
+            val sourceUrl = "file:///picker/photo.$brand"
+            var stored: ConversationCapsuleAttachment? = null
+            val result = StagedImageAttachment.stage(
+                sourceUrl,
+                "photo.$brand",
+                expectedMime,
+                isoBmff(brand),
+                maxBytes = 1024,
+                fileStore = ConversationCapsuleFileStore { attachments ->
+                    stored = attachments.single()
+                    staged(mapOf(sourceUrl to "file:///app/capsule/$brand"))
+                },
+            )
+            val staged = assertIs<StagedImageAttachmentResult.Staged>(result)
+            assertEquals(expectedMime, staged.part.mimeType)
+            assertEquals(expectedMime, stored?.mimeType)
+            staged.files.commit()
+        }
     }
 
     @Test
@@ -63,5 +95,18 @@ class StagedImageAttachmentTest {
         override val replacementUris = mapping
         override suspend fun commit() = Unit
         override suspend fun rollback() = Unit
+    }
+
+    private fun isoBmff(majorBrand: String, compatibleBrands: List<String> = emptyList()): ByteArray {
+        val boxSize = 16 + compatibleBrands.size * 4
+        val bytes = ByteArray(boxSize)
+        bytes[0] = (boxSize shr 24).toByte()
+        bytes[1] = (boxSize shr 16).toByte()
+        bytes[2] = (boxSize shr 8).toByte()
+        bytes[3] = boxSize.toByte()
+        "ftyp".encodeToByteArray().copyInto(bytes, 4)
+        majorBrand.encodeToByteArray().copyInto(bytes, 8)
+        compatibleBrands.forEachIndexed { index, brand -> brand.encodeToByteArray().copyInto(bytes, 16 + index * 4) }
+        return bytes
     }
 }

@@ -20,12 +20,7 @@ object StagedImageAttachment {
         bytes.startsWith(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte())) -> "image/jpeg"
         bytes.startsWithAscii("GIF87a") || bytes.startsWithAscii("GIF89a") -> "image/gif"
         bytes.size >= 12 && bytes.startsWithAscii("RIFF") && bytes.asciiAt(8, 4) == "WEBP" -> "image/webp"
-        bytes.size >= 12 && bytes.asciiAt(4, 4) == "ftyp" -> when (bytes.asciiAt(8, 4)) {
-            "heic", "heix", "hevc", "hevx" -> "image/heic"
-            "mif1", "msf1" -> "image/heif"
-            "avif", "avis" -> "image/avif"
-            else -> null
-        }
+        bytes.asciiAt(4, 4) == "ftyp" -> bytes.sniffIsoBmffImageType()
         else -> null
     }
 
@@ -84,4 +79,35 @@ object StagedImageAttachment {
             for (index in offset until offset + length) append(this@asciiAt[index].toInt().toChar())
         }
     }
+
+    /** Validates the ftyp box shape and checks its major plus compatible brands. */
+    private fun ByteArray.sniffIsoBmffImageType(): String? {
+        if (size < 16) return null
+        val boxSize = uint32At(0) ?: return null
+        if (boxSize < 16L || boxSize > size.toLong() || (boxSize - 16L) % 4L != 0L) return null
+        val brands = mutableListOf(asciiAt(8, 4) ?: return null)
+        var offset = 16
+        while (offset < boxSize.toInt()) {
+            brands += asciiAt(offset, 4) ?: return null
+            offset += 4
+        }
+        return when {
+            brands.any { it in AVIF_BRANDS } -> "image/avif"
+            brands.any { it in HEIC_BRANDS } -> "image/heic"
+            brands.any { it in HEIF_BRANDS } -> "image/heif"
+            else -> null
+        }
+    }
+
+    private fun ByteArray.uint32At(offset: Int): Long? {
+        if (offset < 0 || size < offset + 4) return null
+        return ((this[offset].toLong() and 0xff) shl 24) or
+            ((this[offset + 1].toLong() and 0xff) shl 16) or
+            ((this[offset + 2].toLong() and 0xff) shl 8) or
+            (this[offset + 3].toLong() and 0xff)
+    }
+
+    private val HEIC_BRANDS = setOf("heic", "heix", "hevc", "hevx")
+    private val HEIF_BRANDS = setOf("mif1", "msf1")
+    private val AVIF_BRANDS = setOf("avif", "avis")
 }
