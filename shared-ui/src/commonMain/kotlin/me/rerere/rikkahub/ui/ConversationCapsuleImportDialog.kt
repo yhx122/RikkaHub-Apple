@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
@@ -140,7 +141,9 @@ internal fun ConversationCapsuleImportDialog(
                 item.conversation?.id?.let { capsuleConversationIsSelectable(it, existingConversationIds) } == true
             }.mapTo(mutableSetOf()) { it.key }
         } catch (cancelled: CancellationException) {
-            rollbackCapsuleReviewFiles(parsed.mapNotNull { it.stagedFiles })
+            withContext(NonCancellable) {
+                rollbackCapsuleReviewFiles(parsed.mapNotNull { it.stagedFiles })
+            }
             throw cancelled
         } catch (_: Exception) {
             val cleanupFailed = rollbackCapsuleReviewFiles(parsed.mapNotNull { it.stagedFiles })
@@ -162,7 +165,9 @@ internal fun ConversationCapsuleImportDialog(
         if (loading || importing) return
         importing = true
         scope.launch {
-            val cleanupFailed = rollbackCapsuleReviewFiles(reviewItems.mapNotNull { it.stagedFiles })
+            val cleanupFailed = withContext(NonCancellable) {
+                rollbackCapsuleReviewFiles(reviewItems.mapNotNull { it.stagedFiles })
+            }
             reviewItems.clear()
             importing = false
             if (cleanupFailed) {
@@ -178,7 +183,9 @@ internal fun ConversationCapsuleImportDialog(
         if (loading || importing) return
         importing = true
         scope.launch {
-            val cleanupFailed = rollbackCapsuleReviewFiles(reviewItems.mapNotNull { it.stagedFiles })
+            val cleanupFailed = withContext(NonCancellable) {
+                rollbackCapsuleReviewFiles(reviewItems.mapNotNull { it.stagedFiles })
+            }
             reviewItems.clear()
             selectedKeys = emptySet()
             pickedArchives = emptyList()
@@ -200,7 +207,9 @@ internal fun ConversationCapsuleImportDialog(
         if (selected.isEmpty()) return
         importing = true
         scope.launch {
-            val unselectedCleanupFailed = rollbackCapsuleReviewFiles(unchecked.mapNotNull { it.stagedFiles })
+            val unselectedCleanupFailed = withContext(NonCancellable) {
+                rollbackCapsuleReviewFiles(unchecked.mapNotNull { it.stagedFiles })
+            }
             if (unselectedCleanupFailed) {
                 val selectedCleanupFailed = rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
                 reviewItems.clear()
@@ -219,7 +228,9 @@ internal fun ConversationCapsuleImportDialog(
             val result = try {
                 onImport(prepared)
             } catch (cancelled: CancellationException) {
-                rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
+                withContext(NonCancellable) {
+                    rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
+                }
                 throw cancelled
             } catch (_: Exception) {
                 rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
