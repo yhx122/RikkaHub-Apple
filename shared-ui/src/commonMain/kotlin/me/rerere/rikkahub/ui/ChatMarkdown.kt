@@ -11,6 +11,7 @@ import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.highlightedCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
+import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 
 /** Shared Compose Multiplatform Markdown renderer for assistant replies. */
 @Composable
@@ -19,8 +20,7 @@ internal fun ChatMarkdown(content: String) {
     val safeUriHandler = remember(platformUriHandler) {
         object : UriHandler {
             override fun openUri(uri: String) {
-                val scheme = uri.substringBefore(':', missingDelimiterValue = "").lowercase()
-                if (scheme == "http" || scheme == "https" || scheme == "mailto") {
+                if (isSafeMarkdownUri(uri)) {
                     platformUriHandler.openUri(uri)
                 }
             }

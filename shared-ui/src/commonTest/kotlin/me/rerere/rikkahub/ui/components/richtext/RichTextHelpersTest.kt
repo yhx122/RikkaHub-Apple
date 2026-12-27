@@ -33,4 +33,19 @@ class RichTextHelpersTest {
             citationDecoration("citation,example.org", "short"),
         )
     }
+
+    @Test
+    fun markdownUriPolicyAllowsWebAndEmailSchemesCaseInsensitively() {
+        assertEquals(true, isSafeMarkdownUri("https://example.com/path"))
+        assertEquals(true, isSafeMarkdownUri("HTTP://example.com"))
+        assertEquals(true, isSafeMarkdownUri("mailto:person@example.com"))
+    }
+
+    @Test
+    fun markdownUriPolicyRejectsRelativeAndNonWebSchemes() {
+        assertEquals(false, isSafeMarkdownUri("/relative/path"))
+        assertEquals(false, isSafeMarkdownUri("#section"))
+        assertEquals(false, isSafeMarkdownUri("javascript:alert(1)"))
+        assertEquals(false, isSafeMarkdownUri("data:text/html,hello"))
+    }
 }
