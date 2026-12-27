@@ -325,27 +325,30 @@ class OpenAiCompatibleStreamingProvider(
         val root = runCatching { json.parseToJsonElement(event.data).jsonObject }.getOrNull()
             ?: throw ProviderStreamException()
         root["error"]?.let { throw ProviderStreamException() }
-        root["usage"]?.jsonObject?.let { usage ->
+        val usageEvent = (root["usage"] as? JsonObject)?.let { usage ->
             val promptTokens = usage.intOrZero("prompt_tokens")
             val completionTokens = usage.intOrZero("completion_tokens")
             val totalTokens = usage["total_tokens"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
                 ?: promptTokens + completionTokens
             if (usage.isNotEmpty()) {
-                return listOf(
-                    ChatStreamEvent.Usage(
-                        ChatUsage(
-                            promptTokens = promptTokens,
-                            completionTokens = completionTokens,
-                            cachedTokens = usage["prompt_tokens_details"]?.jsonObject?.intOrZero("cached_tokens") ?: 0,
-                            totalTokens = totalTokens,
-                        )
+                ChatStreamEvent.Usage(
+                    ChatUsage(
+                        promptTokens = promptTokens,
+                        completionTokens = completionTokens,
+                        cachedTokens = (usage["prompt_tokens_details"] as? JsonObject)?.intOrZero("cached_tokens") ?: 0,
+                        totalTokens = totalTokens,
                     )
                 )
-            }
+            } else null
         }
 
-        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return emptyList()
         val events = mutableListOf<ChatStreamEvent>()
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+        if (choice == null) {
+            usageEvent?.let(events::add)
+            return events
+        }
+
         val delta = choice["delta"]?.jsonObject
         if (delta != null) {
             delta.string("content")?.takeIf(String::isNotEmpty)?.let { events += ChatStreamEvent.TextDelta(it) }
@@ -363,6 +366,7 @@ class OpenAiCompatibleStreamingProvider(
             }
         }
         choice.string("finish_reason")?.let { events += ChatStreamEvent.Finished(it) }
+        usageEvent?.let(events::add)
         return events
     }
 
