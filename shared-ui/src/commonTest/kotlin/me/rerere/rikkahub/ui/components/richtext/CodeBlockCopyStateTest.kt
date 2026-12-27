@@ -44,8 +44,10 @@ class CodeBlockCopyStateTest {
         assertEquals((1..CODE_BLOCK_COLLAPSED_LINE_COUNT).joinToString("\n") { "line $it" }, preview)
         assertEquals(source, codeBlockPreviewContent(source, expanded = true))
         assertEquals(source, codeBlockClipboardText(source))
-        assertEquals("展开全部代码", codeBlockExpandLabel(expanded = false))
-        assertEquals("收起代码", codeBlockExpandLabel(expanded = true))
+        assertEquals("展开剩余 2 行", codeBlockExpandLabel(expanded = false, remainingLines = 2))
+        assertEquals("收起代码", codeBlockExpandLabel(expanded = true, remainingLines = 2))
+        assertEquals("代码已折叠，当前显示 16 行，剩余 2 行", codeBlockExpandStateDescription(source, expanded = false))
+        assertEquals("代码已展开，共 18 行", codeBlockExpandStateDescription(source, expanded = true))
     }
 
     @Test

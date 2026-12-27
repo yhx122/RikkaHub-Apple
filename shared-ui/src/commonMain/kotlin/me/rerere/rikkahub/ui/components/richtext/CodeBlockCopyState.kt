@@ -19,8 +19,22 @@ internal fun codeBlockPreviewContent(content: String, expanded: Boolean): String
 internal fun codeBlockCanCollapse(content: String): Boolean =
     content.lineSequence().count() > CODE_BLOCK_COLLAPSED_LINE_COUNT
 
-internal fun codeBlockExpandLabel(expanded: Boolean): String =
-    if (expanded) "收起代码" else "展开全部代码"
+internal fun codeBlockLineCount(content: String): Int = content.lineSequence().count()
+
+internal fun codeBlockRemainingLineCount(content: String): Int =
+    (codeBlockLineCount(content) - CODE_BLOCK_COLLAPSED_LINE_COUNT).coerceAtLeast(0)
+
+internal fun codeBlockExpandLabel(expanded: Boolean, remainingLines: Int): String =
+    if (expanded) "收起代码" else "展开剩余 $remainingLines 行"
+
+internal fun codeBlockExpandStateDescription(content: String, expanded: Boolean): String {
+    val lineCount = codeBlockLineCount(content)
+    return if (expanded) {
+        "代码已展开，共 $lineCount 行"
+    } else {
+        "代码已折叠，当前显示 $CODE_BLOCK_COLLAPSED_LINE_COUNT 行，剩余 ${codeBlockRemainingLineCount(content)} 行"
+    }
+}
 
 /** Language read from the fenced-code info string for screen-reader copy actions. */
 internal fun markdownCodeBlockLanguage(content: String, node: ASTNode): String? {

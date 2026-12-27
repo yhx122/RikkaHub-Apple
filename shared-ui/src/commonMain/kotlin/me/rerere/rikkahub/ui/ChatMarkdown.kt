@@ -77,7 +77,9 @@ import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyAccessibilityDescription
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCanCollapse
 import me.rerere.rikkahub.ui.components.richtext.codeBlockExpandLabel
+import me.rerere.rikkahub.ui.components.richtext.codeBlockExpandStateDescription
 import me.rerere.rikkahub.ui.components.richtext.codeBlockPreviewContent
+import me.rerere.rikkahub.ui.components.richtext.codeBlockRemainingLineCount
 import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
@@ -409,13 +411,14 @@ private fun CopyableMarkdownCode(content: String, language: String?, renderedCod
         }
         renderedCode(codeBlockPreviewContent(content, expanded))
         if (codeBlockCanCollapse(content)) {
+            val expandLabel = codeBlockExpandLabel(expanded, codeBlockRemainingLineCount(content))
             TextButton(
                 onClick = { expanded = !expanded },
                 modifier = Modifier.semantics {
-                    contentDescription = codeBlockExpandLabel(expanded)
-                    stateDescription = if (expanded) "完整代码已展开" else "代码已折叠"
+                    contentDescription = expandLabel
+                    stateDescription = codeBlockExpandStateDescription(content, expanded)
                 },
-            ) { Text(codeBlockExpandLabel(expanded)) }
+            ) { Text(expandLabel) }
         }
     }
 }
