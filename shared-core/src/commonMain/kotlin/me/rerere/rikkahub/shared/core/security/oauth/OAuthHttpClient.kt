@@ -71,7 +71,7 @@ class OAuthHttpClient(
 ) {
     fun buildAuthorizationUrl(request: AuthorizationUrlRequest): String {
         require(request.state.isNotBlank()) { "OAuth state is required" }
-        val builder = URLBuilder().takeFrom(request.authorizationEndpoint)
+        val builder = URLBuilder(request.authorizationEndpoint)
         builder.parameters.append("response_type", "code")
         builder.parameters.append("client_id", request.clientId)
         builder.parameters.append("redirect_uri", request.redirectUri)

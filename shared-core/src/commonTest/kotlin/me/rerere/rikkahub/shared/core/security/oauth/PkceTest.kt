@@ -47,6 +47,30 @@ class PkceTest {
         assertTrue(!matchesOAuthState("state-value", null))
     }
 
+    @Test
+    fun callbackParserAcceptsOnlyMatchingRedirectStateAndSingleCode() {
+        assertEquals(
+            OAuthCallbackResult.Authorized("auth-code"),
+            parseOAuthCallback("app://callback/path", "app://callback/path?code=auth-code&state=state-value", "state-value"),
+        )
+        assertEquals(
+            OAuthCallbackResult.StateMismatch,
+            parseOAuthCallback("app://callback/path", "app://callback/path?code=secret&state=wrong", "state-value"),
+        )
+        assertEquals(
+            OAuthCallbackResult.ProviderRejected,
+            parseOAuthCallback("app://callback/path", "app://callback/path?error=access_denied&state=state-value", "state-value"),
+        )
+        assertEquals(
+            OAuthCallbackResult.InvalidCallback,
+            parseOAuthCallback("app://callback/path", "app://other/path?code=secret&state=state-value", "state-value"),
+        )
+        assertEquals(
+            OAuthCallbackResult.InvalidCallback,
+            parseOAuthCallback("app://callback/path", "not a uri", "state-value"),
+        )
+    }
+
     private class DeterministicCrypto : OAuthPkceCrypto {
         var lastHashedInput: String? = null
         private var randomCalls = 0
