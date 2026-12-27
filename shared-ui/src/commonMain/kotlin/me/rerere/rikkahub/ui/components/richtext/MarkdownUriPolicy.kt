@@ -1,7 +1,21 @@
 package me.rerere.rikkahub.ui.components.richtext
 
+import io.ktor.http.Url
+
 /** Returns whether a Markdown link uses a scheme that the chat renderer may open. */
 internal fun isSafeMarkdownUri(uri: String): Boolean {
+    if (uri.isBlank() || uri.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) return false
     val scheme = uri.substringBefore(':', missingDelimiterValue = "").lowercase()
-    return scheme == "http" || scheme == "https" || scheme == "mailto"
+    return when (scheme) {
+        "http", "https" -> runCatching {
+            val parsed = Url(uri)
+            parsed.protocol.name == scheme && !parsed.host.isNullOrBlank() &&
+                parsed.user.isNullOrEmpty() && parsed.password.isNullOrEmpty()
+        }.getOrDefault(false)
+        "mailto" -> {
+            val address = uri.substringAfter(':', "")
+            address.isNotBlank() && '@' in address && address.none { it.isWhitespace() }
+        }
+        else -> false
+    }
 }

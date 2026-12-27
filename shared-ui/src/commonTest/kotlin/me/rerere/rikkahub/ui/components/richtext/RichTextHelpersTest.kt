@@ -48,4 +48,13 @@ class RichTextHelpersTest {
         assertEquals(false, isSafeMarkdownUri("javascript:alert(1)"))
         assertEquals(false, isSafeMarkdownUri("data:text/html,hello"))
     }
+
+    @Test
+    fun markdownUriPolicyRejectsMalformedHostsCredentialsAndControlCharacters() {
+        assertEquals(false, isSafeMarkdownUri("http:example.com"))
+        assertEquals(false, isSafeMarkdownUri("https://"))
+        assertEquals(false, isSafeMarkdownUri("https://user:password@example.com"))
+        assertEquals(false, isSafeMarkdownUri("https://example.com\r\njavascript:alert(1)"))
+        assertEquals(false, isSafeMarkdownUri("mailto:not-an-address"))
+    }
 }
