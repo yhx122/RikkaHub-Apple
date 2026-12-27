@@ -43,6 +43,7 @@ dependencies {
     implementation libs.ktor.client.core
     implementation libs.kotlinx.serialization.json
     implementation libs.kotlinx.coroutines.core
+    implementation libs.kotlinx.datetime
     testImplementation libs.ktor.client.mock
     testImplementation libs.kotlinx.coroutines.test
     testImplementation libs.apple.test.junit

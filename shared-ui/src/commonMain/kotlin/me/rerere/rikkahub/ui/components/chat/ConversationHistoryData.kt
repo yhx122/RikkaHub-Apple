@@ -4,14 +4,22 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.ui.components.richtext.markdownPreviewLine
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 
 /** Stable section data for the conversation history surface. */
 data class ConversationHistorySection(val label: String, val conversations: List<ChatConversation>)
 
-/** Pinned conversations come first; remaining conversations are newest-first and grouped by UTC date. */
+/** Pinned conversations come first; remaining conversations are grouped by the device's local date. */
 fun conversationHistorySections(
     conversations: List<ChatConversation>,
     query: String = "",
+    nowEpochMillis: Long = Clock.System.now().toEpochMilliseconds(),
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ): List<ConversationHistorySection> {
     val normalizedQuery = query.trim()
     val filtered = conversations.filter { conversationHistoryMatches(it, normalizedQuery) }
@@ -19,10 +27,13 @@ fun conversationHistorySections(
     val pinned = filtered.filter(ChatConversation::pinned).sortedByDescending(ChatConversation::updatedAtEpochMillis)
     if (pinned.isNotEmpty()) sections += ConversationHistorySection("置顶", pinned)
 
+    val today = Instant.fromEpochMilliseconds(nowEpochMillis).toLocalDateTime(timeZone).date
     filtered.asSequence().filterNot(ChatConversation::pinned)
         .sortedByDescending(ChatConversation::updatedAtEpochMillis)
-        .groupBy { epochDay(it.updatedAtEpochMillis) }
-        .forEach { (day, chats) -> sections += ConversationHistorySection(formatUtcDay(day), chats) }
+        .groupBy { conversation ->
+            Instant.fromEpochMilliseconds(conversation.updatedAtEpochMillis).toLocalDateTime(timeZone).date
+        }
+        .forEach { (day, chats) -> sections += ConversationHistorySection(conversationDateLabel(day, today), chats) }
     return sections
 }
 
@@ -45,25 +56,9 @@ internal fun conversationHistoryPreview(conversation: ChatConversation): String 
         .firstOrNull(String::isNotEmpty)
         .orEmpty()
 
-private fun epochDay(epochMillis: Long): Long = floorDiv(epochMillis, MILLIS_PER_DAY)
-
-private fun formatUtcDay(epochDay: Long): String {
-    val z = epochDay + 719468
-    val era = floorDiv(z, 146097)
-    val dayOfEra = z - era * 146097
-    val yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365
-    var year = yearOfEra + era * 400
-    val dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-    val monthPrime = (5 * dayOfYear + 2) / 153
-    val day = dayOfYear - (153 * monthPrime + 2) / 5 + 1
-    val month = monthPrime + if (monthPrime < 10) 3 else -9
-    if (month <= 2) year++
-    return "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
+internal fun conversationDateLabel(date: LocalDate, today: LocalDate): String = when {
+    date == today -> "今天"
+    date == today.minus(1, DateTimeUnit.DAY) -> "昨天"
+    date.year == today.year -> "${date.monthNumber}月${date.dayOfMonth}日"
+    else -> "${date.year}年${date.monthNumber}月${date.dayOfMonth}日"
 }
-
-private fun floorDiv(value: Long, divisor: Long): Long {
-    val quotient = value / divisor
-    return if (value % divisor < 0) quotient - 1 else quotient
-}
-
-private const val MILLIS_PER_DAY = 86_400_000L

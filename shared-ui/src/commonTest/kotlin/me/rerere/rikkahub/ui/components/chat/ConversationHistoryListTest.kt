@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.datetime.TimeZone
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
@@ -17,9 +18,9 @@ class ConversationHistoryListTest {
             chat("new", "Other", 1_704_240_000_000L), // 2024-01-03
         )
 
-        val sections = conversationHistorySections(conversations, " MATCH ")
+        val sections = conversationHistorySections(conversations, " MATCH ", nowEpochMillis = 1_704_240_000_000L, timeZone = TimeZone.UTC)
 
-        assertEquals(listOf("置顶", "2024-01-01"), sections.map { it.label })
+        assertEquals(listOf("置顶", "1月1日"), sections.map { it.label })
         assertEquals(listOf("pinned"), sections[0].conversations.map { it.id })
         assertEquals(listOf("old"), sections[1].conversations.map { it.id })
     }
@@ -33,11 +34,40 @@ class ConversationHistoryListTest {
             chat("day-new", "Day new", 1_704_153_600_000L),
         )
 
-        val sections = conversationHistorySections(conversations)
+        val sections = conversationHistorySections(conversations, nowEpochMillis = 1_704_240_000_000L, timeZone = TimeZone.UTC)
 
         assertEquals(listOf("pin-new", "pin-old"), sections[0].conversations.map { it.id })
-        assertEquals(listOf("2024-01-02", "2024-01-01"), sections.drop(1).map { it.label })
+        assertEquals(listOf("1月2日", "1月1日"), sections.drop(1).map { it.label })
         assertEquals("day-new", sections[1].conversations.single().id)
+    }
+
+    @Test
+    fun labelsTodayYesterdayAndCrossYearDatesInLocalTime() {
+        val conversations = listOf(
+            chat("today", "Today", 1_704_153_600_000L), // Jan 2 UTC
+            chat("yesterday", "Yesterday", 1_704_067_200_000L), // Jan 1 UTC
+            chat("older", "Older", 1_703_980_800_000L), // Dec 31 UTC
+        )
+
+        val sections = conversationHistorySections(
+            conversations,
+            nowEpochMillis = 1_704_153_600_000L,
+            timeZone = TimeZone.UTC,
+        )
+
+        assertEquals(listOf("今天", "昨天", "2023年12月31日"), sections.map { it.label })
+    }
+
+    @Test
+    fun groupsByLocalDateAcrossUtcMidnight() {
+        val conversation = chat("local-today", "Local day", 1_704_151_800_000L) // Jan 1 23:30 UTC
+        val sections = conversationHistorySections(
+            listOf(conversation),
+            nowEpochMillis = 1_704_157_200_000L, // Jan 2 01:00 UTC
+            timeZone = TimeZone.of("+02:00"),
+        )
+
+        assertEquals(listOf("今天"), sections.map { it.label })
     }
 
     @Test
@@ -85,9 +115,9 @@ class ConversationHistoryListTest {
             ),
         )
 
-        assertEquals(listOf("branches"), conversationHistorySections(listOf(conversation), "BLUE ORCHARD")
+        assertEquals(listOf("branches"), conversationHistorySections(listOf(conversation), "BLUE ORCHARD", 20, TimeZone.UTC)
             .flatMap { it.conversations }.map { it.id })
-        assertEquals(emptyList(), conversationHistorySections(listOf(conversation), "no such message"))
+        assertEquals(emptyList(), conversationHistorySections(listOf(conversation), "no such message", 20, TimeZone.UTC))
     }
 
     private fun chat(id: String, title: String, updated: Long, pinned: Boolean = false) =
