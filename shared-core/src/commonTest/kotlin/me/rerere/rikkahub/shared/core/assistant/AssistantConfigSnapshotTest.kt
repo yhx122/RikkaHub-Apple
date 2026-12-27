@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.assistant
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
@@ -64,6 +65,8 @@ class AssistantConfigSnapshotTest {
             AssistantPatch(
                 name = PatchField.Set("Writing"),
                 temperature = PatchField.Set(null),
+                reasoningLevel = PatchField.Set(ReasoningLevel.HIGH),
+                mcpServers = PatchField.Set(setOf("mcp-a", "mcp-b")),
             ),
         )
         val configPatched = assistantPatched.withConversationConfigPatch(
@@ -72,6 +75,11 @@ class AssistantConfigSnapshotTest {
         val result = Json.parseToJsonElement(configPatched.encode()).jsonObject
 
         assertEquals("Writing", result["assistant"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("high", result["assistant"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals(
+            setOf("mcp-a", "mcp-b"),
+            result["assistant"]!!.jsonObject["mcpServers"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(),
+        )
         assertEquals("null", result["assistant"]!!.jsonObject["temperature"].toString())
         assertEquals("true", result["assistant"]!!.jsonObject["futureAssistantField"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
         assertEquals("medium", result["conversationConfig"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)

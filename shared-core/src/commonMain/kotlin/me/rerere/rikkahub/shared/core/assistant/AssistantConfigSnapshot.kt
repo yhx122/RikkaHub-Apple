@@ -31,6 +31,7 @@ class AssistantConfigSnapshot private constructor(
             patch.name.writeString("name", this)
             patch.systemPrompt.writeString("systemPrompt", this)
             patch.chatModelId.writeNullableString("chatModelId", this)
+            patch.reasoningLevel.writeReasoningLevel("reasoningLevel", this)
             patch.temperature.writeNullableFloat("temperature", this)
             patch.topP.writeNullableFloat("topP", this)
             patch.contextMessageLimit.writeInt("contextMessageLimit", this)
@@ -39,6 +40,7 @@ class AssistantConfigSnapshot private constructor(
             patch.useGlobalMemory.writeBoolean("useGlobalMemory", this)
             patch.autoConsolidateMemory.writeBoolean("autoConsolidateMemory", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
+            patch.mcpServers.writeStringSet("mcpServers", this)
             patch.enabledSkills.writeStringSet("enabledSkills", this)
         },
     )
@@ -82,6 +84,7 @@ data class AssistantPatch(
     val name: PatchField<String> = PatchField.Unchanged,
     val systemPrompt: PatchField<String> = PatchField.Unchanged,
     val chatModelId: PatchField<String?> = PatchField.Unchanged,
+    val reasoningLevel: PatchField<ReasoningLevel> = PatchField.Unchanged,
     val temperature: PatchField<Float?> = PatchField.Unchanged,
     val topP: PatchField<Float?> = PatchField.Unchanged,
     val contextMessageLimit: PatchField<Int> = PatchField.Unchanged,
@@ -90,6 +93,7 @@ data class AssistantPatch(
     val useGlobalMemory: PatchField<Boolean> = PatchField.Unchanged,
     val autoConsolidateMemory: PatchField<Boolean> = PatchField.Unchanged,
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
+    val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
     val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
 )
 
