@@ -125,5 +125,7 @@
 - 原版导入器复核未发现可证实缺陷，因此无导入器源码变更；导入测试包含在上述全量 JVM 通过结果中。
 - Gemini `parts[]` 中带 `thought: true` 的文本现在映射为 `ReasoningDelta`，普通片段仍映射为 `TextDelta`，保留事件顺序；新增 MockEngine 用例，全量 58/58 重跑通过。
 - 复核原版 Android backup/export：聊天 Markdown/图片导出是有损的；Android app backup 是整库级。行级无损会话导入仍需所有 alternatives 引用的附件载荷与安全路径映射，方案见 `CONVERSATION_IMPORT_CONTRACT.md`。BetterText v0.1.6 依赖在本机 Gradle cache 无 artifact/variant metadata；未能验证 iOS 支持，不添加猜测依赖或公式占位。
-- GitHub #33 与远端新提交查询受限：无 `gh` CLI，DNS 无法解析 github.com，`git ls-remote` 失败。没有新 Actions 结论。
+- Actions #33 经登录浏览器确认为 `0dd9e6e` 上 macos-26 ARM64 成功；其后的本地提交未进入该 run。VPN 全局模式恢复后 `git ls-remote` 成功，Git push 通路已恢复。
+- 当前增量：新增原版 conversation capsule 校验/附件映射/暂存提交协调器，Provider 原生 Anthropic/Gemini Function Calling 和消息复制入口；对本地完整 suite 72 项执行，72/72 通过。新 commits `71bcb5f`、`991fbde`、`31f8a6c`、`07ae686` 尚待统一推送和 #34 ARM64 CI。
+- LaTeX renderer 依赖未添加：本地 Gradle 缓存没有可核验 artifact/module metadata，无法确认当前 Kotlin 2.5.0、Compose Multiplatform 1.13.0 的 iOS variants/API。OAuth PKCE 未实现：当前只有 JVM 专用 Bouncy Castle 依赖，未找到安全 commonMain crypto；不以普通随机数替代。
 - GitHub 公开前置条件仍不满足：BLOCKERS.md 所列内置试用密钥历史、资源授权清单和账户设置复查均未解决；当前环境没有密钥服务方撤销接口。未公开、未改写历史、未触发 Actions。

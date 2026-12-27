@@ -4,20 +4,20 @@
 
 最新验收优先于历史阶段描述。P2–P5 的编译阻塞已在 #32（81fbfd1）解除，26 项模拟器测试全过，聊天切片 IPA 已下载。P7-schema 后续 e040bfa 仅 JVM 验证。下一步关注真实服务、设备、原版导入和渲染接入。
 
-2026-12-27 本机进度：HEAD `0dd9e6e` 已包含多会话库/搜索/草稿、Anthropic/Gemini transport 和模型分页发现、原版 conversation JSON 导入校验、CMP GFM renderer。独立 JVM 工程对当前源码运行 58/58 通过；Actions #33 与远端 HEAD 因 DNS 不可用未核验，Apple 构建状态不能从 #32 外推。细节见 HANDOFF.md 和 IMPLEMENTATION_LOG.md 末尾。
+2026-12-27 进度：Actions #33 已确认成功，但基于旧 HEAD `0dd9e6e`。VPN 恢复后已成功查询并推送 Git；最新集成 JVM 72/72 通过。当前本地新增 commits `71bcb5f`、`991fbde`、`31f8a6c`、`07ae686` 尚未推送；随后需 ARM64 Native CI 验证。细节见 HANDOFF.md 和 IMPLEMENTATION_LOG.md 末尾。
 
 | ID | 任务 | 依赖 | 当前状态 | 完成证据 |
 |---|---|---|---|---|
 | P0 | 导入源码、保留许可证、建立映射和本地 Git | 用户批准 | 完成；仓库级 author 已配置，private remote 已建立并推送 | `BASELINE.md`、`SOURCE_MAP.csv`、`51c578d`、`c1b81ca` |
 | P1 | 决定 Intel Runner/Xcode/Kotlin 工具链路线 | P0 | 完成：方案 A | 用户决定 + 官方兼容矩阵记录 |
-| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路已由 Run #32 验证；Run #25 旧 IPA 真机启动也已确认。HEAD `0dd9e6e` 之后的 Native 编译状态未知，因 Actions #33 无法在线查询 | 旧版 Run #25/#32 证据；当前代码待 iOS Simulator、Framework、Xcode 复验 |
-| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、私有 remote/免费额度路径 | 手动 workflow、缓存和 #32 ARM64 IPA artifact 已验证；当前远端/Actions #33 无法查询。预算设置未更改，不启用付费 | `BUILD_AND_RUNNERS.md` Run #32 及本机网络限制记录 |
-| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | shared-core 已含聊天、多会话库、只读原版 JSON importer、OpenAI Compatible/Anthropic/Gemini transports 与模型发现；当前 JVM 全套 58/58 通过，iOS Native 编译待验证 | 本轮 JVM 报告；需 iOS Simulator test 和 ARM64 framework link |
+| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路与 #33 均已验证到 `0dd9e6e`；当前 `71bcb5f` 后续代码尚未 Native 编译 | #25 真机启动、#32/#33 云构建；当前 HEAD 待 iOS Simulator、Framework、Xcode 复验 |
+| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、remote/免费额度路径 | 手动 workflow、缓存及 #33 ARM64 IPA/test report 已验证；VPN 恢复后 Git 可达，当前新增 commits 待推送。预算设置未更改，不启用付费 | `BUILD_AND_RUNNERS.md` Run #32/#33 与本轮推送记录 |
+| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | shared-core 已含聊天、多会话库、原版 capsule importer、OpenAI Compatible/Anthropic/Gemini transports、Function Calling 与模型发现；当前 JVM 全套 72/72 通过，iOS Native 编译待验证 | 本轮 JVM 报告；需 iOS Simulator test 和 ARM64 framework link |
 | P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | 原版 `CardGroup`、颜色辅助实现已迁入，CMP theme 与 GFM/高亮/选择 renderer 已接入；#32 只证明旧提交真机基础显示。当前 UI 编译与设备交互待验证；视觉资源许可清单仍未完成 | 当前目标编译、原版组件截图对照、资源许可证记录 |
-| P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 部分实现：CMP Markdown 0.43.0 已接入 GFM、语法高亮和选择容器；流式 fenced code 分段有 JVM 覆盖。BetterText v0.1.6 的 common/iOS variant 在本机无缓存元数据，未能核实；当前 KMP Markdown 无已验证 LaTeX companion。原版适配、LaTeX、表格交互、增量性能和设备验证待做 | iOS 编译、确认可用 KMP LaTeX renderer、长流和设备测试 |
+| P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 部分实现：CMP Markdown 0.43.0 已接入 GFM、语法高亮、选择容器和消息纯文本复制；流式 fenced code 分段有 JVM 覆盖。LaTeX/原版 BetterText 适配、表格交互、增量性能和设备验证待做 | iOS 编译、确认可用 KMP LaTeX renderer、长流和设备测试 |
 | P7 | 完成聊天核心与多轮消息树 | P4、P6 | 部分实现：多会话库 CRUD、标题搜索/重命名/删除确认、会话切换与 JSON 恢复已接入；消息树、分支、草稿和流式状态已有 JVM 覆盖。草稿仅驻内存；真实 API、多轮切换和设备恢复待验收 | Native 模拟器测试、真实 Provider API、多轮和 iPad 真机验收 |
-| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 部分实现：会话库 JSON 持久化、坏快照保护及旧 primary 备份恢复；原版 Conversation / MessageNode 导入 JSON 有只读校验器与测试。无损会话导入还需所有分支引用的附件内容、路径映射和原子写入；方案见 `CONVERSATION_IMPORT_CONTRACT.md`。未连接 Room 或导入 UI | 附件 capsule、路径迁移、repository round-trip、失败恢复和设备验收 |
-| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 部分实现：多 Provider profile/Keychain、OpenAI Compatible + Anthropic Messages + Gemini SSE、模型发现与原生分页已接入；MockEngine 验证 Anthropic cached usage 和 Gemini thought/text 顺序。OAuth、真实服务、助手配置 UI 待做 | iOS Native 编译、Provider CRUD/错误恢复、真实 API/iPad 测试 |
+| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 部分实现：会话库 JSON 持久化、坏快照保护及旧 primary 备份恢复；新增 capsule 校验、附件暂存和持久化失败回滚协调器，JVM 测试通过。未连接 Room 或导入 UI，跨文件/数据库仍需崩溃恢复清理 | 附件 capsule round-trip、repository 集成、失败恢复和设备验收 |
+| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 部分实现：多 Provider profile/Keychain、OpenAI Compatible + Anthropic Messages + Gemini SSE、模型发现、原生分页及 Anthropic/Gemini Function Calling 已接入并由 JVM 测试覆盖。OAuth PKCE 需要经审查的 KMP crypto 或安全平台 actual。真实服务、助手配置 UI 待做 | iOS Native 编译、OAuth、Provider CRUD/错误恢复、真实 API/iPad 测试 |
 | P10 | 附件、文档、图像、搜索、语音和媒体生成 | P2、P4、平台桥接 | 未开始 | 每类输入/输出和权限真机验收 |
 | P11 | MCP、Agent、Skills、Workspace、Git、SSH、Terminal、Shell | P4、P7、P9、权限设计 | 未开始 | 每个工具的安全边界、错误恢复和平台替代验收 |
 | P12 | iPad 双栏、多窗口、键盘/触控板、VoiceOver | P2、P5、P7 | 未开始 | 指定设备和窗口尺寸测试记录 |

@@ -64,6 +64,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -447,6 +448,7 @@ private fun MessageCard(message: ChatMessage) {
                     is ChatPart.Tool -> Text("工具调用：${part.name}")
                 }
             }
+            if (message.copyTextForClipboard().isNotEmpty()) ChatMessageCopyAction(message)
             message.usage?.let { Text("Tokens ${it.promptTokens} + ${it.completionTokens}", style = MaterialTheme.typography.labelSmall) }
         }
     }

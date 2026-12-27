@@ -4,11 +4,10 @@
 
 ## 当前接手回合（2026-12-27）
 
-- 本地 `main` / 已缓存 `origin/main` 均为 `0dd9e6e`（GFM 聊天 Markdown renderer）；来源提交链包含多会话库、Anthropic/Gemini transport、模型发现、原版 Conversation 导入器、会话搜索/草稿/Provider 设置。`origin/main` 是本地追踪引用，不代表本回合已成功联系远端。
-- 本机独立 Gradle JVM 工程针对当前 shared-core 和 richtext 源码执行 `test`：58/58 通过，失败/错误/跳过均为 0。包含本回合新增的流式代码围栏边界用例、Anthropic 缓存 token 映射回归和原版导入校验。此结果不是 Kotlin/Native、iOS Simulator、Framework、Xcode、IPA 或真机验证。
-- 真实 Actions #33 和最新远端提交未能查询：环境中 `gh` 不存在，DNS 无法解析 `github.com`；`git ls-remote` 失败。不得将 #32 的绿灯延伸标为当前提交通过。
-- 当前源码已包括 CMP GFM/高亮/选择渲染、完整多会话库入口、原生 Anthropic/Gemini SSE 和模型分页发现、Conversation/MessageNode 只读导入校验。Anthropic 缓存 token 与 Gemini thought/text 顺序已由 MockEngine 覆盖。LaTeX、完整 BetterText 行为、真实 API、Android Room 接入与设备验收仍未完成；详见 FEATURES.md 和 CONVERSATION_IMPORT_CONTRACT.md。
-- 此回合尚未改写或公开远端。BLOCKERS.md 记载内置试用密钥的历史及资产许可审查未完成；当前环境没有可用于服务方撤销/确认失效的凭据管理接口，DNS 离线也无法检查 GitHub 设置或运行 #33。公开操作因此未达到用户设定的前置条件。
+- 本地与远端 `main` 已同步到 `0033448`；本回合工作区含尚未提交的 provider function calling、capsule 导入/事务、聊天复制和文档状态改动。VPN 全局模式下 `git ls-remote` 已成功读取远端。
+- Actions #33 成功（`0dd9e6e`，ARM64 `macos-26`，21m41s），但早于 `003f216`/`0033448` 和当前工作区，不验证当前代码。当前独立 JVM 集成测试已执行 72 项，其中 69 通过、3 失败；三项正在修复，详见 TASKS.md。
+- 当前源码含 CMP GFM/高亮/选择渲染、会话库、原生 Anthropic/Gemini SSE 与模型分页发现、Conversation/MessageNode capsule 导入器和附件暂存/提交协调器。聊天纯文本复制已接入消息 UI；Anthropic/Gemini tool call transport 正在验证。LaTeX/完整 BetterText、OAuth PKCE crypto、真实 API、Room 接入与设备验收仍未完成；详见 FEATURES.md 和 CONVERSATION_IMPORT_CONTRACT.md。
+- 未改写或公开远端。已知试用密钥处于历史提交中，当前没有服务方撤销/失效确认入口；61 项图标/视觉资源的来源授权也待确认。按用户指示记录阻塞并继续开发；公开条件未满足前维持 private，不重复全面扫描。
 
 ## 当前开发检查点
 
