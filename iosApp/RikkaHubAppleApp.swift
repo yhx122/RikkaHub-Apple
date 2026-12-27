@@ -6,6 +6,11 @@ struct RikkaHubAppleApp: App {
         WindowGroup {
             ComposeRootView()
                 .ignoresSafeArea(.keyboard)
+                .onOpenURL { url in
+                    Task {
+                        _ = await AppleOAuthCallbackRegistry.shared.deliver(callbackUrl: url.absoluteString)
+                    }
+                }
         }
     }
 }

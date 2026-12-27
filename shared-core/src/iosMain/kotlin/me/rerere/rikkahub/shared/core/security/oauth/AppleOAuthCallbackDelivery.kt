@@ -8,3 +8,12 @@ package me.rerere.rikkahub.shared.core.security.oauth
 class AppleOAuthCallbackDelivery(private val session: OAuthFlowSession) {
     suspend fun deliver(callbackUrl: String): OAuthFlowResult = session.complete(callbackUrl)
 }
+
+/** SwiftUI app-entry bridge. App code delivers URLs here; provider screens register a pending session. */
+object AppleOAuthCallbackRegistry {
+    private val pending = OAuthPendingSessionRegistry()
+
+    fun register(session: OAuthFlowSession) = pending.register(session)
+    fun clear() = pending.clear()
+    suspend fun deliver(callbackUrl: String): OAuthFlowResult = pending.deliver(callbackUrl)
+}

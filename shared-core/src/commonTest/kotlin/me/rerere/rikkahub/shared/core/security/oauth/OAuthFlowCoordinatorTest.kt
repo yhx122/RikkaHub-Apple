@@ -12,6 +12,36 @@ import kotlin.test.assertEquals
 
 class OAuthFlowCoordinatorTest {
     @Test
+    fun pendingRegistryConsumesOneSessionAndRejectsMalformedOrUnmatchedCallbacks() = runTest {
+        var requests = 0
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        var saves = 0
+        try {
+            val registry = OAuthPendingSessionRegistry()
+            assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("not a uri"))
+
+            val session = coordinator(client) { _, _ -> saves++; true }.begin(request())
+            registry.register(session)
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+            assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("not a uri"))
+            assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("app://callback/path?code=auth-code&state=$state"))
+            assertEquals(0, requests)
+            assertEquals(0, saves)
+
+            val nextSession = coordinator(client) { _, _ -> saves++; true }.begin(request())
+            registry.register(nextSession)
+            val nextState = Url(nextSession.authorizationUrl).parameters["state"]!!
+            assertEquals(OAuthFlowResult.Stored, registry.deliver("app://callback/path?code=auth-code&state=$nextState"))
+            assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("app://callback/path?code=auth-code&state=$nextState"))
+            assertEquals(1, requests)
+            assertEquals(1, saves)
+        } finally { client.close() }
+    }
+
+    @Test
     fun successfulCallbackExchangesAndSavesTokenOnce() = runTest {
         var requests = 0
         val client = HttpClient(MockEngine { request ->
