@@ -103,4 +103,3 @@ internal fun ChatMarkdown(content: String) {
         )
     }
 }
-
