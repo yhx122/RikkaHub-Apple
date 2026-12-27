@@ -39,8 +39,9 @@ object AndroidBackupAttachmentResolver {
 
         val mappedPaths = mutableSetOf<String>()
         val resolved = localFileUrls.sorted().mapNotNull { sourceUrl ->
-            val relativePath = sourceUrl.removePrefix(filesDirFileUriPrefix)
-            if (relativePath == sourceUrl || !isSafeRelativePath(relativePath)) {
+            val encodedPath = sourceUrl.removePrefix(filesDirFileUriPrefix)
+            val relativePath = if (encodedPath == sourceUrl) null else decodeSafeUriPath(encodedPath)
+            if (relativePath == null || !isSafeRelativePath(relativePath)) {
                 issues += "local attachment URL is outside the supplied filesDir prefix or unsafe"
                 return@mapNotNull null
             }
@@ -84,5 +85,32 @@ object AndroidBackupAttachmentResolver {
             return false
         }
         return path.split('/').all { it.isNotBlank() && it != "." && it != ".." }
+    }
+
+    /** Android `File.toUri()` percent-encodes spaces and non-ASCII path bytes. Decode once. */
+    private fun decodeSafeUriPath(path: String): String? {
+        val decoded = StringBuilder(path.length)
+        var index = 0
+        while (index < path.length) {
+            if (path[index] != '%') {
+                decoded.append(path[index++])
+                continue
+            }
+            val bytes = mutableListOf<Byte>()
+            while (index < path.length && path[index] == '%') {
+                if (index + 2 >= path.length) return null
+                val high = path[index + 1].digitToIntOrNull(16) ?: return null
+                val low = path[index + 2].digitToIntOrNull(16) ?: return null
+                val byte = ((high shl 4) or low).toByte()
+                // Encoded separators can change which path is being validated.
+                if (byte == '/'.code.toByte() || byte == '\\'.code.toByte()) return null
+                bytes += byte
+                index += 3
+            }
+            val text = runCatching { bytes.toByteArray().decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+                ?: return null
+            decoded.append(text)
+        }
+        return decoded.toString()
     }
 }

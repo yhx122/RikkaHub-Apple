@@ -35,6 +35,39 @@ class AndroidBackupAttachmentResolverTest {
     }
 
     @Test
+    fun decodesAndroidFileUriEncodingOnceBeforeMatchingArchivePath() {
+        val sourceUrl = "file:///app/files/upload/caf%C3%A9%20photo.png"
+        val result = AndroidBackupAttachmentResolver.resolve(
+            filesDirFileUriPrefix = "file:///app/files/",
+            archiveRootPrefix = "",
+            archiveEntries = listOf(AndroidBackupAttachmentEntry("upload/café photo.png", byteArrayOf(4))),
+            localFileUrls = setOf(sourceUrl),
+        )
+        val attachment = assertIs<AndroidBackupAttachmentResolutionResult.Resolved>(result).attachments.single()
+        assertEquals(sourceUrl, attachment.sourceUrl)
+        assertEquals("café photo.png", attachment.fileName)
+    }
+
+    @Test
+    fun rejectsEncodedSeparatorsMalformedEncodingAndWindowsSeparators() {
+        val unsafeUrls = listOf(
+            "file:///app/files/upload%2fsecret.png",
+            "file:///app/files/upload%5Csecret.png",
+            "file:///app/files/upload/%2e%2e/secret.png",
+            "file:///app/files/upload/bad%2.png",
+            "file:///app/files/upload\\secret.png",
+        )
+        unsafeUrls.forEach { sourceUrl ->
+            val result = AndroidBackupAttachmentResolver.resolve(
+                "file:///app/files/", "",
+                listOf(AndroidBackupAttachmentEntry("upload/secret.png", byteArrayOf(1))),
+                setOf(sourceUrl),
+            )
+            assertIs<AndroidBackupAttachmentResolutionResult.Invalid>(result, sourceUrl)
+        }
+    }
+
+    @Test
     fun rejectsTraversalEncodedPathsMissingAndDuplicateArchiveEntries() {
         val sourceUrl = "file:///app/files/upload/photo.png"
         val traversalUrl = "file:///app/files/../secret.png"
