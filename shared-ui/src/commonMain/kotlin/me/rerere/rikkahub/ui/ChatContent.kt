@@ -8,10 +8,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.security.CredentialVault
@@ -20,6 +24,24 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 internal fun StreamingMessageText(text: String) {
     SelectionContainer {
         ChatMarkdown(content = text)
+    }
+}
+
+/** Copies the visible message text verbatim, preserving Markdown source and excluding reasoning. */
+@Composable
+internal fun ChatMessageCopyAction(message: ChatMessage) {
+    val clipboard = LocalClipboardManager.current
+    val messageText = message.copyTextForClipboard()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        TextButton(
+            onClick = { clipboard.setText(AnnotatedString(messageText)) },
+            enabled = messageText.isNotEmpty(),
+        ) {
+            Text("复制")
+        }
     }
 }
 

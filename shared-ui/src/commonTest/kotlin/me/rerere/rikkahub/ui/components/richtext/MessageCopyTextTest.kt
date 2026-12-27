@@ -1,0 +1,25 @@
+package me.rerere.rikkahub.ui.components.richtext
+
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class MessageCopyTextTest {
+    @Test
+    fun preservesMarkdownTextAndExcludesReasoningAndAttachmentsLikeOriginalCopy() {
+        val message = ChatMessage(
+            role = ChatRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Text("**Answer**"),
+                ChatPart.Reasoning("private reasoning"),
+                ChatPart.Text("[source](https://example.com)"),
+                ChatPart.Image("file:///tmp/image.png"),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals("**Answer**\n\n[source](https://example.com)\n", message.copyTextForClipboard())
+    }
+}
