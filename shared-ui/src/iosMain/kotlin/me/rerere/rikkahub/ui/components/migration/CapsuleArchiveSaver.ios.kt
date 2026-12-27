@@ -71,7 +71,14 @@ actual fun rememberPlatformCapsuleArchiveSaver(): PlatformCapsuleArchiveSaver {
                     activePicker = null
                     activeDelegate = null
                 }
-                presenter.presentViewController(picker, animated = true, completion = null)
+                try {
+                    presenter.presentViewController(picker, animated = true, completion = null)
+                } catch (failure: Exception) {
+                    removeTemporaryFile(manager, tempPath)
+                    activePicker = null
+                    activeDelegate = null
+                    if (continuation.isActive) continuation.resumeWith(Result.failure(failure))
+                }
             }
         }
     }
