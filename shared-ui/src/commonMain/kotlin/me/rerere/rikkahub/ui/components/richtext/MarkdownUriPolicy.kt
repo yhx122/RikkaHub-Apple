@@ -8,6 +8,7 @@ internal fun isSafeMarkdownUri(uri: String): Boolean {
     val scheme = uri.substringBefore(':', missingDelimiterValue = "").lowercase()
     return when (scheme) {
         "http", "https" -> runCatching {
+            if (!uri.startsWith("$scheme://", ignoreCase = true)) return false
             val parsed = Url(uri)
             parsed.protocol.name == scheme && !parsed.host.isNullOrBlank() &&
                 parsed.user.isNullOrEmpty() && parsed.password.isNullOrEmpty()
