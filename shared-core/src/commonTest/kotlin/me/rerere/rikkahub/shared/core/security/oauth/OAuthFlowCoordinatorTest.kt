@@ -9,8 +9,38 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class OAuthFlowCoordinatorTest {
+    @Test
+    fun cancellingPendingFlowPublishesOnceAndRejectsItsLaterCallback() = runTest {
+        var requests = 0
+        var saves = 0
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val registry = OAuthPendingSessionRegistry()
+            val session = coordinator(client) { _, _ -> saves++; true }.begin(request())
+            registry.register(session)
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+
+            assertTrue(registry.cancel())
+            assertEquals(OAuthFlowResult.Cancelled, registry.lastResult.value)
+            assertFalse(registry.cancel())
+            assertEquals(OAuthFlowResult.Cancelled, registry.lastResult.value)
+            assertEquals(
+                OAuthFlowResult.InvalidCallback,
+                registry.deliver("app://callback/path?code=auth-code&state=$state"),
+            )
+            assertEquals(OAuthFlowResult.Cancelled, registry.lastResult.value)
+            assertEquals(0, requests)
+            assertEquals(0, saves)
+        } finally { client.close() }
+    }
+
     @Test
     fun pendingRegistryConsumesOneSessionAndRejectsMalformedOrUnmatchedCallbacks() = runTest {
         var requests = 0

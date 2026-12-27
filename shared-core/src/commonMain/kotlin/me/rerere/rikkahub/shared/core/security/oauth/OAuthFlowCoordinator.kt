@@ -20,6 +20,7 @@ fun interface OAuthCredentialStore {
 }
 
 sealed interface OAuthFlowResult {
+    data object Cancelled : OAuthFlowResult
     data object Stored : OAuthFlowResult
     data object StateMismatch : OAuthFlowResult
     data object ProviderRejected : OAuthFlowResult

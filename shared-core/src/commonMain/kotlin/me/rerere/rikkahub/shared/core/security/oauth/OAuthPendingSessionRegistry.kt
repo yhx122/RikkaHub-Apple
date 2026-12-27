@@ -21,6 +21,14 @@ class OAuthPendingSessionRegistry {
         return session.complete(callbackUri).also { mutableLastResult.value = it }
     }
 
+    /** Cancels and forgets the active browser transaction; its later callback cannot be consumed. */
+    fun cancel(): Boolean {
+        if (pending == null) return false
+        pending = null
+        mutableLastResult.value = OAuthFlowResult.Cancelled
+        return true
+    }
+
     fun clear() {
         pending = null
         mutableLastResult.value = null
