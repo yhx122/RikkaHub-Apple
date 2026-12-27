@@ -25,11 +25,14 @@ actual fun AttachmentPickerButton(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             scope.launch {
-                val copied = withContext(Dispatchers.IO) { copyIntoPrivateStorage(context, uri) }
-                copied?.let(onAttachmentPicked)
+                // Keep the chooser's order so users see their selected files in that order in the composer.
+                uris.forEach { uri ->
+                    val copied = withContext(Dispatchers.IO) { copyIntoPrivateStorage(context, uri) }
+                    copied?.let(onAttachmentPicked)
+                }
             }
         }
     }
