@@ -108,6 +108,42 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
     }
 
     @Test
+    fun nativeProtocolsEncodeValidatedLocalTextDocumentsAsText() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as TextContent).text
+            val sse = if (request.url.encodedPath.contains("models/")) {
+                "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n"
+            } else {
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
+            }
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        val resolver = LocalDocumentResolver { uri, expectedMediaType ->
+            assertEquals("file:///private/notes.md", uri)
+            assertEquals("text/markdown", expectedMediaType)
+            ResolvedDocumentPayload("# Plan\nship it".encodeToByteArray(), "text/markdown")
+        }
+        try {
+            for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+                val message = ChatMessage(
+                    role = ChatRole.USER,
+                    parts = listOf(ChatPart.Document("file:///private/notes.md", "notes.md", "text/markdown")),
+                    createdAtEpochMillis = 1,
+                )
+                NativeChatTransport(client, Vault, profile(protocol, "https://native.test"), documentResolver = resolver)
+                    .stream(conversation(), listOf(message)).toList()
+            }
+            assertEquals(2, bodies.size)
+            assertTrue(bodies.all {
+                it.contains("Attached document: notes.md") && it.contains("# Plan") && it.contains("ship it")
+            })
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun anthropicSendsToolSchemaAndPriorCallResultAndStreamsToolArgumentDeltas() = runTest {
         val sse = """event: content_block_start
 data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"call-new","name":"lookup","input":{}}}

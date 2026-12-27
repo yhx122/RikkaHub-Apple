@@ -54,6 +54,9 @@ enum class ProviderRequestProblem {
     EMPTY_MODEL,
     UNSUPPORTED_PART,
     INVALID_IMAGE_URI,
+    INVALID_DOCUMENT_URI,
+    UNSUPPORTED_DOCUMENT_FORMAT,
+    INVALID_DOCUMENT_CONTENT,
     INVALID_TOOL_SCHEMA,
     INVALID_TOOL_ARGUMENTS,
     UNFINISHED_TOOL_CALL,
@@ -69,6 +72,9 @@ class ProviderRequestException(
         ProviderRequestProblem.EMPTY_MODEL -> "A model ID is required"
         ProviderRequestProblem.UNSUPPORTED_PART -> "A message contains an unsupported part${partType?.let { " ($it)" }.orEmpty()}"
         ProviderRequestProblem.INVALID_IMAGE_URI -> "An image must be an HTTP(S) URL or a data URL before it is sent"
+        ProviderRequestProblem.INVALID_DOCUMENT_URI -> "A document attachment is unavailable in app storage"
+        ProviderRequestProblem.UNSUPPORTED_DOCUMENT_FORMAT -> "This document format cannot be sent as text"
+        ProviderRequestProblem.INVALID_DOCUMENT_CONTENT -> "A document attachment is invalid or exceeds the text import limit"
         ProviderRequestProblem.INVALID_TOOL_SCHEMA -> "A tool definition contains invalid JSON parameters"
         ProviderRequestProblem.INVALID_TOOL_ARGUMENTS -> "A completed tool call contains invalid JSON arguments"
         ProviderRequestProblem.UNFINISHED_TOOL_CALL -> "A message contains a tool call without a completed result"
@@ -117,6 +123,7 @@ class OpenAiCompatibleStreamingProvider(
     private val client: HttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val imageResolver: LocalImageResolver? = null,
+    private val documentResolver: LocalDocumentResolver? = null,
 ) {
     fun stream(request: OpenAiCompatibleRequest): Flow<ChatStreamEvent> = channelFlow {
         if (request.model.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
@@ -207,7 +214,7 @@ class OpenAiCompatibleStreamingProvider(
                     ProviderRequestProblem.UNSUPPORTED_PART,
                     "tool",
                 )
-                is ChatPart.Document -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "document")
+                is ChatPart.Document -> textPart(resolveDocumentPrompt(part, documentResolver))
                 is ChatPart.Audio -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "audio")
                 is ChatPart.Video -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "video")
             }
@@ -301,7 +308,7 @@ class OpenAiCompatibleStreamingProvider(
                     }
                     tools += part
                 }
-                is ChatPart.Document -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "document")
+                is ChatPart.Document -> contentParts += textPart(resolveDocumentPrompt(part, documentResolver))
                 is ChatPart.Audio -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "audio")
                 is ChatPart.Video -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "video")
             }

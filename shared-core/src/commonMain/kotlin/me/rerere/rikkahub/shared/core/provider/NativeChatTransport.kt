@@ -38,6 +38,7 @@ class NativeChatTransport(
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val tools: List<OpenAiToolDefinition> = emptyList(),
     private val imageResolver: LocalImageResolver? = null,
+    private val documentResolver: LocalDocumentResolver? = null,
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
@@ -205,7 +206,13 @@ class NativeChatTransport(
                 }
             })
         }
-        val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
+        val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.mapNotNull { part ->
+            when (part) {
+                is ChatPart.Text -> part.text
+                is ChatPart.Document -> resolveDocumentPrompt(part, documentResolver)
+                else -> null
+            }
+        }.joinToString("\n")
         if (system.isNotBlank()) put("system", system)
         put("messages", buildJsonArray {
                 messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
@@ -219,6 +226,10 @@ class NativeChatTransport(
                             message.parts.forEach { part -> when (part) {
                                 is ChatPart.Text -> add(buildJsonObject { put("type", "text"); put("text", part.text) })
                                 is ChatPart.Image -> add(anthropicImage(part.uri, part.mimeType))
+                                is ChatPart.Document -> add(buildJsonObject {
+                                    put("type", "text")
+                                    put("text", resolveDocumentPrompt(part, documentResolver))
+                                })
                                 is ChatPart.Reasoning -> Unit
                                 is ChatPart.Tool -> add(anthropicToolUse(part))
                                 else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
@@ -236,7 +247,13 @@ class NativeChatTransport(
             .flatMap { it.parts.asSequence() }
             .filterIsInstance<ChatPart.Tool>()
             .associate { it.callId to it.name }
-        val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
+        val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.mapNotNull { part ->
+            when (part) {
+                is ChatPart.Text -> part.text
+                is ChatPart.Document -> resolveDocumentPrompt(part, documentResolver)
+                else -> null
+            }
+        }.joinToString("\n")
         if (system.isNotBlank()) put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) }) })
         put("contents", buildJsonArray {
                 messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
@@ -249,6 +266,9 @@ class NativeChatTransport(
                             message.parts.forEach { part -> when (part) {
                                 is ChatPart.Text -> add(buildJsonObject { put("text", part.text) })
                                 is ChatPart.Image -> add(geminiImage(part.uri, part.mimeType))
+                                is ChatPart.Document -> add(buildJsonObject {
+                                    put("text", resolveDocumentPrompt(part, documentResolver))
+                                })
                                 is ChatPart.Reasoning -> Unit
                                 is ChatPart.Tool -> add(geminiToolUse(part))
                                 else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)

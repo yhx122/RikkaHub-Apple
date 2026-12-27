@@ -18,8 +18,67 @@ import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class OpenAiCompatibleStreamingProviderTest {
+    @Test
+    fun encodesValidatedLocalTextDocumentWithFilenameAndContent() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val resolver = LocalDocumentResolver { uri, expectedMime ->
+                assertEquals("file:///private/notes.md", uri)
+                assertEquals("text/markdown", expectedMime)
+                ResolvedDocumentPayload("# Plan\nship it".encodeToByteArray(), "text/markdown")
+            }
+            val provider = OpenAiCompatibleStreamingProvider(client, documentResolver = resolver)
+            val body = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "test-model",
+                    messages = listOf(ChatMessage(
+                        role = ChatRole.USER,
+                        parts = listOf(ChatPart.Document("file:///private/notes.md", "notes.md", "text/markdown")),
+                        createdAtEpochMillis = 1,
+                    )),
+                ),
+            )
+            val content = body["messages"]!!.jsonArray.single().jsonObject["content"]!!.jsonPrimitive.content
+            assertEquals("Attached document: notes.md\n--- document text ---\n# Plan\nship it\n--- end document ---", content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun rejectsBinaryDocumentWithTypedSafeProblem() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(
+                client,
+                documentResolver = LocalDocumentResolver { _, _ -> ResolvedDocumentPayload(byteArrayOf(0, 1, 2), "application/pdf") },
+            )
+            val error = assertFailsWith<ProviderRequestException> {
+                provider.encodeRequestBody(
+                    OpenAiCompatibleRequest(
+                        baseUrl = "https://api.example.test/v1",
+                        apiKey = null,
+                        model = "test-model",
+                        messages = listOf(ChatMessage(
+                            role = ChatRole.USER,
+                            parts = listOf(ChatPart.Document("file:///private/report.pdf", "report.pdf", "application/pdf")),
+                            createdAtEpochMillis = 1,
+                        )),
+                    ),
+                )
+            }
+            assertEquals(ProviderRequestProblem.UNSUPPORTED_DOCUMENT_FORMAT, error.problem)
+            assertEquals("This document format cannot be sent as text", error.message)
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun resolverMaterializesLocalImageAndPreservesRemoteAndDataUrls() {
         val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
