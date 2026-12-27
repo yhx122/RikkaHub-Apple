@@ -33,13 +33,19 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
+import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsDecodeResult
+import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsJsonDecoder
+import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupZipReadResult
+import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupZipReader
 import me.rerere.rikkahub.shared.core.migration.ImportedOriginalConversationCapsule
 import me.rerere.rikkahub.shared.core.migration.OriginalConversationCapsuleImportResult
 import me.rerere.rikkahub.shared.core.migration.OriginalConversationCapsuleZipImporter
 import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
 import me.rerere.rikkahub.shared.core.migration.toChatConversation
 import me.rerere.rikkahub.ui.components.migration.CapsuleArchivePickerButton
+import me.rerere.rikkahub.ui.components.migration.AndroidBackupPreviewSummary
 import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
+import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
 
 private data class CapsuleReviewItem(
@@ -48,6 +54,7 @@ private data class CapsuleReviewItem(
     val conversation: ChatConversation?,
     val stagedFiles: ConversationCapsuleStagedFiles?,
     val issue: String? = null,
+    val androidBackupPreview: AndroidBackupPreviewSummary? = null,
 )
 
 @Composable
@@ -80,13 +87,37 @@ internal fun ConversationCapsuleImportDialog(
                 }
                 parsed += when (result) {
                     is OriginalConversationCapsuleImportResult.Valid -> result.capsule.toReviewItem(index, archive.displayName)
-                    is OriginalConversationCapsuleImportResult.Invalid -> CapsuleReviewItem(
-                        key = index,
-                        archiveName = archive.displayName,
-                        conversation = null,
-                        stagedFiles = null,
-                        issue = result.issues.joinToString("；"),
-                    )
+                    is OriginalConversationCapsuleImportResult.Invalid -> {
+                        when (val backup = withContext(Dispatchers.Default) {
+                            AndroidFullBackupZipReader.read(archive.bytes)
+                        }) {
+                            is AndroidFullBackupZipReadResult.Valid -> {
+                                when (val settings = AndroidBackupSettingsJsonDecoder.decode(backup.backup.settingsJson)) {
+                                    is AndroidBackupSettingsDecodeResult.Valid -> CapsuleReviewItem(
+                                        key = index,
+                                        archiveName = archive.displayName,
+                                        conversation = null,
+                                        stagedFiles = null,
+                                        androidBackupPreview = summarizeAndroidFullBackup(backup.backup, settings.document),
+                                    )
+                                    is AndroidBackupSettingsDecodeResult.Invalid -> CapsuleReviewItem(
+                                        key = index,
+                                        archiveName = archive.displayName,
+                                        conversation = null,
+                                        stagedFiles = null,
+                                        issue = "Android 备份 settings.json 无效：${settings.issues.joinToString("；")}",
+                                    )
+                                }
+                            }
+                            is AndroidFullBackupZipReadResult.Invalid -> CapsuleReviewItem(
+                                key = index,
+                                archiveName = archive.displayName,
+                                conversation = null,
+                                stagedFiles = null,
+                                issue = result.issues.joinToString("；"),
+                            )
+                        }
+                    }
                 }
             }
             reviewItems.clear()
@@ -188,8 +219,21 @@ internal fun ConversationCapsuleImportDialog(
                             val conversation = item.conversation
                             if (conversation == null) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                                    Text(item.archiveName, style = MaterialTheme.typography.titleSmall)
-                                    Text(item.issue.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                    if (item.androidBackupPreview != null) {
+                                        val preview = item.androidBackupPreview
+                                        Text("Android 全量备份预览", style = MaterialTheme.typography.titleSmall)
+                                        Text(item.archiveName)
+                                        Text("识别的设置项 ${preview.recognizedSettingsCount} 个，未知设置项 ${preview.unknownSettingsCount} 个")
+                                        Text("数据库 ${preview.databaseSizeBytes?.let { "$it bytes" } ?: "未包含"} · WAL ${if (preview.hasWal) "已包含" else "未包含"}")
+                                        Text("应用文件 ${preview.attachmentFileCount} 个 · 忽略条目 ${preview.ignoredEntryCount} 个")
+                                        Text(
+                                            "可预览备份结构；Android Room 数据库和 WAL 尚不能在 iOS 上恢复。此预览不会修改会话库。",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        Text(item.archiveName, style = MaterialTheme.typography.titleSmall)
+                                        Text(item.issue.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             } else {
                                 val selected = item.key in selectedKeys
