@@ -3,6 +3,7 @@ package me.rerere.rikkahub.shared.core.assistant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -66,7 +67,7 @@ class AssistantConfigSnapshotTest {
             ),
         )
         val configPatched = assistantPatched.withConversationConfigPatch(
-            ConversationConfigPatch(reasoningLevel = PatchField.Set("medium"), enabledSkills = PatchField.Set(setOf("review"))),
+            ConversationConfigPatch(reasoningLevel = PatchField.Set(ReasoningLevel.MEDIUM), enabledSkills = PatchField.Set(setOf("review"))),
         )
         val result = Json.parseToJsonElement(configPatched.encode()).jsonObject
 

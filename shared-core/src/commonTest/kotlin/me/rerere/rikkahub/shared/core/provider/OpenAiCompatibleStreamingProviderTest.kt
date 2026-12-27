@@ -16,11 +16,33 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class OpenAiCompatibleStreamingProviderTest {
+    @Test
+    fun encodesExplicitReasoningEffortAndLeavesAutoAtProviderDefault() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            fun body(level: ReasoningLevel) = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "o-test",
+                    messages = emptyList(),
+                    reasoningLevel = level,
+                ),
+            )
+
+            assertEquals("high", body(ReasoningLevel.HIGH)["reasoning_effort"]!!.jsonPrimitive.content)
+            assertEquals("none", body(ReasoningLevel.OFF)["reasoning_effort"]!!.jsonPrimitive.content)
+            assertEquals(null, body(ReasoningLevel.AUTO)["reasoning_effort"])
+        } finally { client.close() }
+    }
+
     @Test
     fun encodesValidatedLocalTextDocumentWithFilenameAndContent() {
         val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })

@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 
 /** Lossless JSON boundary for upstream Assistant and ConversationConfig snapshots.
  *
@@ -46,7 +47,7 @@ class AssistantConfigSnapshot private constructor(
         key = "conversationConfig",
         fields = buildJsonObject {
             patch.chatModelId.writeNullableString("chatModelId", this)
-            patch.reasoningLevel.writeString("reasoningLevel", this)
+            patch.reasoningLevel.writeReasoningLevel("reasoningLevel", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.builtInSearch.writeBoolean("builtInSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
@@ -94,7 +95,7 @@ data class AssistantPatch(
 
 data class ConversationConfigPatch(
     val chatModelId: PatchField<String?> = PatchField.Unchanged,
-    val reasoningLevel: PatchField<String> = PatchField.Unchanged,
+    val reasoningLevel: PatchField<ReasoningLevel> = PatchField.Unchanged,
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
     val builtInSearch: PatchField<Boolean> = PatchField.Unchanged,
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
@@ -104,6 +105,10 @@ data class ConversationConfigPatch(
 
 private fun PatchField<String>.writeString(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
     if (this is PatchField.Set) target.put(key, JsonPrimitive(value))
+}
+
+private fun PatchField<ReasoningLevel>.writeReasoningLevel(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, JsonPrimitive(value.name.lowercase()))
 }
 
 private fun PatchField<Boolean>.writeBoolean(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {

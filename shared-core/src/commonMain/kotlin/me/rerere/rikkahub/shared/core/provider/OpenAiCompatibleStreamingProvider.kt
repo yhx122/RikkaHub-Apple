@@ -28,6 +28,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.SseEvent
 import me.rerere.rikkahub.shared.core.chat.SseParser
 
@@ -102,6 +103,7 @@ data class OpenAiCompatibleRequest(
     val apiKey: String?,
     val model: String,
     val messages: List<ChatMessage>,
+    val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     val temperature: Double? = null,
     val maxTokens: Int? = null,
     val includeHistoryReasoning: Boolean = true,
@@ -172,6 +174,9 @@ class OpenAiCompatibleStreamingProvider(
     internal fun encodeRequestBody(request: OpenAiCompatibleRequest): JsonObject = buildJsonObject {
         put("model", request.model)
         put("stream", true)
+        if (request.reasoningLevel != ReasoningLevel.AUTO) {
+            put("reasoning_effort", request.reasoningLevel.effort)
+        }
         if (request.includeUsage) {
             put("stream_options", buildJsonObject { put("include_usage", true) })
         }

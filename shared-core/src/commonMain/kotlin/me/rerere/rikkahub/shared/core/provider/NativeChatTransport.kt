@@ -28,6 +28,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 
 /** Anthropic Messages and Gemini generateContent SSE adapter for profiles using native APIs. */
@@ -39,6 +40,7 @@ class NativeChatTransport(
     private val tools: List<OpenAiToolDefinition> = emptyList(),
     private val imageResolver: LocalImageResolver? = null,
     private val documentResolver: LocalDocumentResolver? = null,
+    private val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
@@ -195,6 +197,14 @@ class NativeChatTransport(
         put("model", profile.modelId)
         put("max_tokens", 4096)
         put("stream", true)
+        when (reasoningLevel) {
+            ReasoningLevel.AUTO -> Unit
+            ReasoningLevel.OFF -> put("thinking", buildJsonObject { put("type", "disabled") })
+            else -> {
+                put("thinking", buildJsonObject { put("type", "adaptive"); put("display", "summarized") })
+                put("output_config", buildJsonObject { put("effort", reasoningLevel.effort) })
+            }
+        }
         if (tools.isNotEmpty()) {
             put("tools", buildJsonArray {
                 tools.forEach { tool ->
@@ -293,8 +303,38 @@ class NativeChatTransport(
                 })
             })
         }
-        if (tools.isEmpty()) {
-            put("generationConfig", buildJsonObject { put("responseMimeType", "text/plain") })
+        if (tools.isEmpty() || reasoningLevel != ReasoningLevel.AUTO) {
+            put("generationConfig", buildJsonObject {
+                if (tools.isEmpty()) put("responseMimeType", "text/plain")
+                if (reasoningLevel != ReasoningLevel.AUTO) {
+                    put("thinkingConfig", buildJsonObject {
+                        val isGemini3 = profile.modelId.contains(Regex("gemini-3", RegexOption.IGNORE_CASE))
+                        if (isGemini3) {
+                            put("includeThoughts", true)
+                            if (reasoningLevel != ReasoningLevel.AUTO) {
+                                put("thinkingLevel", when (reasoningLevel) {
+                                    ReasoningLevel.OFF -> "minimal"
+                                    ReasoningLevel.LOW -> "low"
+                                    ReasoningLevel.MEDIUM -> "medium"
+                                    ReasoningLevel.HIGH -> "high"
+                                    ReasoningLevel.XHIGH, ReasoningLevel.MAX -> "xhigh"
+                                    ReasoningLevel.AUTO -> error("handled above")
+                                })
+                            }
+                        } else if (reasoningLevel == ReasoningLevel.OFF) {
+                            if (profile.modelId.contains(Regex("2\\.5.*pro", RegexOption.IGNORE_CASE))) {
+                                put("includeThoughts", true)
+                            } else {
+                                put("thinkingBudget", 0)
+                                put("includeThoughts", false)
+                            }
+                        } else {
+                            put("includeThoughts", true)
+                            put("thinkingBudget", reasoningLevel.budgetTokens)
+                        }
+                    })
+                }
+            })
         }
     }
 

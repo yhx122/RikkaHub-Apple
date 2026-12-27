@@ -19,6 +19,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,6 +27,37 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class NativeChatTransportTest {
+    @Test
+    fun reasoningLevelUsesAnthropicEffortAndGeminiThinkingBudgetWireFields() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as TextContent).text
+            val response = if (request.url.encodedPath.endsWith("/messages")) {
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
+            } else {
+                "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n"
+            }
+            respond(ByteReadChannel(response.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+                NativeChatTransport(
+                    client,
+                    Vault,
+                    profile(protocol, if (protocol == ProviderProtocol.GEMINI) "https://generativelanguage.googleapis.com" else "https://api.anthropic.test"),
+                    reasoningLevel = ReasoningLevel.MEDIUM,
+                ).stream(conversation(), messages()).toList()
+            }
+
+            val anthropic = Json.parseToJsonElement(bodies[0]).jsonObject
+            assertEquals("adaptive", anthropic["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+            assertEquals("medium", anthropic["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+
+            val gemini = Json.parseToJsonElement(bodies[1]).jsonObject
+            assertEquals(2_000, gemini["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject["thinkingBudget"]!!.jsonPrimitive.content.toInt())
+        } finally { client.close() }
+    }
+
     @Test
     fun anthropicUsesMessagesEndpointKeyHeaderAndMapsTextUsageAndFinish() = runTest {
         val sse = """event: message_start

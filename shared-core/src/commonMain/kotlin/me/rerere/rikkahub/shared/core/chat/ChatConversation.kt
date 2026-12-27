@@ -160,9 +160,17 @@ data class ConversationConfig(
     val providerId: String? = null,
     val modelId: String? = null,
     val modelNameSnapshot: String? = null,
-    val reasoningEnabled: Boolean = true,
+    val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
+    /** Old Apple snapshots stored only this switch; false maps to OFF, true maps to AUTO. */
+    val reasoningEnabled: Boolean? = null,
     val webSearchEnabled: Boolean = false,
-)
+) {
+    val effectiveReasoningLevel: ReasoningLevel
+        get() = when (reasoningEnabled) {
+            false -> ReasoningLevel.OFF
+            else -> reasoningLevel
+        }
+}
 
 /**
  * Conversation state with upstream node-and-alternatives semantics. Mutations return a new

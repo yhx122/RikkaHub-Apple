@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.Flow
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 
 /** Resolve the conversation's provider before looking up any credentials. */
@@ -34,6 +35,7 @@ class ProfileChatTransport(
                     vault,
                     profile,
                     tools = tools,
+                    reasoningLevel = conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
                     imageResolver = imageResolver,
                     documentResolver = documentResolver,
                 ).stream(conversation, messages)
@@ -43,6 +45,7 @@ class ProfileChatTransport(
                     apiKey = vault.getSecret(profile.id, "apiKey"),
                     model = profile.modelId,
                     messages = messages,
+                    reasoningLevel = conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
                     includeUsage = true,
                     tools = tools,
                     headers = profile.customHeaderNames.mapNotNull { name ->
