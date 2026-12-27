@@ -1,7 +1,9 @@
 package me.rerere.rikkahub.ui.components.migration
 
+import kotlinx.coroutines.CancellationException
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
 
 /** Short content hint for deciding which selected capsule to import. Reads only the selected branch. */
 fun capsuleConversationContentPreview(conversation: ChatConversation, maxCharacters: Int = 180): String? {
@@ -25,4 +27,19 @@ fun capsuleImportIssueMessage(issues: List<String>): String = issues.distinct().
             "附件无法写入应用私有存储。请检查设备可用空间后重试；此次未导入。"
         else -> issue
     }
+}
+
+/** Rolls back every reviewed archive in reverse order and reports cleanup failures without skipping later files. */
+suspend fun rollbackCapsuleReviewFiles(files: List<ConversationCapsuleStagedFiles>): Boolean {
+    var failed = false
+    files.asReversed().forEach { staged ->
+        try {
+            staged.rollback()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    return failed
 }

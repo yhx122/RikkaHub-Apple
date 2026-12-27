@@ -52,6 +52,7 @@ import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationContentPreview
 import me.rerere.rikkahub.ui.components.migration.capsuleImportIssueMessage
 import me.rerere.rikkahub.ui.components.migration.capsuleArchiveImportFailure
+import me.rerere.rikkahub.ui.components.migration.rollbackCapsuleReviewFiles
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
 
 private data class CapsuleReviewItem(
@@ -136,7 +137,7 @@ internal fun ConversationCapsuleImportDialog(
                 item.conversation?.id?.let { capsuleConversationIsSelectable(it, existingConversationIds) } == true
             }.mapTo(mutableSetOf()) { it.key }
         } catch (cancelled: CancellationException) {
-            rollbackAll(parsed.mapNotNull { it.stagedFiles })
+            rollbackCapsuleReviewFiles(parsed.mapNotNull { it.stagedFiles })
             throw cancelled
         } finally {
             loading = false
@@ -147,7 +148,7 @@ internal fun ConversationCapsuleImportDialog(
         if (loading || importing) return
         importing = true
         scope.launch {
-            val cleanupFailed = rollbackAll(reviewItems.mapNotNull { it.stagedFiles })
+            val cleanupFailed = rollbackCapsuleReviewFiles(reviewItems.mapNotNull { it.stagedFiles })
             reviewItems.clear()
             importing = false
             if (cleanupFailed) {
@@ -155,6 +156,24 @@ internal fun ConversationCapsuleImportDialog(
                 statusIsError = true
             } else {
                 onDismiss()
+            }
+        }
+    }
+
+    fun chooseDifferentArchives() {
+        if (loading || importing) return
+        importing = true
+        scope.launch {
+            val cleanupFailed = rollbackCapsuleReviewFiles(reviewItems.mapNotNull { it.stagedFiles })
+            reviewItems.clear()
+            selectedKeys = emptySet()
+            pickedArchives = emptyList()
+            importing = false
+            statusIsError = cleanupFailed
+            status = if (cleanupFailed) {
+                "已清除审核清单，但暂存附件清理失败；重启后会清理遗留数据。现在可以重新选择归档。"
+            } else {
+                null
             }
         }
     }
@@ -167,9 +186,9 @@ internal fun ConversationCapsuleImportDialog(
         if (selected.isEmpty()) return
         importing = true
         scope.launch {
-            val unselectedCleanupFailed = rollbackAll(unchecked.mapNotNull { it.stagedFiles })
+            val unselectedCleanupFailed = rollbackCapsuleReviewFiles(unchecked.mapNotNull { it.stagedFiles })
             if (unselectedCleanupFailed) {
-                val selectedCleanupFailed = rollbackAll(selected.mapNotNull { it.stagedFiles })
+                val selectedCleanupFailed = rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
                 reviewItems.clear()
                 status = if (selectedCleanupFailed) {
                     "附件暂存清理失败，未导入会话；重启后会再次清理遗留暂存数据。"
@@ -186,10 +205,10 @@ internal fun ConversationCapsuleImportDialog(
             val result = try {
                 onImport(prepared)
             } catch (cancelled: CancellationException) {
-                rollbackAll(selected.mapNotNull { it.stagedFiles })
+                rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
                 throw cancelled
             } catch (_: Exception) {
-                rollbackAll(selected.mapNotNull { it.stagedFiles })
+                rollbackCapsuleReviewFiles(selected.mapNotNull { it.stagedFiles })
                 reviewItems.clear()
                 selectedKeys = emptySet()
                 status = "会话库导入失败，已尝试清理暂存附件。"
@@ -243,6 +262,10 @@ internal fun ConversationCapsuleImportDialog(
                             enabled = enabled && !loading && !importing && selectedKeys.isNotEmpty(),
                             onClick = { selectedKeys = emptySet() },
                         ) { Text("清除选择") }
+                        TextButton(
+                            enabled = !loading && !importing,
+                            onClick = ::chooseDifferentArchives,
+                        ) { Text("重新选择归档") }
                     }
                     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                         items(reviewItems, key = { it.key }) { item ->
@@ -326,20 +349,6 @@ private fun ImportedOriginalConversationCapsule.toReviewItem(key: Int, archiveNa
     conversation = toChatConversation(),
     stagedFiles = stagedFiles,
 )
-
-private suspend fun rollbackAll(files: List<ConversationCapsuleStagedFiles>): Boolean {
-    var failed = false
-    files.asReversed().forEach { staged ->
-        try {
-            staged.rollback()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            failed = true
-        }
-    }
-    return failed
-}
 
 private fun ConversationLibraryImportResult.message(): String = when (this) {
     is ConversationLibraryImportResult.Committed -> "已导入 ${summary.importedIds.size} 个会话，跳过 ${summary.skippedConflictingIds.size} 个冲突会话。"

@@ -5,8 +5,11 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.MessageNode
+import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class CapsuleArchiveReviewSummaryTest {
     @Test
@@ -50,10 +53,35 @@ class CapsuleArchiveReviewSummaryTest {
         kotlin.test.assertTrue(message.contains("backup is missing settings.json"))
     }
 
+    @Test
+    fun reviewCleanupAttemptsEveryStagedFileAndReportsPartialFailure() = kotlinx.coroutines.test.runTest {
+        val rolledBack = mutableListOf<String>()
+        val result = rollbackCapsuleReviewFiles(
+            listOf(
+                staged("first", rolledBack, fails = true),
+                staged("second", rolledBack),
+            ),
+        )
+
+        assertTrue(result)
+        assertEquals(listOf("second", "first"), rolledBack)
+        assertFalse(rollbackCapsuleReviewFiles(emptyList()))
+    }
+
     private fun message(id: String, role: ChatRole, text: String) = ChatMessage(
         id = id,
         role = role,
         parts = listOf(ChatPart.Text(text)),
         createdAtEpochMillis = 1,
     )
+
+    private fun staged(name: String, rolledBack: MutableList<String>, fails: Boolean = false) =
+        object : ConversationCapsuleStagedFiles {
+            override val replacementUris: Map<String, String> = emptyMap()
+            override suspend fun commit() = Unit
+            override suspend fun rollback() {
+                rolledBack += name
+                if (fails) error("cleanup failed")
+            }
+        }
 }
