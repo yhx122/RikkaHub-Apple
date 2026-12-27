@@ -19,6 +19,7 @@ data class AssistantConfigEditorState(
     val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     val temperature: String = "",
     val topP: String = "",
+    val maxTokens: String = "",
     val contextMessageLimit: String = "0",
     val streamOutput: Boolean = true,
     val enableMemory: Boolean = false,
@@ -35,6 +36,8 @@ data class AssistantConfigEditorState(
         val parsedTopP = topP.trim().takeIf(String::isNotBlank)?.toFloatOrNull()
         if (topP.isNotBlank() && parsedTopP == null) return null
         val parsedContextLimit = contextMessageLimit.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        val parsedMaxTokens = maxTokens.trim().takeIf(String::isNotBlank)?.toIntOrNull()
+        if (maxTokens.isNotBlank() && (parsedMaxTokens == null || parsedMaxTokens <= 0)) return null
         return AssistantPatch(
             name = PatchField.Set(name),
             systemPrompt = PatchField.Set(systemPrompt),
@@ -42,6 +45,7 @@ data class AssistantConfigEditorState(
             reasoningLevel = PatchField.Set(reasoningLevel),
             temperature = PatchField.Set(parsedTemperature),
             topP = PatchField.Set(parsedTopP),
+            maxTokens = PatchField.Set(parsedMaxTokens),
             contextMessageLimit = PatchField.Set(parsedContextLimit),
             streamOutput = PatchField.Set(streamOutput),
             enableMemory = PatchField.Set(enableMemory),
@@ -69,6 +73,7 @@ data class AssistantConfigEditorState(
                 } ?: ReasoningLevel.AUTO,
                 temperature = assistant.string("temperature").orEmpty(),
                 topP = assistant.string("topP").orEmpty(),
+                maxTokens = assistant.string("maxTokens").orEmpty(),
                 contextMessageLimit = assistant.string("contextMessageLimit") ?: "0",
                 streamOutput = assistant.boolean("streamOutput") ?: true,
                 enableMemory = assistant.boolean("enableMemory") ?: false,

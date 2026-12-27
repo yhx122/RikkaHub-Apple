@@ -95,6 +95,14 @@ fun AssistantConfigEditor(
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
+            value = state.maxTokens,
+            onValueChange = { state = state.copy(maxTokens = it) },
+            label = { Text("最大生成 Token 数（留空使用模型默认）") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
             value = state.contextMessageLimit,
             onValueChange = { state = state.copy(contextMessageLimit = it) },
             label = { Text("上下文消息上限（0 表示不限）") },

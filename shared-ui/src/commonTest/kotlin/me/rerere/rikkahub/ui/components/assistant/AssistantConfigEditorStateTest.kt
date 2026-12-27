@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 class AssistantConfigEditorStateTest {
     @Test
     fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
-        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
+        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
         val snapshot = AssistantConfigSnapshot.decode(source)
         val state = AssistantConfigEditorState.from(snapshot)
 
@@ -27,6 +27,7 @@ class AssistantConfigEditorStateTest {
         val edited = state.copy(
             chatModelId = "model-3",
             reasoningLevel = ReasoningLevel.MEDIUM,
+            maxTokens = "1200",
             mcpServers = setOf("mcp-2"),
             customHeaders = listOf(state.customHeaders.single().copy(value = "new")),
         ).applyTo(snapshot)!!
@@ -35,6 +36,7 @@ class AssistantConfigEditorStateTest {
 
         assertEquals("model-3", assistant["chatModelId"]!!.jsonPrimitive.content)
         assertEquals("medium", assistant["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals("1200", assistant["maxTokens"]!!.jsonPrimitive.content)
         assertEquals("mcp-2", assistant["mcpServers"]!!.jsonArray.single().jsonPrimitive.content)
         val customHeader = assistant["customHeaders"]!!.jsonArray.single().jsonObject
         assertEquals("new", customHeader["value"]!!.jsonPrimitive.content)
@@ -48,5 +50,6 @@ class AssistantConfigEditorStateTest {
         val state = AssistantConfigEditorState(contextMessageLimit = "not a number")
         assertNull(state.toPatchOrNull())
         assertNull(state.copy(contextMessageLimit = "0", temperature = "not a float").toPatchOrNull())
+        assertNull(state.copy(contextMessageLimit = "0", maxTokens = "-1").toPatchOrNull())
     }
 }

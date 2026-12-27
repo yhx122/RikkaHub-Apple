@@ -36,6 +36,7 @@ class AssistantConfigSnapshot private constructor(
             patch.reasoningLevel.writeReasoningLevel("reasoningLevel", this)
             patch.temperature.writeNullableFloat("temperature", this)
             patch.topP.writeNullableFloat("topP", this)
+            patch.maxTokens.writeNullableInt("maxTokens", this)
             patch.contextMessageLimit.writeInt("contextMessageLimit", this)
             patch.streamOutput.writeBoolean("streamOutput", this)
             patch.enableMemory.writeBoolean("enableMemory", this)
@@ -90,6 +91,7 @@ data class AssistantPatch(
     val reasoningLevel: PatchField<ReasoningLevel> = PatchField.Unchanged,
     val temperature: PatchField<Float?> = PatchField.Unchanged,
     val topP: PatchField<Float?> = PatchField.Unchanged,
+    val maxTokens: PatchField<Int?> = PatchField.Unchanged,
     val contextMessageLimit: PatchField<Int> = PatchField.Unchanged,
     val streamOutput: PatchField<Boolean> = PatchField.Unchanged,
     val enableMemory: PatchField<Boolean> = PatchField.Unchanged,
@@ -127,6 +129,10 @@ private fun PatchField<Boolean>.writeBoolean(key: String, target: kotlinx.serial
 
 private fun PatchField<Int>.writeInt(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
     if (this is PatchField.Set) target.put(key, JsonPrimitive(value))
+}
+
+private fun PatchField<Int?>.writeNullableInt(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, value?.let(::JsonPrimitive) ?: JsonNull)
 }
 
 private fun PatchField<Float?>.writeNullableFloat(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
