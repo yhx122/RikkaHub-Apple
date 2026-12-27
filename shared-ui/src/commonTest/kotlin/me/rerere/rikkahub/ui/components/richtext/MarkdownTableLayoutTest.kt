@@ -59,6 +59,15 @@ class MarkdownTableLayoutTest {
     }
 
     @Test
+    fun tableRowsAnnounceColumnNamesAndValues() {
+        val table = "| Name | Detail |\n|---|---|\n| Alpha | value\\|tail |"
+
+        assertEquals("表格列：Name，Detail", markdownTableHeaderAccessibilityLabel(table))
+        assertEquals("第 1 行，Name：Alpha，Detail：value|tail", markdownTableRowAccessibilityLabel(table, 1))
+        assertEquals(null, markdownTableRowAccessibilityLabel(table, 2))
+    }
+
+    @Test
     fun tableCopyUsesOnlyTheSelectedTableSource() {
         val source = "Before.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nBetween.\n\n| X | Y |\n|---|---|\n| 3 | 4 |\n"
         val root = MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(source)

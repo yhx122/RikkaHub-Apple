@@ -55,6 +55,7 @@ import com.mikepenz.markdown.compose.elements.MarkdownText
 import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
+import com.mikepenz.markdown.compose.elements.LocalTableRowIndex
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
@@ -72,6 +73,8 @@ import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTI
 import me.rerere.rikkahub.ui.components.richtext.markdownTableWidthMultiplier
 import me.rerere.rikkahub.ui.components.richtext.markdownTableSource
 import me.rerere.rikkahub.ui.components.richtext.markdownTableCopyLabel
+import me.rerere.rikkahub.ui.components.richtext.markdownTableHeaderAccessibilityLabel
+import me.rerere.rikkahub.ui.components.richtext.markdownTableRowAccessibilityLabel
 import me.rerere.rikkahub.ui.components.richtext.markdownTaskCheckboxState
 import me.rerere.rikkahub.ui.components.richtext.taskCheckboxStateDescription
 import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
@@ -346,24 +349,40 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                                         node = model.node,
                                         style = model.typography.text,
                                         headerBlock = { content, header, width, style ->
-                                            MarkdownTableHeader(
-                                                content = content,
-                                                header = header,
-                                                tableWidth = width,
-                                                style = style,
-                                                maxLines = Int.MAX_VALUE,
-                                                overflow = TextOverflow.Clip,
-                                            )
+                                            Box(
+                                                Modifier.semantics {
+                                                    contentDescription = markdownTableHeaderAccessibilityLabel(tableSource)
+                                                        ?: "Markdown 表格表头"
+                                                },
+                                            ) {
+                                                MarkdownTableHeader(
+                                                    content = content,
+                                                    header = header,
+                                                    tableWidth = width,
+                                                    style = style,
+                                                    maxLines = Int.MAX_VALUE,
+                                                    overflow = TextOverflow.Clip,
+                                                )
+                                            }
                                         },
                                         rowBlock = { content, header, width, style ->
-                                            MarkdownTableRow(
-                                                content = content,
-                                                header = header,
-                                                tableWidth = width,
-                                                style = style,
-                                                maxLines = Int.MAX_VALUE,
-                                                overflow = TextOverflow.Clip,
-                                            )
+                                            val rowIndex = LocalTableRowIndex.current
+                                            Box(
+                                                Modifier.semantics {
+                                                    markdownTableRowAccessibilityLabel(tableSource, rowIndex)?.let {
+                                                        contentDescription = it
+                                                    }
+                                                },
+                                            ) {
+                                                MarkdownTableRow(
+                                                    content = content,
+                                                    header = header,
+                                                    tableWidth = width,
+                                                    style = style,
+                                                    maxLines = Int.MAX_VALUE,
+                                                    overflow = TextOverflow.Clip,
+                                                )
+                                            }
                                         },
                                     )
                                 }
