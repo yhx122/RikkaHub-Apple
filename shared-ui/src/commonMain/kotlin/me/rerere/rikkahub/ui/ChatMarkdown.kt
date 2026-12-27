@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -63,6 +65,7 @@ import coil3.compose.AsyncImage
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
+import me.rerere.rikkahub.ui.components.richtext.markdownUriOpenFailureMessage
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.markdownInlineCodeStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
@@ -100,6 +103,7 @@ import ru.wertik.orcex.render.compose.rememberComposeMathRenderer
 @Composable
 internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true) {
     val platformUriHandler = LocalUriHandler.current
+    var linkOpenFeedback by remember(content) { mutableStateOf<String?>(null) }
     val codeStyle = chatCodeTextStyle(LocalTextStyle.current)
     val allMathSpans = remember(content) { gfmMathSpans(content) }
     val citationSpans = remember(content) { gfmCitationSpans(content) }
@@ -204,25 +208,26 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
         }
     }
     val inlineContent = markdownInlineContent(mathInlineContent + citationInlineContent + colorCodeInlineContent)
-    val safeUriHandler = remember(platformUriHandler) {
+    val safeUriHandler = remember(platformUriHandler, content) {
         object : UriHandler {
             override fun openUri(uri: String) {
-                if (isSafeMarkdownUri(uri)) {
-                    platformUriHandler.openUri(uri)
-                }
+                val allowed = isSafeMarkdownUri(uri)
+                val failed = if (allowed) runCatching { platformUriHandler.openUri(uri) }.isFailure else false
+                linkOpenFeedback = markdownUriOpenFailureMessage(allowed, failed)
             }
         }
     }
     CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
-        Markdown(
-            content = content,
-            modifier = Modifier.fillMaxWidth(),
-            colors = markdownColor(inlineCodeBackground = Color.Transparent),
-            typography = markdownTypography(
-                inlineCode = markdownInlineCodeStyle(LocalTextStyle.current, MaterialTheme.colorScheme.primary),
-            ),
-            inlineContent = inlineContent,
-            annotator = markdownAnnotator(annotate = { source, child ->
+        Column(Modifier.fillMaxWidth()) {
+            Markdown(
+                content = content,
+                modifier = Modifier.fillMaxWidth(),
+                colors = markdownColor(inlineCodeBackground = Color.Transparent),
+                typography = markdownTypography(
+                    inlineCode = markdownInlineCodeStyle(LocalTextStyle.current, MaterialTheme.colorScheme.primary),
+                ),
+                inlineContent = inlineContent,
+                annotator = markdownAnnotator(annotate = { source, child ->
                 if (child.type == GFMElementTypes.INLINE_MATH) {
                     val span = inlineMathByRange[child.startOffset to child.endOffset]
                     if (span != null) {
@@ -268,8 +273,8 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         }
                     }
                 }
-            }),
-            components = markdownComponents(
+                }),
+                components = markdownComponents(
                 codeBlock = { model ->
                     val language = markdownCodeBlockLanguage(model.content, model.node)
                     CopyableMarkdownCode(content = model.content, language = language) { visibleCode ->
@@ -383,8 +388,20 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         MarkdownText(model.content, model.node, style = model.typography.text)
                     }
                 },
-            ),
-        )
+                ),
+            )
+            linkOpenFeedback?.let { feedback ->
+                Text(
+                    feedback,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics {
+                        contentDescription = feedback
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }
 

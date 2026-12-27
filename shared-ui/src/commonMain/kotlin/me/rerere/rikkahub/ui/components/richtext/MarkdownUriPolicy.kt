@@ -24,3 +24,9 @@ internal fun isSafeMarkdownUri(uri: String): Boolean {
         else -> false
     }
 }
+
+internal fun markdownUriOpenFailureMessage(uriAllowed: Boolean, openFailed: Boolean): String? = when {
+    !uriAllowed -> "链接地址不安全，未打开"
+    openFailed -> "无法打开此链接"
+    else -> null
+}

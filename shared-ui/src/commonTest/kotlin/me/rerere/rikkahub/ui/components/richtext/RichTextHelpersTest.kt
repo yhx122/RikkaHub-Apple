@@ -86,4 +86,11 @@ class RichTextHelpersTest {
         assertEquals(false, isSafeMarkdownUri("//example.com/path"))
         assertEquals(false, isSafeMarkdownUri("custom-scheme:value"))
     }
+
+    @Test
+    fun markdownUriOpenFailureHasSafeAccessibleFeedback() {
+        assertEquals("链接地址不安全，未打开", markdownUriOpenFailureMessage(uriAllowed = false, openFailed = false))
+        assertEquals("无法打开此链接", markdownUriOpenFailureMessage(uriAllowed = true, openFailed = true))
+        assertEquals(null, markdownUriOpenFailureMessage(uriAllowed = true, openFailed = false))
+    }
 }
