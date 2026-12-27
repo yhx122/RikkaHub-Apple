@@ -112,8 +112,8 @@ fun AssistantConfigEditor(
 
         AssistantSwitchRow("流式输出", state.streamOutput, !saving) { state = state.copy(streamOutput = it) }
         AssistantSwitchRow("启用记忆", state.enableMemory, !saving) { state = state.copy(enableMemory = it) }
-        AssistantSwitchRow("使用全局记忆", state.useGlobalMemory, !saving) { state = state.copy(useGlobalMemory = it) }
-        AssistantSwitchRow("自动整理记忆", state.autoConsolidateMemory, !saving) { state = state.copy(autoConsolidateMemory = it) }
+        AssistantSwitchRow("使用全局记忆", state.useGlobalMemory, !saving && state.enableMemory) { state = state.copy(useGlobalMemory = it) }
+        AssistantSwitchRow("自动整理记忆", state.autoConsolidateMemory, !saving && state.enableMemory) { state = state.copy(autoConsolidateMemory = it) }
         AssistantSwitchRow("启用联网搜索", state.enableWebSearch, !saving) { state = state.copy(enableWebSearch = it) }
 
         HorizontalDivider()
