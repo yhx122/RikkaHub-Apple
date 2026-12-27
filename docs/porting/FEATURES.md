@@ -51,3 +51,11 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **OAuth：** Provider profile 保存非秘密授权元数据，客户端密钥及 access/refresh/id token 走 Keychain vault；PKCE、state/one-shot callback、token vault transaction 和配置入口均有 JVM 覆盖。当前 iOS Swift/Native 与真实授权回调尚未构建/验证。
 - **BetterText：** GFM、语法高亮、选择/复制、代码 fence、链接安全过滤、宽表格横向阅读和历史预览已加入；187 tests 覆盖纯 helper/布局。LaTeX 仍未实现：Orcex 0.5.0 有 iOS target 发布资料，但未获得 Kotlin 2.5/CMP 1.13 精确兼容证据；仓库没有离线 KaTeX bundle，Android BetterText v0.1.6 是 Android-only 依赖。不能把该能力标为完成。
 - **本轮未完成：** OCR、PDF/DOCX/PPTX/EPUB 实际 parser、语音/TTS、媒体生成、其余搜索 providers、MCP/Agent 执行环境、Workspace/Terminal/Shell/SSH/Git、知识库和真机完整聊天仍未移植或验收。
+
+## 2026-12-27 latest feature checkpoint
+
+- **Chat/voice:** Android and iOS native speech recognition controls are connected to the CMP composer. Partial/final results replace one draft suffix, cancellation preserves the draft, and recoverable failures are surfaced. Implemented in source; Apple/Android compile and device validation pending.
+- **BetterText/GFM:** task list checkboxes are read-only and expose checked state to accessibility; a table copy control exports the selected table as Markdown. Shared logic tests pass; Native renderer validation pending.
+- **Provider/search:** OAuth Bearer takes precedence for OpenAI-compatible and Anthropic profiles; Gemini generic API auth remains API-key based. Exa search and scrape are wired to FunctionToolRegistry as read-only automatic tools with structured result metadata. 272/272 shared JVM tests passed; real API and Native verification pending.
+- **OAuth settings:** literal URI authority is validated before the Ktor parsed host, preventing empty-authority custom schemes from being accepted.
+- Overall migration remains partial. PDF/DOCX/PPTX/EPUB parsers, TTS, media generation, MCP/Agent/Skills runtime, Workspace/Terminal/Shell/SSH/Git, and real-device acceptance remain outstanding.

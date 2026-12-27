@@ -78,3 +78,11 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - OAuth pending transaction can now be cancelled explicitly; iOS scene return cancels a still-pending transaction when no deep-link callback arrived, while URL callback delivery is protected from that cancellation race.
 - New common tests are not yet verified: prior `231/231` is an older batch only. ARM64 #41 (`52105356856`) failed at iOS simulator Kotlin/Native compilation; fixes are pushed as `cef2f05`, and #42 (`52107572979`) is queued on `macos-26` at that SHA. OAuth Bearer auth, native document actions, and code/citation/LaTeX improvements are newer than #42. Provider model discovery tests passed 6/6; a full shared-ui compile attempt stopped without output. Run current integrated tests and one current ARM64 build.
 - Follow-up: run latest common JVM lane when the Windows Gradle native runtime is available, then schedule one ARM64 workflow on the coherent current commit. Keep chat edit limited to a final adjacent USER→ASSISTANT pair until tool-round edit semantics are modeled.
+
+## 2026-12-27 latest sprint checkpoint
+
+- P6: GFM task markers render as disabled/read-only checkboxes; a table copy action exports that table's Markdown source. Shared state tests are included in 272/272 JVM pass. Native Compose rendering and visual parity remain pending.
+- P7: Android RecognizerIntent and iOS Speech/AVAudioEngine bridges are wired to the CMP composer. Partial/final transcript updates replace one recognized suffix; cancel preserves the draft. Platform compile, permission flows, and device validation are pending.
+- P9: OAuth Bearer precedence is tested for OpenAI-compatible and Anthropic; Gemini generic API auth remains `x-goog-api-key`. Exa `search_web` and `scrape_web` are registered as read-only automatic Function Tools with structured result metadata. Real API and Native verification remain pending.
+- OAuth redirect validation rejects custom-scheme URIs with an empty literal authority even if Ktor parses the first path segment as a host.
+- #43 (`52109895073`, source `27634c3`) failed in the iOS Simulator UI test step; framework link and IPA packaging did not run. Latest-source ARM64 verification is pending.

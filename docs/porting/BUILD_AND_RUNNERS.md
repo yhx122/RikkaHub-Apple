@@ -190,3 +190,9 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Run `52107572979` (#42) was requested once on `macos-26` after pushing interop fixes at `cef2f05`; GitHub confirmed it was queued. Verify simulator tests, framework, Xcode build, and IPA before claiming success.
 - The integrated changes after #42 include `26ba723d`, `d88eb95`, `cd04c01`, `73fbe98`, `315ffda`, `38fe4f7`, `44772b3`, `6676c80`, `d6c563a`, and `c53ff5d` (Orcex math/citation/code accessibility, Android backup review/recovery, provider model/OAuth cleanup/disconnect). They need a latest-source JVM/ARM64 verification batch. The redirect-URI check compile issue `Parameters.isNotEmpty` was corrected to `!isEmpty`; no current-source test result has yet been recorded.
 - Later commits include `7d022b1`, `a0eb3e7`, `52bdefe`, `5b53e69`, and `6a24172` (model discovery recovery, OAuth Bearer wiring, safe document open/share, speech draft state, inline color swatches). Provider discovery tests passed 6/6; the full shared-ui compile attempt did not return output. New source is not covered by #42.
+
+## ARM64 run #43 and current test batch
+
+- Run `52109895073` (#43) executed on free `macos-26` ARM64 at SHA `27634c3`. The shared core iOS Simulator step completed; the shared UI iOS Simulator test step failed. Framework and unsigned IPA steps did not start. This was before the current batch; do not treat it as verification of newer code.
+- Current Windows JVM lane at local `dbe0191` passed 272/272 with JDK `D:\App\jdk-25.0.2`, Gradle 9.6.0, offline dependency cache. This verifies common/JVM code only.
+- Current batch is ready for one ARM64 build after push. It includes native Speech/AVAudioEngine iOS code and therefore needs Kotlin/Native, simulator, framework, Xcode app, and IPA results before platform claims.
