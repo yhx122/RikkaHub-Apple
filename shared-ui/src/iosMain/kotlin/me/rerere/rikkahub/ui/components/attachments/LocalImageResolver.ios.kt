@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
 import me.rerere.rikkahub.shared.core.provider.LocalImageResolver
 import me.rerere.rikkahub.shared.core.provider.ResolvedImage
 import platform.Foundation.NSData
@@ -37,9 +38,8 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
                 require(data.length.toLong() == size && data.length <= MAX_IMAGE_BYTES.toULong())
                 val bytes = ByteArray(data.length.toInt())
                 bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
-                val sniffed = sniffImageMime(bytes) ?: error("Unsupported image format")
-                require(expectedMimeType == null || expectedMimeType == sniffed ||
-                    (expectedMimeType in setOf("image/heic", "image/heif") && sniffed == "image/heif"))
+                val sniffed = StagedImageAttachment.sniffMediaType(bytes) ?: error("Unsupported image format")
+                require(expectedMimeType == null || expectedMimeType == sniffed)
                 ResolvedImage(bytes, expectedMimeType ?: sniffed)
             }.getOrNull()
         }

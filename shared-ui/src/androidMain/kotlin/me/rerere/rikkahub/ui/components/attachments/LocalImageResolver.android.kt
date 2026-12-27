@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
 import me.rerere.rikkahub.shared.core.provider.LocalImageResolver
 import me.rerere.rikkahub.shared.core.provider.ResolvedImage
 import java.io.ByteArrayOutputStream
@@ -37,24 +38,10 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
                     }
                     output.toByteArray()
                 }
-                val sniffed = sniffImageMime(bytes) ?: error("Unsupported image format")
-                require(expectedMimeType == null || expectedMimeType == sniffed ||
-                    (expectedMimeType in setOf("image/heic", "image/heif") && sniffed == "image/heif"))
+                val sniffed = StagedImageAttachment.sniffMediaType(bytes) ?: error("Unsupported image format")
+                require(expectedMimeType == null || expectedMimeType == sniffed)
                 ResolvedImage(bytes, expectedMimeType ?: sniffed)
             }.getOrNull()
         }
     }
-}
-
-internal fun sniffImageMime(bytes: ByteArray): String? {
-    if (bytes.size >= 8 && bytes.take(8).map { it.toInt() and 0xff } == listOf(137, 80, 78, 71, 13, 10, 26, 10)) return "image/png"
-    if (bytes.size >= 3 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte()) return "image/jpeg"
-    if (bytes.size >= 6 && bytes.decodeToString(0, 6).startsWith("GIF8")) return "image/gif"
-    if (bytes.size >= 12 && bytes.decodeToString(0, 4) == "RIFF" && bytes.decodeToString(8, 12) == "WEBP") return "image/webp"
-    if (bytes.size >= 12 && bytes.decodeToString(4, 8) == "ftyp") {
-        val brand = bytes.decodeToString(8, 12)
-        if (brand == "avif" || brand == "avis") return "image/avif"
-        if (brand.startsWith("hei") || brand == "mif1" || brand == "msf1") return "image/heif"
-    }
-    return null
 }
