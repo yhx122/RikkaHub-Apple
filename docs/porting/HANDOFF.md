@@ -232,3 +232,8 @@
 - Shared JVM harness: **294/294 passed** at `782bb64` (JDK 25, Gradle 9.6.0). This does not compile iOS Native/CMP or verify devices.
 - Free ARM64 run #45 (`52114825389`, `macos-26`) was accepted and queued for SHA `fa282f1`; it predates the branch-control and model sorting commits. Do not start another run until #45 finishes or capacity is clear. #44 (`52111759692`, SHA `cfc44db`) failed in shared UI simulator tests before framework/IPA.
 - Current high-priority follow-up: validate the newest iOS UI/interop batch in a single ARM64 run; preserve non-text message parts during edit-and-regenerate; continue Provider, attachment import, and rich-message parity. LaTeX rendering, full document parsers, complete Provider CRUD/OAuth validation, MCP/Agent/Workspace/Terminal/SSH/Git, and device acceptance remain incomplete.
+
+### Chat edit follow-up — `f113bc9`
+
+- Android parity fix: edit-and-regenerate now retains image/document/audio/video parts and their order; attachment-only user messages are editable. Assistant, reasoning-only, and tool-result edits remain rejected.
+- `EditableMessageTest`: **5/5 passed** with the repository Gradle 9.6.0 harness and JDK 25. No Native or device result is implied.

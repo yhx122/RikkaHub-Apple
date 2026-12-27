@@ -93,3 +93,5 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - **P7 attachments/speech:** native media actions and speech capture exist in source; recent interop fixes are awaiting ARM64 compilation. Import/export and Android data migration still need complete platform validation and Room restore.
 - **P9 Provider:** discovered models can be case-insensitively filtered by name/ID and stably sorted; selecting one uses the existing profile save path. OAuth token refresh and tool transport common code are implemented, while full Provider CRUD, live service auth and Native verification remain incomplete.
 - **Verification:** 294/294 shared JVM tests passed at `782bb64`. ARM64 #45 is queued at `fa282f1`, so it does not include the last two commits. No simulator UI, framework, IPA or device result is claimed for the current tip.
+
+- **Chat edit:** multimodal edits retain image/document/audio/video parts in order; attachment-only user messages can be edited. `EditableMessageTest` passed 5/5. iOS UI validation remains pending.

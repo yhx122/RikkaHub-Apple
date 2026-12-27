@@ -202,3 +202,5 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - #44 (`52111759692`, `cfc44db`, `macos-26`) completed core simulator tests, then failed in `:shared-ui:compileKotlinIosSimulatorArm64`; it produced no shared UI test pass, framework, Xcode app, or IPA. First errors covered `ChatMarkdown.kt`, history/root/dialog scopes/imports, Foundation/Speech interop, and related CMP components.
 - Targeted fixes are committed through `782bb64`. Full shared JVM suite passed **294/294**, but does not validate Kotlin/Native or Compose iOS compilation.
 - #45 (`52114825389`) was manually requested on free `macos-26` and visibly accepted/queued for SHA `fa282f1`. It does not include `2f56f2e` or `782bb64`. Wait for this run to finish before using the next free runner; then dispatch one run for the current tip if needed.
+
+- After #45 was queued on `fa282f1`, current source advanced to `f113bc9`; its new multimodal message editing tests passed locally 5/5. Do not attribute this code to #45.

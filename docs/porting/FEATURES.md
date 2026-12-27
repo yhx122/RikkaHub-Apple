@@ -66,3 +66,5 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **Provider:** model discovery supports name/model-ID filtering, hit/empty-state feedback and stable case-insensitive ID order. Shared interaction tests pass; Native screen and live Provider connection are pending.
 - **BetterText:** Markdown image labels and plain-text color swatches now preserve parsed source semantics; common tests pass. iOS renderer compilation is awaiting ARM64 validation; formula rendering is not complete.
 - Overall migration remains partial; JVM tests do not establish Apple platform builds or device behavior.
+
+- **Chat editing:** CMP edit-and-regenerate preserves non-text attachments in their original order and supports attachment-only user messages. Focused common tests passed 5/5; Native UI validation is pending.
