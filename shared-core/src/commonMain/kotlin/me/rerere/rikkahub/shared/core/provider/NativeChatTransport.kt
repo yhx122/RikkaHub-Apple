@@ -41,6 +41,7 @@ class NativeChatTransport(
     private val imageResolver: LocalImageResolver? = null,
     private val documentResolver: LocalDocumentResolver? = null,
     private val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
+    private val builtInSearchEnabled: Boolean = false,
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
@@ -209,13 +210,17 @@ class NativeChatTransport(
                 put("output_config", buildJsonObject { put("effort", reasoningLevel.effort) })
             }
         }
-        if (tools.isNotEmpty()) {
+        if (tools.isNotEmpty() || builtInSearchEnabled) {
             put("tools", buildJsonArray {
-                tools.forEach { tool ->
+                tools.forEach { tool -> add(buildJsonObject {
+                    put("name", tool.name)
+                    put("description", tool.description)
+                    put("input_schema", tool.parametersObject(json))
+                }) }
+                if (builtInSearchEnabled) {
                     add(buildJsonObject {
-                        put("name", tool.name)
-                        put("description", tool.description)
-                        put("input_schema", tool.parametersObject(json))
+                        put("type", "web_search_20250305")
+                        put("name", "web_search")
                     })
                 }
             })
@@ -316,24 +321,28 @@ class NativeChatTransport(
                 messageIndex++
             }
         })
-        if (tools.isNotEmpty()) {
+        if (tools.isNotEmpty() || builtInSearchEnabled) {
             put("tools", buildJsonArray {
-                add(buildJsonObject {
+                if (tools.isNotEmpty()) add(buildJsonObject {
                     put("functionDeclarations", buildJsonArray {
-                        tools.forEach { tool ->
-                            add(buildJsonObject {
-                                put("name", tool.name)
-                                put("description", tool.description)
-                                put("parameters", tool.parametersObject(json))
-                            })
-                        }
+                        tools.forEach { tool -> add(buildJsonObject {
+                            put("name", tool.name)
+                            put("description", tool.description)
+                            put("parameters", tool.parametersObject(json))
+                        }) }
                     })
                 })
+                if (builtInSearchEnabled) add(buildJsonObject { put("googleSearch", buildJsonObject {}) })
             })
+            if (tools.isNotEmpty() && builtInSearchEnabled) {
+                put("toolConfig", buildJsonObject {
+                    put("includeServerSideToolInvocations", true)
+                })
+            }
         }
-        if (tools.isEmpty() || reasoningLevel != ReasoningLevel.AUTO) {
+        if ((tools.isEmpty() && !builtInSearchEnabled) || reasoningLevel != ReasoningLevel.AUTO) {
             put("generationConfig", buildJsonObject {
-                if (tools.isEmpty()) put("responseMimeType", "text/plain")
+                if (tools.isEmpty() && !builtInSearchEnabled) put("responseMimeType", "text/plain")
                 if (reasoningLevel != ReasoningLevel.AUTO) {
                     put("thinkingConfig", buildJsonObject {
                         val isGemini3 = profile.modelId.contains(Regex("gemini-3", RegexOption.IGNORE_CASE))

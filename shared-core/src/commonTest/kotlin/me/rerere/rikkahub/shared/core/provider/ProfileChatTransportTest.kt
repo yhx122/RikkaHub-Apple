@@ -11,12 +11,14 @@ import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
@@ -60,7 +62,12 @@ class ProfileChatTransportTest {
         try {
             var nextId = 0
             val session = StreamingChatSession(
-                initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),
+                initialConversation = ChatConversation(
+                    "conversation",
+                    "assistant",
+                    createdAtEpochMillis = 1,
+                    config = ConversationConfig(builtInSearchEnabled = true),
+                ),
                 scope = backgroundScope,
                 transport = ProfileChatTransport(client, vault) { restoredCatalog },
                 nowMillis = { 100L + nextId },
@@ -72,6 +79,7 @@ class ProfileChatTransportTest {
             assertEquals("https://api.anthropic.test/v1/messages", requestedUrl)
             assertEquals("profile-secret", requestKey)
             assertEquals(true, requestBody.contains("\"model\":\"claude-test\""))
+            assertTrue(requestBody.contains("web_search_20250305"))
             val snapshot = session.snapshot.value
             assertFalse(snapshot.isGenerating)
             assertNull(snapshot.errorMessage)

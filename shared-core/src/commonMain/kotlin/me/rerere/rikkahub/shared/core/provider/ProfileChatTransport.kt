@@ -36,6 +36,7 @@ class ProfileChatTransport(
                     profile,
                     tools = tools,
                     reasoningLevel = conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
+                    builtInSearchEnabled = conversation.config?.builtInSearchEnabled == true,
                     imageResolver = imageResolver,
                     documentResolver = documentResolver,
                 ).stream(conversation, messages)

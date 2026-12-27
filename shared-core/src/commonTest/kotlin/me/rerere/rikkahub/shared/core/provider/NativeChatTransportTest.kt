@@ -338,6 +338,44 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun nativeProtocolsDeclareModelBuiltInSearchAlongsideFunctionTools() = runTest {
+        for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+            val sse = if (protocol == ProviderProtocol.ANTHROPIC) {
+                "data: {\"type\":\"message_stop\"}\n\n"
+            } else {
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"done\"}]},\"finishReason\":\"STOP\"}]}\n\n"
+            }
+            var capturedBody = ""
+            val client = HttpClient(MockEngine { request ->
+                capturedBody = (request.body as TextContent).text
+                respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            })
+            try {
+                NativeChatTransport(
+                    client,
+                    Vault,
+                    profile(protocol, if (protocol == ProviderProtocol.ANTHROPIC) "https://api.anthropic.test" else "https://generativelanguage.googleapis.com"),
+                    tools = listOf(OpenAiToolDefinition("lookup", "Look up", "{\"type\":\"object\"}")),
+                    builtInSearchEnabled = true,
+                ).stream(conversation(), messages()).toList()
+
+                val body = Json.parseToJsonElement(capturedBody).jsonObject
+                if (protocol == ProviderProtocol.ANTHROPIC) {
+                    val declaredTools = body["tools"]!!.jsonArray.map { it.jsonObject }
+                    assertEquals("lookup", declaredTools[0]["name"]!!.jsonPrimitive.content)
+                    assertEquals("web_search_20250305", declaredTools[1]["type"]!!.jsonPrimitive.content)
+                    assertEquals("web_search", declaredTools[1]["name"]!!.jsonPrimitive.content)
+                } else {
+                    val declaredTools = body["tools"]!!.jsonArray.map { it.jsonObject }
+                    assertEquals("lookup", declaredTools[0]["functionDeclarations"]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
+                    assertEquals("googleSearch", declaredTools[1].keys.single())
+                    assertEquals(true, body["toolConfig"]!!.jsonObject["includeServerSideToolInvocations"]!!.jsonPrimitive.content.toBoolean())
+                }
+            } finally { client.close() }
+        }
+    }
+
+    @Test
     fun invalidToolSchemaFailsBeforeSendingRequestWithoutEchoingSchema() = runTest {
         var requestCount = 0
         val secretSchemaText = "private schema detail"
