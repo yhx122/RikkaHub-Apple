@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +56,6 @@ import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
-import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
@@ -68,6 +66,7 @@ import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.markdownInlineCodeStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
+import me.rerere.rikkahub.ui.components.richtext.markdownTableWidthMultiplier
 import me.rerere.rikkahub.ui.components.richtext.markdownTableSource
 import me.rerere.rikkahub.ui.components.richtext.markdownTableCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.markdownTaskCheckboxState
@@ -112,7 +111,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val mathSpans = if (enableLatexRendering) allMathSpans else emptyList()
     val density = LocalDensity.current
     val textFontSize = LocalTextStyle.current.fontSize
-    val mathFontSize = with(density) { textFontSize.takeOrElse { 16.sp }.toPx() }
+    val mathFontSize = with(density) { (if (textFontSize.isSpecified) textFontSize else 16.sp).toPx() }
     val mathRenderer = rememberComposeMathRenderer(FontFamily.Serif)
     val mathEngine = remember(mathRenderer) { MathLayoutEngine(mathRenderer) }
     val mathLayouts = remember(mathSpans, mathFontSize, mathEngine) {
@@ -161,7 +160,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
                     .then(
                         url?.let { target ->
-                            Modifier.clickable(onClickLabel = "打开来源", role = Role.Link) {
+                            Modifier.clickable(onClickLabel = "打开来源") {
                                 platformUriHandler.openUri(target)
                             }
                         } ?: Modifier,
@@ -175,7 +174,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
             )
         }
     }.toMap()
-    val swatchSizeSp = (textFontSize.takeOrElse { 16.sp }.value * 0.85f).sp
+    val swatchSizeSp = ((if (textFontSize.isSpecified) textFontSize else 16.sp).value * 0.85f).sp
     val swatchSizeDp = with(density) { swatchSizeSp.toDp() }
     val swatchMarginDp = swatchSizeDp * 0.15f
     val swatchesById = colorCodeSpans.associate { it.inlineContentId to it.color } +
@@ -291,21 +290,15 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     }
                 },
                 checkbox = { model ->
-                    MarkdownCheckBox(
-                        content = model.content,
-                        node = model.node,
-                        style = model.typography.text,
-                    ) { checked, modifier ->
-                        val sourceState = markdownTaskCheckboxState(model.content, model.node) ?: checked
-                        Checkbox(
-                            checked = sourceState,
-                            onCheckedChange = null,
-                            enabled = false,
-                            modifier = modifier.semantics {
-                                stateDescription = taskCheckboxStateDescription(sourceState)
-                            },
-                        )
-                    }
+                    val checked = markdownTaskCheckboxState(model.content, model.node) ?: false
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = null,
+                        enabled = false,
+                        modifier = Modifier.semantics {
+                            stateDescription = taskCheckboxStateDescription(checked)
+                        },
+                    )
                 },
                 image = { model -> ChatMarkdownImage(model.content, model.node) },
                 inlineImage = { model -> ChatMarkdownImage(model.content, model.node) },
@@ -377,7 +370,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     if (blockMath != null) {
                         val layout = mathLayouts[blockMath]
                         if (enableLatexRendering && layout != null) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                                 OrcexMath(layout, mathRenderer, color = mathColor, contentDescription = blockMath.formula)
                             }
                         } else {
