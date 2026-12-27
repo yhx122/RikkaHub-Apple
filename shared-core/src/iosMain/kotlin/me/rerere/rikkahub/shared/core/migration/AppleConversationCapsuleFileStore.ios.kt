@@ -9,6 +9,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.NSURL
 import platform.Foundation.dataWithBytes
 
 /** App-private iOS attachment store with staged, reversible capsule imports. */
