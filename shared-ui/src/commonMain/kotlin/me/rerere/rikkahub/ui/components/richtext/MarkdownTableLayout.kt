@@ -1,6 +1,17 @@
 package me.rerere.rikkahub.ui.components.richtext
 
+import org.intellij.markdown.ast.ASTNode
+
 internal const val MARKDOWN_TABLE_SCROLL_DESCRIPTION = "Markdown 表格，可左右滚动查看全部列"
+
+internal fun markdownTableSource(content: String, node: ASTNode): String? {
+    val start = node.startOffset
+    val end = node.endOffset
+    if (start < 0 || end < start || end > content.length) return null
+    return content.substring(start, end).takeIf(String::isNotBlank)
+}
+
+internal fun markdownTableCopyLabel(copied: Boolean): String = if (copied) "已复制表格" else "复制表格"
 
 /** Keeps small tables at viewport width and makes wide columns and unbreakable values scrollable. */
 internal fun markdownTableWidthMultiplier(content: String): Float {

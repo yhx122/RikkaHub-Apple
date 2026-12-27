@@ -1,6 +1,9 @@
 package me.rerere.rikkahub.ui
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
@@ -56,6 +59,8 @@ import org.intellij.markdown.MarkdownElementTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
+import me.rerere.rikkahub.ui.components.richtext.markdownTableSource
+import me.rerere.rikkahub.ui.components.richtext.markdownTableCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
@@ -242,38 +247,62 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     }
                 },
                 table = { model ->
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val tableWidth = maxWidth * markdownTableWidthMultiplier(model.content)
-                        Box(
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                                .semantics { contentDescription = MARKDOWN_TABLE_SCROLL_DESCRIPTION },
+                    val clipboard = LocalClipboardManager.current
+                    val tableSource = remember(model.content, model.node) { markdownTableSource(model.content, model.node) }
+                    var tableCopied by remember(tableSource) { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
                         ) {
-                            Box(Modifier.width(tableWidth)) {
-                                MarkdownTable(
-                                    content = model.content,
-                                    node = model.node,
-                                    style = model.typography.text,
-                                    headerBlock = { content, header, width, style ->
-                                        MarkdownTableHeader(
-                                            content = content,
-                                            header = header,
-                                            tableWidth = width,
-                                            style = style,
-                                            maxLines = Int.MAX_VALUE,
-                                            overflow = TextOverflow.Clip,
-                                        )
-                                    },
-                                    rowBlock = { content, header, width, style ->
-                                        MarkdownTableRow(
-                                            content = content,
-                                            header = header,
-                                            tableWidth = width,
-                                            style = style,
-                                            maxLines = Int.MAX_VALUE,
-                                            overflow = TextOverflow.Clip,
-                                        )
-                                    },
-                                )
+                            TextButton(
+                                enabled = tableSource != null,
+                                onClick = {
+                                    tableSource?.let { source ->
+                                        clipboard.setText(AnnotatedString(source))
+                                        tableCopied = true
+                                    }
+                                },
+                                modifier = Modifier.semantics {
+                                    contentDescription = markdownTableCopyLabel(tableCopied)
+                                    if (tableCopied) stateDescription = "Markdown 表格已复制到剪贴板"
+                                },
+                            ) { Text(markdownTableCopyLabel(tableCopied)) }
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val layoutContent = tableSource ?: model.content
+                            val tableWidth = maxWidth * markdownTableWidthMultiplier(layoutContent)
+                            Box(
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                                    .semantics { contentDescription = MARKDOWN_TABLE_SCROLL_DESCRIPTION },
+                            ) {
+                                Box(Modifier.width(tableWidth)) {
+                                    MarkdownTable(
+                                        content = model.content,
+                                        node = model.node,
+                                        style = model.typography.text,
+                                        headerBlock = { content, header, width, style ->
+                                            MarkdownTableHeader(
+                                                content = content,
+                                                header = header,
+                                                tableWidth = width,
+                                                style = style,
+                                                maxLines = Int.MAX_VALUE,
+                                                overflow = TextOverflow.Clip,
+                                            )
+                                        },
+                                        rowBlock = { content, header, width, style ->
+                                            MarkdownTableRow(
+                                                content = content,
+                                                header = header,
+                                                tableWidth = width,
+                                                style = style,
+                                                maxLines = Int.MAX_VALUE,
+                                                overflow = TextOverflow.Clip,
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
