@@ -75,5 +75,6 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 ## 2026-12-27 continued sprint
 
 - Latest changes since `62650ac`: iOS document picker multi-select; OAuth redirect URI validation; Markdown escaped-pipe, long-link preview, and long-token table sizing fixes; last text-only prompt edit-and-regenerate with branch preservation; staged attachment removal. Root wired eligible chat editing and OAuth draft validation.
+- OAuth pending transaction can now be cancelled explicitly; iOS scene return cancels a still-pending transaction when no deep-link callback arrived, while URL callback delivery is protected from that cancellation race.
 - New common tests are not yet verified: local Gradle fails before configuration because `native-platform.dll` cannot load. Prior `231/231` is an older batch only. ARM64 #41 (`52105356856`) is queued for `62650ac`; it does not contain these later changes.
 - Follow-up: run latest common JVM lane when the Windows Gradle native runtime is available, then schedule one ARM64 workflow on the coherent current commit. Keep chat edit limited to a final adjacent USER→ASSISTANT pair until tool-round edit semantics are modeled.

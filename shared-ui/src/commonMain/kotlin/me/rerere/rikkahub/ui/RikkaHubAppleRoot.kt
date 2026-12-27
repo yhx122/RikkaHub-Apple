@@ -95,6 +95,7 @@ import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
+import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderDraft
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderValidation
@@ -496,19 +497,24 @@ private fun ProviderPanel(
     var oauthScope by remember(selected?.id) { mutableStateOf(selected?.oauth?.scope.orEmpty()) }
     var oauthResources by remember(selected?.id) { mutableStateOf(selected?.oauth?.resources?.joinToString(", ").orEmpty()) }
     var oauthClientSecret by remember(selected?.id) { mutableStateOf("") }
+    var oauthPending by remember(selected?.id) { mutableStateOf(false) }
     var configuredOAuthSecret by remember(selected?.id) {
         mutableStateOf(selected?.let { vault.getSecret(it.id, "oauthClientSecret") != null } == true)
     }
     var status by remember { mutableStateOf<String?>(if (loadFailed) "提供方配置无法读取；请先检查本地设置文件。" else null) }
     LaunchedEffect(oauthResult) {
-        if (oauthResult != null) status = when (oauthResult) {
-            OAuthFlowResult.Stored -> "OAuth 授权成功，令牌已安全保存。"
-            OAuthFlowResult.StateMismatch -> "OAuth 回调 state 不匹配；请重新授权。"
-            OAuthFlowResult.ProviderRejected -> "OAuth 提供方拒绝了授权。"
-            OAuthFlowResult.InvalidCallback -> "OAuth 回调无效或已处理。"
-            OAuthFlowResult.TokenExchangeFailed -> "OAuth token exchange 失败；请检查端点和客户端配置。"
-            OAuthFlowResult.SecureStoreFailed -> "OAuth 令牌无法安全写入设备。"
-            null -> null
+        if (oauthResult != null) {
+            oauthPending = false
+            status = when (oauthResult) {
+                OAuthFlowResult.Cancelled -> "OAuth 授权已取消。"
+                OAuthFlowResult.Stored -> "OAuth 授权成功，令牌已安全保存。"
+                OAuthFlowResult.StateMismatch -> "OAuth 回调 state 不匹配；请重新授权。"
+                OAuthFlowResult.ProviderRejected -> "OAuth 提供方拒绝了授权。"
+                OAuthFlowResult.InvalidCallback -> "OAuth 回调无效或已处理。"
+                OAuthFlowResult.TokenExchangeFailed -> "OAuth token exchange 失败；请检查端点和客户端配置。"
+                OAuthFlowResult.SecureStoreFailed -> "OAuth 令牌无法安全写入设备。"
+                null -> null
+            }
         }
     }
 
@@ -803,13 +809,21 @@ private fun ProviderPanel(
                                 )
                                 oauthRegistry.register(flow)
                                 uriHandler.openUri(flow.authorizationUrl)
+                                oauthPending = true
                                 status = "已打开系统浏览器；完成授权后会自动保存令牌。"
                             } catch (_: Exception) {
                                 oauthRegistry.clear()
+                                oauthPending = false
                                 status = "无法启动 OAuth 授权；请检查端点和回调配置。"
                             }
                         },
                     ) { Text("开始 OAuth 授权") }
+                    if (oauthPending) {
+                        TextButton(
+                            enabled = interactionEnabled,
+                            onClick = { oauthRegistry.cancel() },
+                        ) { Text("取消授权") }
+                    }
                     if (selected != null && configuredOAuthSecret) {
                         TextButton(
                             enabled = interactionEnabled,
@@ -871,12 +885,7 @@ private fun ChatPanel(
     onAssistants: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
-    val selectedMessages = snapshot.conversation.selectedMessages
-    val latestUserMessageId = selectedMessages.takeIf { messages ->
-        messages.size >= 2 &&
-            messages[messages.lastIndex].role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT &&
-            messages[messages.lastIndex - 1].role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER
-    }?.get(selectedMessages.lastIndex - 1)?.id
+    val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
     var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
