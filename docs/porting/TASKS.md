@@ -118,3 +118,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Shared JVM suite passed **307/307** at `b610334`.
 - [ ] Push current local commits; #46 is already queued at older pushed SHA `5c8c9da`.
 - [ ] Verify a current-tip ARM64 build after #46 releases capacity; run Android host rollback tests and native/device validation.
+
+## Latest integration — 2026-12-27
+
+- [x] Confirmed regenerate action added for user messages; web-search tool registry follows the saved assistant conversation setting.
+- [x] Capsule import review includes useful safe error text and rollback across cancellation.
+- [x] Shared JVM suite **309/309 passed**; Native and device validation remain open.
+- [ ] Push `12e6d16` batch and obtain a latest-tip free ARM64 build after queued #46 releases capacity.

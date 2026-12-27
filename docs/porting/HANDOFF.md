@@ -259,3 +259,10 @@
 - Shared JVM suite at `b610334`: **307/307 passed**, 0 failures/errors. This does not verify Native compilation, iPad layout, Apple pickers or device behavior.
 - ARM64 #46 (`52118799747`) was accepted and queued for pushed SHA `5c8c9da` using free `macos-26`. It predates local attachments updates; do not attribute its result to `b610334`. Avoid dispatching another runner while #46 remains queued/running.
 - Next: commit/push the current verified attachments batch, check #46 when useful, and run the next free ARM64 build once on the pushed current tip. Android host rollback coverage still needs Android host test execution.
+
+## Latest integration — 2026-12-27
+
+- Local tip `12e6d16` adds direct confirmed regenerate for an unchanged user message, preserving existing attachments/branch semantics and disabling the action while generation runs. `f9b13bf` now honors the assistant web-search setting by withholding only `search_web`/`scrape_web` definitions when disabled.
+- Capsule review now maps validation failures to safe Chinese feedback and guarantees staged-file rollback through cancellation using `NonCancellable` cleanup. New review previews show filtered document names and media counts.
+- Shared JVM suite is **309/309 passed**, 0 failures/errors at this source state. The suite does not compile Compose Native root/message UI or Kotlin/Native picker/rollback interop.
+- These commits are local ahead of `origin/main`; #46 remains queued at `5c8c9da`. Push this batch and wait for #46 capacity to clear before another ARM64 dispatch.

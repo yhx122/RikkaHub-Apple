@@ -218,3 +218,8 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 - `b610334`: shared JVM suite **307/307 passed**, 0 failures/errors.
 - #46 (`52118799747`) was accepted/queued on free `macos-26` for SHA `5c8c9da`. Current unpushed commits are not covered. Wait until this run releases capacity before dispatching the next current-tip build.
+
+### Latest integration — 2026-12-27
+
+- Shared JVM suite: **309/309 passed**, 0 failures/errors at current local batch.
+- #46 remains queued at `5c8c9da`; current changes through `12e6d16` are not in that run. Push the batch, then dispatch a current-tip `macos-26` build after the queued runner finishes.

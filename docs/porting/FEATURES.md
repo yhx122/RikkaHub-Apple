@@ -86,3 +86,10 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 
 - **Capsule import:** review shows sanitized document names and image/audio/video counts. If preview fails partway, staged files are rolled back, stale review state is cleared, and the user can retry.
 - **Verification:** shared JVM suite passed 307/307 at `b610334`. #46 targets pushed `5c8c9da`, not these attachment changes. Apple Native and device status remains pending.
+
+## Latest integration — 2026-12-27
+
+- **Chat:** user messages have a separate confirmed regenerate action that preserves message parts and old answer alternatives.
+- **Provider:** disabling assistant web search now removes web search/scrape tools while preserving unrelated tools.
+- **Import:** safe localized validation feedback and cancellation-safe rollback complete the current review flow improvements.
+- **Verification:** 309/309 shared JVM tests pass; Apple Native build is still pending.
