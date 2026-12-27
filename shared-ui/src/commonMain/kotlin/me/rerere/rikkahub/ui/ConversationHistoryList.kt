@@ -87,7 +87,7 @@ fun ConversationHistoryList(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = enabled,
-            label = { Text("搜索会话标题") },
+            label = { Text("搜索标题或消息") },
         )
         LazyColumn(modifier = Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             sections.forEach { section ->
