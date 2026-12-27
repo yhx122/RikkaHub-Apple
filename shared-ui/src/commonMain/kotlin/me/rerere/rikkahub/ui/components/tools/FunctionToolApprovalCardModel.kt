@@ -10,6 +10,8 @@ data class FunctionToolApprovalCardModel(
     val callId: String,
     val toolName: String,
     val readableInput: String,
+    val outputLabel: String?,
+    val readableOutput: String?,
     val statusLabel: String,
     val showDecisionButtons: Boolean,
     val decisionButtonsEnabled: Boolean,
@@ -18,15 +20,25 @@ data class FunctionToolApprovalCardModel(
         fun from(tool: ChatPart.Tool, isGenerating: Boolean): FunctionToolApprovalCardModel {
             val status = when (tool.approval) {
                 ToolApproval.PENDING -> "等待审批"
-                ToolApproval.APPROVED -> "已批准"
+                ToolApproval.APPROVED -> when {
+                    tool.output != null -> "已批准 · 已完成"
+                    isGenerating -> "已批准 · 执行中"
+                    else -> "已批准 · 未返回结果"
+                }
                 ToolApproval.DENIED -> "已拒绝"
-                ToolApproval.AUTO -> "自动执行"
+                ToolApproval.AUTO -> when {
+                    tool.output != null -> "自动执行 · 已完成"
+                    isGenerating -> "自动执行 · 执行中"
+                    else -> "自动执行 · 未返回结果"
+                }
             }
             val pending = tool.approval == ToolApproval.PENDING
             return FunctionToolApprovalCardModel(
                 callId = tool.callId,
                 toolName = tool.name,
                 readableInput = prettyPrintJson(tool.inputJson),
+                outputLabel = tool.output?.let { "工具结果" },
+                readableOutput = tool.output?.ifEmpty { "（工具返回了空结果）" },
                 statusLabel = status,
                 showDecisionButtons = pending,
                 decisionButtonsEnabled = pending && !isGenerating,

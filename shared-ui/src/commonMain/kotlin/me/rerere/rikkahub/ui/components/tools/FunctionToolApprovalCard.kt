@@ -33,6 +33,12 @@ fun FunctionToolApprovalCard(
                 Text(model.readableInput, style = MaterialTheme.typography.bodySmall)
             }
             Text(model.statusLabel, style = MaterialTheme.typography.labelMedium)
+            model.readableOutput?.let { output ->
+                Text(model.outputLabel ?: "工具结果", style = MaterialTheme.typography.labelMedium)
+                SelectionContainer {
+                    Text(output, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (model.showDecisionButtons) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(

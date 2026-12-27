@@ -29,9 +29,9 @@ class FunctionToolApprovalCardModelTest {
     @Test
     fun terminalStatesDoNotOfferDecisionButtonsAndKeepInvalidInputVisible() {
         for ((approval, label) in listOf(
-            ToolApproval.APPROVED to "已批准",
+            ToolApproval.APPROVED to "已批准 · 未返回结果",
             ToolApproval.DENIED to "已拒绝",
-            ToolApproval.AUTO to "自动执行",
+            ToolApproval.AUTO to "自动执行 · 未返回结果",
         )) {
             val model = FunctionToolApprovalCardModel.from(
                 ChatPart.Tool("call", "tool", "invalid input", approval = approval),
@@ -40,6 +40,37 @@ class FunctionToolApprovalCardModelTest {
             assertEquals(label, model.statusLabel)
             assertFalse(model.showDecisionButtons)
             assertEquals("invalid input", model.readableInput)
+            assertEquals(null, model.readableOutput)
+            assertEquals(null, model.outputLabel)
         }
+    }
+
+    @Test
+    fun approvedAndAutomaticToolsExposeSelectableResultText() {
+        val approved = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool("call", "tool", "{}", output = "written", approval = ToolApproval.APPROVED),
+            isGenerating = false,
+        )
+        val automaticEmpty = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool("call-auto", "tool", "{}", output = "", approval = ToolApproval.AUTO),
+            isGenerating = false,
+        )
+
+        assertEquals("工具结果", approved.outputLabel)
+        assertEquals("written", approved.readableOutput)
+        assertEquals("已批准 · 已完成", approved.statusLabel)
+        assertEquals("（工具返回了空结果）", automaticEmpty.readableOutput)
+        assertEquals("自动执行 · 已完成", automaticEmpty.statusLabel)
+    }
+
+    @Test
+    fun approvedWithoutResultReportsExecutionWhenGenerationIsActive() {
+        val model = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool("call", "tool", "{}", approval = ToolApproval.APPROVED),
+            isGenerating = true,
+        )
+
+        assertEquals("已批准 · 执行中", model.statusLabel)
+        assertEquals(null, model.readableOutput)
     }
 }
