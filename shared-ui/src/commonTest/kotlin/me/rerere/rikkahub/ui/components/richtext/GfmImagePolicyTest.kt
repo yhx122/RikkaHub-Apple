@@ -36,6 +36,12 @@ class GfmImagePolicyTest {
         assertEquals("图片无法显示", markdownImageFallbackText("  "))
     }
 
+    @Test
+    fun failedRemoteImageShowsAltTextInVisibleFallback() {
+        assertEquals("图片加载失败：A chart", markdownImageLoadFailureText("A chart"))
+        assertEquals("图片加载失败", markdownImageLoadFailureText("  "))
+    }
+
     private fun findImageNode(node: org.intellij.markdown.ast.ASTNode): org.intellij.markdown.ast.ASTNode? {
         if (node.type == MarkdownElementTypes.IMAGE) return node
         return node.children.firstNotNullOfOrNull(::findImageNode)

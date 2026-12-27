@@ -87,6 +87,7 @@ import me.rerere.rikkahub.ui.components.richtext.gfmTextColorSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownImageSource
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownImageUri
 import me.rerere.rikkahub.ui.components.richtext.markdownImageFallbackText
+import me.rerere.rikkahub.ui.components.richtext.markdownImageLoadFailureText
 import me.rerere.rikkahub.ui.components.richtext.CitationDecoration
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import ru.wertik.orcex.layout.MathLayoutEngine
@@ -429,10 +430,19 @@ private fun ChatMarkdownImage(content: String, node: org.intellij.markdown.ast.A
         )
         return
     }
+    var loadFailed by remember(source.url) { mutableStateOf(false) }
+    if (loadFailed) {
+        Text(
+            markdownImageLoadFailureText(source.altText),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     AsyncImage(
         model = source.url,
         contentDescription = source.altText.takeIf(String::isNotBlank) ?: "Markdown 图片",
         contentScale = ContentScale.Fit,
+        onError = { loadFailed = true },
         modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(RoundedCornerShape(12.dp)),
     )
 }

@@ -13,6 +13,9 @@ internal fun isSafeMarkdownImageUri(uri: String): Boolean {
 
 internal fun markdownImageFallbackText(altText: String): String = altText.takeIf(String::isNotBlank) ?: "图片无法显示"
 
+internal fun markdownImageLoadFailureText(altText: String): String =
+    altText.takeIf(String::isNotBlank)?.let { "图片加载失败：$it" } ?: "图片加载失败"
+
 internal fun markdownImageSource(content: String, node: ASTNode): GfmImageSource? {
     if (node.startOffset < 0 || node.endOffset < node.startOffset || node.endOffset > content.length) return null
     val imageNode = if (node.type == MarkdownElementTypes.IMAGE) node else {
