@@ -224,3 +224,11 @@
 - Shared JVM harness passed **272/272** after the latest Exa metadata mapping. This does not establish Native/Xcode or device validation.
 - ARM64 workflow #43 (`52109895073`) failed during iOS Simulator UI tests; framework link and IPA packaging did not start. Its source was `27634c3`, before this batch. Dispatch one build for the pushed coherent batch.
 - Speech partial/final updates replace the same draft suffix, cancellation leaves the draft unchanged, errors are recoverable, and generation disables the action. Apple/Android target compilation and device behavior remain unverified.
+
+## 2026-12-27 integration checkpoint — ARM64 #45
+
+- `origin/main` is now `782bb64`. After #44 surfaced `shared-ui:compileKotlinIosSimulatorArm64` diagnostics, committed targeted fixes for Markdown renderer API use (`b2b4ba3`), iOS Foundation/Speech interop (`bc4d120`, `a139dcf`), shared UI imports/scopes (`6486a39`), and image/color parsing (`3e5dd8b`). Native interop still needs CI verification, especially remaining Speech enum and document popover bindings.
+- User-visible chat/UI updates: one-tap message copy (`fa282f1`) and hiding branch controls unless there are multiple alternatives (`782bb64`). Provider model discovery now filters by ID/name and sorts case-insensitively (`0af646a`, `2f56f2e`).
+- Shared JVM harness: **294/294 passed** at `782bb64` (JDK 25, Gradle 9.6.0). This does not compile iOS Native/CMP or verify devices.
+- Free ARM64 run #45 (`52114825389`, `macos-26`) was accepted and queued for SHA `fa282f1`; it predates the branch-control and model sorting commits. Do not start another run until #45 finishes or capacity is clear. #44 (`52111759692`, SHA `cfc44db`) failed in shared UI simulator tests before framework/IPA.
+- Current high-priority follow-up: validate the newest iOS UI/interop batch in a single ARM64 run; preserve non-text message parts during edit-and-regenerate; continue Provider, attachment import, and rich-message parity. LaTeX rendering, full document parsers, complete Provider CRUD/OAuth validation, MCP/Agent/Workspace/Terminal/SSH/Git, and device acceptance remain incomplete.

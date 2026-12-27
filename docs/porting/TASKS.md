@@ -86,3 +86,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - P9: OAuth Bearer precedence is tested for OpenAI-compatible and Anthropic; Gemini generic API auth remains `x-goog-api-key`. Exa `search_web` and `scrape_web` are registered as read-only automatic Function Tools with structured result metadata. Real API and Native verification remain pending.
 - OAuth redirect validation rejects custom-scheme URIs with an empty literal authority even if Ktor parses the first path segment as a host.
 - #43 (`52109895073`, source `27634c3`) failed in the iOS Simulator UI test step; framework link and IPA packaging did not run. Latest-source ARM64 verification is pending.
+
+## Current sprint status — `782bb64`
+
+- **P6 chat/BetterText:** direct message copy and branch control visibility now match Android behavior. GFM image alt extraction and plain-text color scanning have shared coverage. Native Compose compile/visual parity remains unverified; LaTeX remains incomplete.
+- **P7 attachments/speech:** native media actions and speech capture exist in source; recent interop fixes are awaiting ARM64 compilation. Import/export and Android data migration still need complete platform validation and Room restore.
+- **P9 Provider:** discovered models can be case-insensitively filtered by name/ID and stably sorted; selecting one uses the existing profile save path. OAuth token refresh and tool transport common code are implemented, while full Provider CRUD, live service auth and Native verification remain incomplete.
+- **Verification:** 294/294 shared JVM tests passed at `782bb64`. ARM64 #45 is queued at `fa282f1`, so it does not include the last two commits. No simulator UI, framework, IPA or device result is claimed for the current tip.

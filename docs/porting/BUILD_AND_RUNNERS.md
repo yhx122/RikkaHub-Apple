@@ -196,3 +196,9 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Run `52109895073` (#43) executed on free `macos-26` ARM64 at SHA `27634c3`. The shared core iOS Simulator step completed; the shared UI iOS Simulator test step failed. Framework and unsigned IPA steps did not start. This was before the current batch; do not treat it as verification of newer code.
 - Current Windows JVM lane at local `dbe0191` passed 272/272 with JDK `D:\App\jdk-25.0.2`, Gradle 9.6.0, offline dependency cache. This verifies common/JVM code only.
 - Current batch is ready for one ARM64 build after push. It includes native Speech/AVAudioEngine iOS code and therefore needs Kotlin/Native, simulator, framework, Xcode app, and IPA results before platform claims.
+
+### ARM64 run #44 and current tip
+
+- #44 (`52111759692`, `cfc44db`, `macos-26`) completed core simulator tests, then failed in `:shared-ui:compileKotlinIosSimulatorArm64`; it produced no shared UI test pass, framework, Xcode app, or IPA. First errors covered `ChatMarkdown.kt`, history/root/dialog scopes/imports, Foundation/Speech interop, and related CMP components.
+- Targeted fixes are committed through `782bb64`. Full shared JVM suite passed **294/294**, but does not validate Kotlin/Native or Compose iOS compilation.
+- #45 (`52114825389`) was manually requested on free `macos-26` and visibly accepted/queued for SHA `fa282f1`. It does not include `2f56f2e` or `782bb64`. Wait for this run to finish before using the next free runner; then dispatch one run for the current tip if needed.

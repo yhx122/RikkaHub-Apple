@@ -59,3 +59,10 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **Provider/search:** OAuth Bearer takes precedence for OpenAI-compatible and Anthropic profiles; Gemini generic API auth remains API-key based. Exa search and scrape are wired to FunctionToolRegistry as read-only automatic tools with structured result metadata. 272/272 shared JVM tests passed; real API and Native verification pending.
 - **OAuth settings:** literal URI authority is validated before the Ktor parsed host, preventing empty-authority custom schemes from being accepted.
 - Overall migration remains partial. PDF/DOCX/PPTX/EPUB parsers, TTS, media generation, MCP/Agent/Skills runtime, Workspace/Terminal/Shell/SSH/Git, and real-device acceptance remain outstanding.
+
+## Current sprint checkpoint — `782bb64`
+
+- **Chat UI:** added direct copy alongside select-and-copy; reasoning remains excluded by the existing copy policy. Branch navigation is hidden when there are zero or one alternatives. Editing multimodal messages is under implementation so non-text parts can be retained.
+- **Provider:** model discovery supports name/model-ID filtering, hit/empty-state feedback and stable case-insensitive ID order. Shared interaction tests pass; Native screen and live Provider connection are pending.
+- **BetterText:** Markdown image labels and plain-text color swatches now preserve parsed source semantics; common tests pass. iOS renderer compilation is awaiting ARM64 validation; formula rendering is not complete.
+- Overall migration remains partial; JVM tests do not establish Apple platform builds or device behavior.
