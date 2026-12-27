@@ -4,7 +4,7 @@
 
 最新验收优先于历史阶段描述。P2–P5 的编译阻塞已在 #32（81fbfd1）解除，26 项模拟器测试全过，聊天切片 IPA 已下载。P7-schema 后续 e040bfa 仅 JVM 验证。下一步关注真实服务、设备、原版导入和渲染接入。
 
-2026-12-27 进度：当前集成 shared JVM suite 114/114 通过。新增 Android backup attachment resolver→capsule exporter/importer round-trip、conversation draft 持久化、OAuth PKCE/授权 URL/token exchange/state callback coordinator、allowlist Function Tool Registry、document attachment builder/staged store bridge、消息 model/branch/usage UI helper。远端 main 为 `1cc4cf0`；#35 已对其派发至免费 `macos-26`，构建期间继续本地开发。#33 是旧 HEAD 成功，#34 是旧 HEAD 取消；均不验证 #35 的代码状态。
+2026-12-27 进度：当前集成 shared JVM suite 114/114 通过。新增 Android backup attachment resolver→capsule exporter/importer round-trip、conversation draft 持久化、OAuth PKCE/授权 URL/token exchange/state callback coordinator、allowlist Function Tool Registry、document attachment builder/staged store bridge、消息 model/branch/usage UI helper。#35 已对 `1cc4cf0` 派发至免费 `macos-26`；该 run 不含后续 `e6fbc70` staged bridge。桥接提交待推送并纳入下一批 ARM64 验收。#33 是旧 HEAD 成功，#34 是旧 HEAD 取消。
 
 | ID | 任务 | 依赖 | 当前状态 | 完成证据 |
 |---|---|---|---|---|
