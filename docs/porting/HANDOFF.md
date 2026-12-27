@@ -237,3 +237,10 @@
 
 - Android parity fix: edit-and-regenerate now retains image/document/audio/video parts and their order; attachment-only user messages are editable. Assistant, reasoning-only, and tool-result edits remain rejected.
 - `EditableMessageTest`: **5/5 passed** with the repository Gradle 9.6.0 harness and JDK 25. No Native or device result is implied.
+
+## 2026-12-27 sprint update — `f884f88`
+
+- Latest pushed tip includes capsule-path policy parity, encoded Apple replacement URIs, import review summaries, pending attachment accessibility, OAuth saved-profile gating, Markdown image failure labels, and expanded code-block state announcements.
+- Full shared JVM suite: **303/303 passed** (JDK 25, Gradle 9.6.0). A separate Android host rollback regression test was added for persistence failure/cancellation; `androidHostTest` did not produce output within 60 seconds and was stopped, so that test is still unverified.
+- ARM64 #45 (`52114825389`) remains queued on `macos-26` for `fa282f1`, not current `f884f88`. Keep developing while queued; use one latest-tip ARM64 run only after #45 completes or capacity is available.
+- Current source preserves image/document/audio/video parts when editing a user message. Provider OAuth does not have Android provider token-auth-method metadata; Android’s `tokenEndpointAuthMethod` applies to dynamic client registration, which this app does not implement.

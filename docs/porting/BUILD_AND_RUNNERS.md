@@ -204,3 +204,6 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - #45 (`52114825389`) was manually requested on free `macos-26` and visibly accepted/queued for SHA `fa282f1`. It does not include `2f56f2e` or `782bb64`. Wait for this run to finish before using the next free runner; then dispatch one run for the current tip if needed.
 
 - After #45 was queued on `fa282f1`, current source advanced to `f113bc9`; its new multimodal message editing tests passed locally 5/5. Do not attribute this code to #45.
+
+- Latest pushed SHA is `f884f88`. Shared JVM suite passed **303/303**. The added `AndroidConversationCapsuleFileStoreTest` rollback cases did not run: `:shared-core:androidHostTest` showed no output for 60 seconds on Windows and was stopped.
+- #45 remains queued at `fa282f1` on free `macos-26`; it predates interop fixes and current attachments/import/BetterText/assistant changes. Framework, Xcode app, IPA and current-source simulator status remain unverified.

@@ -95,3 +95,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - **Verification:** 294/294 shared JVM tests passed at `782bb64`. ARM64 #45 is queued at `fa282f1`, so it does not include the last two commits. No simulator UI, framework, IPA or device result is claimed for the current tip.
 
 - **Chat edit:** multimodal edits retain image/document/audio/video parts in order; attachment-only user messages can be edited. `EditableMessageTest` passed 5/5. iOS UI validation remains pending.
+
+## Current sprint update — `f884f88`
+
+- Attachment import review reports all branch message counts and staged attachment counts; selected/importable/conflict/unimportable totals are visible without changing import transaction behavior. Android/iOS local resolver roots now include capsule-private attachments and use strict canonical descendant checks.
+- Capsule failure/cancellation rollback has new Android host regression coverage, but `:shared-core:androidHostTest` hung without output on this Windows environment and remains unverified.
+- Rich-message UI now has image-load fallback text, code-block remaining-line/state announcements, and multimodal edit retention. OAuth launch is blocked when the edited OAuth profile differs from the saved one or a flow is pending.
+- Shared JVM suite passed 303/303. ARM64 #45 remains queued for older SHA `fa282f1`; no current-tip Native or device result is claimed.

@@ -68,3 +68,10 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - Overall migration remains partial; JVM tests do not establish Apple platform builds or device behavior.
 
 - **Chat editing:** CMP edit-and-regenerate preserves non-text attachments in their original order and supports attachment-only user messages. Focused common tests passed 5/5; Native UI validation is pending.
+
+## Current feature checkpoint — `f884f88`
+
+- **Attachments:** capsule roots are accepted across platforms under strict canonical path checks. Import review exposes message/attachment and conflict counts. iOS replacement URIs are percent-encoded. Persistence-failure/cancellation rollback tests were added for Android, but Android host tests have not completed in this environment.
+- **Chat/BetterText:** multimodal user-message edit retains attachment parts; direct copy and code-block collapse state announce useful VoiceOver feedback; Markdown image failures display alt text. Common/JVM checks passed; Apple renderer and device validation remain pending.
+- **Provider/OAuth:** stale unsaved OAuth settings cannot launch authorization, and duplicate pending starts are disabled. No unsupported authentication-method fields were added because Android only uses that metadata for dynamic registration.
+- Overall migration remains partial and is not device-verified.
