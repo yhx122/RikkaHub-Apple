@@ -7,7 +7,7 @@ internal fun markdownTaskCheckboxState(content: String, node: ASTNode): Boolean?
     val start = node.startOffset
     val end = node.endOffset
     if (start < 0 || end < start || end > content.length) return null
-    return when (content.substring(start, end).trim().removePrefix("[").removeSuffix("]").lowercase()) {
+    return when (content.substring(start, end).trim().removePrefix("[").removeSuffix("]").trim().lowercase()) {
         "x" -> true
         "" -> false
         else -> null
