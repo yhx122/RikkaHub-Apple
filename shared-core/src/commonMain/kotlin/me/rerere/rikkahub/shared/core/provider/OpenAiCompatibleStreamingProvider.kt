@@ -8,6 +8,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.flow.Flow
@@ -178,7 +179,9 @@ class OpenAiCompatibleStreamingProvider(
         if (request.reasoningLevel != ReasoningLevel.AUTO) {
             put("reasoning_effort", request.reasoningLevel.effort)
         }
-        if (request.includeUsage) {
+        // Android's OpenAI provider omits stream_options for Mistral, whose
+        // Chat Completions endpoint rejects that field.
+        if (request.includeUsage && Url(request.baseUrl).host.lowercase() != "api.mistral.ai") {
             put("stream_options", buildJsonObject { put("include_usage", true) })
         }
         request.temperature?.let { put("temperature", it) }

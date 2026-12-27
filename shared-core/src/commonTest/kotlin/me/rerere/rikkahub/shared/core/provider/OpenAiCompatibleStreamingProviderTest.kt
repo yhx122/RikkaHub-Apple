@@ -71,6 +71,35 @@ class OpenAiCompatibleStreamingProviderTest {
     }
 
     @Test
+    fun omitsUsageStreamOptionForMistralCompatibility() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            val mistral = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.mistral.ai/v1",
+                    apiKey = null,
+                    model = "mistral-large-latest",
+                    messages = emptyList(),
+                    includeUsage = true,
+                ),
+            )
+            val other = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://proxy.example.test/v1",
+                    apiKey = null,
+                    model = "compatible-model",
+                    messages = emptyList(),
+                    includeUsage = true,
+                ),
+            )
+
+            assertEquals(null, mistral["stream_options"])
+            assertEquals("true", other["stream_options"]!!.jsonObject["include_usage"]!!.jsonPrimitive.content)
+        } finally { client.close() }
+    }
+
+    @Test
     fun encodesValidatedLocalTextDocumentWithFilenameAndContent() {
         val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
         try {
