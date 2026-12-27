@@ -1,0 +1,57 @@
+package me.rerere.rikkahub.shared.core.assistant
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+
+class AssistantConfigSnapshotTest {
+    @Test
+    fun androidAssistantAndConversationConfigRoundTripKeepsKnownAndUnknownFields() {
+        val source = """{
+            "assistant": {
+                "id": "5ecb9a72-1952-4a48-8d32-5674204150a0",
+                "chatModelId": "eb34f370-e369-423b-9a39-0d948bf576a2",
+                "name": "Research",
+                "systemPrompt": "Use sources",
+                "temperature": 0.4,
+                "topP": null,
+                "contextMessageLimit": 24,
+                "streamOutput": true,
+                "enableMemory": true,
+                "customHeaders": [{"name":"X-Test","value":"stored elsewhere"}],
+                "enabledSkills": ["review"],
+                "futureAssistantField": {"mode":"preserve","count":2}
+            },
+            "conversationConfig": {
+                "chatModelId": "eb34f370-e369-423b-9a39-0d948bf576a2",
+                "reasoningLevel": "high",
+                "enableWebSearch": true,
+                "builtInSearch": false,
+                "mcpServers": ["2ed47c8a-47be-44f8-a7d2-885581dba017"],
+                "workspaceId": null,
+                "enabledSkills": ["review"],
+                "futureConfigField": ["keep", "all"]
+            }
+        }""".trimIndent()
+
+        val decoded = AssistantConfigSnapshot.decode(source)
+        val encoded = Json.parseToJsonElement(decoded.encode()).jsonObject
+        val original = Json.parseToJsonElement(source).jsonObject
+
+        assertEquals(original, encoded)
+        assertEquals("Research", encoded["assistant"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("high", encoded["conversationConfig"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals(
+            "preserve",
+            encoded["assistant"]!!.jsonObject["futureAssistantField"]!!.jsonObject["mode"]!!.jsonPrimitive.content,
+        )
+    }
+
+    @Test
+    fun missingAssistantObjectIsRejected() {
+        assertFails { AssistantConfigSnapshot.decode("{\"conversationConfig\":{}}") }
+    }
+}
