@@ -14,8 +14,8 @@
 | 图片/视频生成及其他媒体功能 | 保留 | `mediagen/`、`app/` | 尚未移植 |
 | Function Calling | 保留 | `ai/`、`app/`；需按实际调用链逐项映射 | OpenAI-compatible 工具协议已有基础；Anthropic/Gemini 原生 tool schema、历史 tool call/result 编码与流式调用事件有 JVM 覆盖。新增显式 allowlist FunctionToolRegistry：按工具名路由、拒绝未知名/非对象参数/handler 异常，不执行任意脚本。Agent 执行与用户权限循环仍未完成。 |
 | Agent 自主执行 | 保留；执行循环与权限/平台能力适配分层 | `app/`、`workspace/`、工具调用代码待定位 | 尚未移植；实际存在性和边界待源码定位 |
-| MCP 客户端与服务器管理 | 保留 | `mcp` Gradle dependency、`app/` | 尚未移植 |
-| Skills 技能系统 | 保留 | `app/` 配置和工具链待定位 | 尚未移植；源码位置待定位 |
+| MCP 客户端与服务器管理 | 保留 | `mcp` Gradle dependency、`app/` | shared-core 已有显式 MCP session/authorization boundary 到 FunctionToolRegistry 的适配契约和 JVM tests；连接状态机、OAuth、server CRUD、平台授权 UI、资源内容落地和实际客户端仍未移植。 |
+| Skills 技能系统 | 保留 | Android `data/skills/SkillFrontmatterParser.kt`、`SkillValidator.kt`；shared `skills/SkillFrontmatter.kt` | shared-core 有 SKILL.md scalar YAML frontmatter parser 和 Android name/path validation；支持 folded description、compatibility、引用字符串、duplicate key 拒绝及 extra scalar metadata 保留。文件存储/导入、启用配置、Skills/Agent 执行与 UI 尚未移植。 |
 | SSH、Terminal、Shell、Git、Workspace、文件编辑 | 保留 | `terminal/`、`workspace/`、`app/` | 尚未移植；需适配 iOS 沙盒和进程边界 |
 | 备份、恢复、知识库和自动化任务 | 保留 | `app/`、`document/`、`workspace/`；待逐项定位 | Apple 会话库首次加载旧 primary 快照时保留原文件并建立新库，损坏数据拒绝覆盖。Android Room 行只读校验，未连库；capsule unknown row fields 以原字段名 round-trip，不泄漏内部包装字段。全量导入、导出、恢复、知识库和自动化待做。 |
 | iPad 导航、多窗口、窗口尺寸及 Apple 系统交互 | 为 Apple 新增适配 | 新增 CMP/SwiftUI/UIKit 层 | 宽屏双列及窄屏布局均提供会话历史入口。独立窗口状态、Stage Manager、快捷键、触控板与 VoiceOver 待验收。 |
