@@ -36,3 +36,12 @@
 | P3-public | 调度者，发布与 CI | BLOCKERS 全部通过 | 阻塞，维持私有 |
 | P7-schema | 待分配，独占消息模型 | 原版 Conversation、UIMessagePart 夹具，往返保留未知字段 | 待做，不改现有快照 |
 | P6-render | 待分配，shared-ui richtext | 核验 BetterText KMP 依赖，流式文本、链接、公式和选择测试 | 待做 |
+
+### P6-render 路线（基于 Android 源码静态核查）
+
+- 版本在 `gradle/libs.versions.toml`：BetterText BOM `v0.1.6`；Android app 通过 BOM 引入 `text`、`markdown`、`latex`、`highlight` 四个模块。
+- 先核验这些版本是否发布 common/iOS variants；当前 Android catalog 和源码不能证明 Apple target 可解析或 API 可用，不先加 shared-ui 依赖。
+- renderer 入口是 `ui/components/richtext/Markdown.kt` 的 `MarkdownBlock`；`MaterialMarkdown.kt` 负责 Material block/inline 映射，`MarkdownWeb.kt` 是独立 WebView 预览路径。
+- Markdown 还依赖 `HighlightCodeBlock.kt` / `CodeHighlightText.kt`、`MathBlock.kt` 和 `SelectableContent.kt`；按 text → markdown → LaTeX/highlight → selection 分层迁移并逐层编译。
+- 适配点：`citationWidget`、workspace 图片 URL 解析、表格复制/展示和 Android workspace/Coil 资源加载；为 Apple 定义窄平台边界，不复制 Android 实现。
+- 验收覆盖分块与流式 Markdown、GFM 链接/表格、公式、高亮、长文选择及平台图片；依赖缺少 iOS variant 时先记录证据和替代方案，再更新状态。

@@ -114,3 +114,7 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 首次 3a3da42 JVM 测试 26 项中 3 项失败。涉及 ChatConversationTest 的不可变选择断言、推理与正文交错，以及 StreamingChatSessionTest 的取消等待。
 
 修正后 JDK 21 + Gradle 9.6.0 离线重跑 26/26 通过，含 3a3da42 的协议回归。分支测试分别检查原节点和返回副本。正文测试分别检查原片段顺序、无分隔符的流内容和 textContent 的换行投影。停止测试 join 生成任务，避免 backgroundScope 尚未完成取消清理。
+
+[Run #30](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52045728383) ae02343 macos-26。核心、UI 的 compileKotlinIosArm64 已越过旧错误。核心模拟器 20 项中失败 4 项，包括 JVM 首轮的 3 项和 streamDecodesTextAndEmitsOnlyOneFinishEvent（IllegalStateException）。尚在并行链接时被 #31 替代取消，无 IPA。
+
+[Run #31](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047230134) 00af5e3 macos-26。核心模拟器 19/22 通过。三个 MockEngine 流式测试均抛 IllegalStateException，缺少详细堆栈。未运行 UI、Framework、Xcode 或 IPA。

@@ -11,7 +11,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -112,7 +113,7 @@ class OpenAiCompatibleStreamingProvider(
     private val client: HttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
-    fun stream(request: OpenAiCompatibleRequest): Flow<ChatStreamEvent> = flow {
+    fun stream(request: OpenAiCompatibleRequest): Flow<ChatStreamEvent> = channelFlow {
         if (request.model.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
         require(request.baseUrl.startsWith("https://") || request.baseUrl.startsWith("http://")) {
             "Base URL must use HTTP or HTTPS"
@@ -134,27 +135,27 @@ class OpenAiCompatibleStreamingProvider(
                 val line = channel.readUTF8Line() ?: break
                 parser.acceptLine(line)?.let { event ->
                     if (event.data == "[DONE]") {
-                        if (!finished) emit(ChatStreamEvent.Finished(null))
+                        if (!finished) send(ChatStreamEvent.Finished(null))
                         return@execute
                     }
                     decodeEvents(event).forEach {
                         if (it is ChatStreamEvent.Finished) finished = true
-                        emit(it)
+                        send(it)
                     }
                 }
             }
             parser.finish()?.let { event ->
                 if (event.data == "[DONE]") {
-                    if (!finished) emit(ChatStreamEvent.Finished(null))
+                    if (!finished) send(ChatStreamEvent.Finished(null))
                 } else {
                     decodeEvents(event).forEach {
                         if (it is ChatStreamEvent.Finished) finished = true
-                        emit(it)
+                        send(it)
                     }
                 }
             }
         }
-    }
+    }.buffer(0) // Preserve backpressure while sending from the Ktor response context.
 
     internal fun encodeRequestBody(request: OpenAiCompatibleRequest): JsonObject = buildJsonObject {
         put("model", request.model)

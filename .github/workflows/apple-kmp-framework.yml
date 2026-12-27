@@ -179,6 +179,17 @@ jobs:
           lipo -info "$ipa_root/verify/RikkaHubApple"
           shasum -a 256 "$ipa_root/RikkaHub-Apple-unsigned.ipa"
 
+      - name: Preserve simulator test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-simulator-test-reports
+          path: |
+            shared-core/build/test-results/iosSimulatorArm64Test/*.xml
+            shared-ui/build/test-results/iosSimulatorArm64Test/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Preserve Xcode build log
         if: always()
         uses: actions/upload-artifact@v4

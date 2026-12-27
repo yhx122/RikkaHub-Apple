@@ -2,7 +2,13 @@
 
 更新日期：2026-12-27
 
-源码基线：`9e2bd6d`；本次 HEAD 是仅含交接文档的后续提交
+## 当前开发检查点
+
+- 从 3af9426 继续。先看 `git status -sb`、最新 Actions 及 BUILD_AND_RUNNERS.md 尾部。ae02343 修复 URL 并增加原版分支与富文本辅助逻辑。3a3da42 修正混合 usage 事件。00af5e3 引入独立 JVM 测试和分段 CI。Windows JDK 21 已验证 26/26。
+- 公开已授权但因内置试用密钥与资产授权问题保持 private，见 BLOCKERS.md。不得为节约额度直接公开。
+- 任务按 TASKS.md 末尾认领，模块边界与迁移约束见 ARCHITECTURE.md。本轮 3 个 GPT-6 Luna 子会话并行，文件互斥，调度者负责接口、构建与集成。
+- 真实 API、设备聊天未验收。#25 仅证明旧构建启动。以下历史段落中的“当前”和“最新”均指 3af9426。
+
 仓库：[`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)，private，branch `main`
 
 ## 1. 项目使命与边界（以下为 3af9426 历史交接）
