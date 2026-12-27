@@ -125,3 +125,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Capsule import review includes useful safe error text and rollback across cancellation.
 - [x] Shared JVM suite **309/309 passed**; Native and device validation remain open.
 - [ ] Push `12e6d16` batch and obtain a latest-tip free ARM64 build after queued #46 releases capacity.
+
+## Integration checkpoint — 2026-12-27
+
+- [x] Shared JVM suite passed **312/312** at `a30b13f`.
+- [x] Confirmed final assistant-answer regeneration and collapsed reasoning; 401-triggered OAuth refresh/retry; picker cleanup/partial failure feedback; MIME and capsule byte-budget parity.
+- [ ] Wait for ARM64 #47 at `9279d38`; then build current pushed tip once on the free `macos-26` runner.
+- [ ] Complete Native UI, Xcode/IPA, Android host rollback and device verification.

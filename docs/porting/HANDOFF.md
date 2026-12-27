@@ -266,3 +266,10 @@
 - Capsule review now maps validation failures to safe Chinese feedback and guarantees staged-file rollback through cancellation using `NonCancellable` cleanup. New review previews show filtered document names and media counts.
 - Shared JVM suite is **309/309 passed**, 0 failures/errors at this source state. The suite does not compile Compose Native root/message UI or Kotlin/Native picker/rollback interop.
 - These commits are local ahead of `origin/main`; #46 remains queued at `5c8c9da`. Push this batch and wait for #46 capacity to clear before another ARM64 dispatch.
+
+## Integration checkpoint — 2026-12-27
+
+- Local tip `a30b13f` is a cohesive verified batch: assistant answer regen is confirmed at the final message, reasoning defaults collapsed, OAuth pending state is global across profile switches, and rejected access tokens force a single refresh/retry. Attachment picker failures report partial copies and remove failed temporary output; Android MIME fallback, capsule import/export byte budgets, review errors and cancellation rollback are aligned.
+- Shared JVM suite passed **312/312**, 0 failures/errors at `a30b13f`. This covers common protocol/policy code and does not validate Compose Native, Swift interop, Xcode app/IPA, system pickers or iPad device behavior.
+- ARM64 #47 (`52119616595`) is queued for SHA `9279d38`; changes after that SHA are not included. Wait for capacity/build outcome before dispatching one run for the current pushed tip.
+- Android host rollback tests and real API/device acceptance remain unverified.

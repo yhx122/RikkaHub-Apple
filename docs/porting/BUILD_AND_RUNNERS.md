@@ -223,3 +223,8 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 - Shared JVM suite: **309/309 passed**, 0 failures/errors at current local batch.
 - #46 remains queued at `5c8c9da`; current changes through `12e6d16` are not in that run. Push the batch, then dispatch a current-tip `macos-26` build after the queued runner finishes.
+
+### Integration checkpoint — 2026-12-27
+
+- JDK 25 / Gradle 9.6.0 shared JVM suite at `a30b13f`: **312/312 passed**, 0 failures/errors.
+- #47 (`52119616595`) targets older pushed SHA `9279d38`; current batch requires a later free `macos-26` run. Do not treat the queued run as coverage for `a30b13f`.

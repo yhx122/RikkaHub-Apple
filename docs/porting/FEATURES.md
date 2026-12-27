@@ -93,3 +93,10 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **Provider:** disabling assistant web search now removes web search/scrape tools while preserving unrelated tools.
 - **Import:** safe localized validation feedback and cancellation-safe rollback complete the current review flow improvements.
 - **Verification:** 309/309 shared JVM tests pass; Apple Native build is still pending.
+
+## Integration checkpoint — 2026-12-27
+
+- **Chat:** final assistant answer regeneration requires confirmation and preserves prior answer branches; reasoning defaults collapsed with accessible disclosure.
+- **OAuth/Provider:** profile switching cannot lose a pending flow; a 401 can force one refresh and retry with the new Bearer token.
+- **Attachments/migration:** picker copy failures are reported and cleaned up; common MIME fallback and capsule importer/exporter byte budgets match; cancellation rollback is non-cancellable cleanup.
+- **Verification:** 312/312 shared JVM tests passed at `a30b13f`. Native, system picker and device remain pending.
