@@ -64,6 +64,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.ui.components.ui.CardGroup
+import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -432,7 +433,7 @@ private fun MessageCard(message: ChatMessage) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) "你" else "RikkaHub", style = MaterialTheme.typography.labelMedium)
+            Text(message.messageRoleLabel(), style = MaterialTheme.typography.labelMedium)
             message.parts.forEach { part ->
                 when (part) {
                     is ChatPart.Text -> StreamingMessageText(part.text)
@@ -448,7 +449,7 @@ private fun MessageCard(message: ChatMessage) {
                 }
             }
             ChatMessageCopyAction(message)
-            message.usage?.let { Text("Tokens ${it.promptTokens} + ${it.completionTokens}", style = MaterialTheme.typography.labelSmall) }
+            ChatMessageUsageSummary(message)
         }
     }
 }
