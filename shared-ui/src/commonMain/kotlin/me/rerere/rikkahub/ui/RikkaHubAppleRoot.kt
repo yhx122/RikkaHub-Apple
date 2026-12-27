@@ -97,7 +97,6 @@ import me.rerere.rikkahub.ui.components.attachments.rememberStagedAttachmentClea
 import me.rerere.rikkahub.ui.components.attachments.stagedAttachmentUrisToDelete
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalImageResolver
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalDocumentResolver
-import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleImportDialog
 import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleExportDialog
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchiveSaver
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
@@ -360,10 +359,11 @@ fun RikkaHubAppleRoot(
         }
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
-                val wide = maxWidth >= 840.dp
+                val containerWidth = maxWidth
+                val wide = containerWidth >= 840.dp
                 if (wide) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxSize()) {
-                        if (maxWidth >= 1100.dp) {
+                        if (containerWidth >= 1100.dp) {
                             Column(Modifier.width(250.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("会话", style = MaterialTheme.typography.titleLarge)
                                 Button(
@@ -404,7 +404,7 @@ fun RikkaHubAppleRoot(
                             }
                         }
                         Column(
-                            Modifier.width(if (maxWidth >= 1100.dp) 300.dp else 340.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            Modifier.width(if (containerWidth >= 1100.dp) 300.dp else 340.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Header(

@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /** Minimal persistent Boolean preference boundary implemented with platform settings storage. */
 interface BooleanPreferenceStore {
