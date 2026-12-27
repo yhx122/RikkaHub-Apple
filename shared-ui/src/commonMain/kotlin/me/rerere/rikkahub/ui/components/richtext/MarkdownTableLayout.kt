@@ -19,7 +19,39 @@ internal fun markdownTableColumnCount(content: String): Int {
 }
 
 private fun tableCells(row: String): List<String> {
-    val trimmed = row.trim().removePrefix("|").removeSuffix("|")
-    if (trimmed.isBlank()) return emptyList()
-    return trimmed.split('|').map(String::trim)
+    val trimmed = row.trim()
+    val cells = mutableListOf<String>()
+    val cell = StringBuilder()
+    var escaped = false
+    trimmed.forEach { character ->
+        when {
+            escaped -> {
+                cell.append(character)
+                escaped = false
+            }
+            character == '\\' -> {
+                cell.append(character)
+                escaped = true
+            }
+            character == '|' -> {
+                cells += cell.toString().trim()
+                cell.clear()
+            }
+            else -> cell.append(character)
+        }
+    }
+    cells += cell.toString().trim()
+    if (trimmed.startsWith('|')) cells.removeAt(0)
+    if (hasUnescapedTrailingPipe(trimmed) && cells.isNotEmpty()) cells.removeAt(cells.lastIndex)
+    return cells
+}
+
+private fun hasUnescapedTrailingPipe(row: String): Boolean {
+    if (!row.endsWith('|')) return false
+    var backslashes = 0
+    for (index in row.lastIndex - 1 downTo 0) {
+        if (row[index] != '\\') break
+        backslashes++
+    }
+    return backslashes % 2 == 0
 }

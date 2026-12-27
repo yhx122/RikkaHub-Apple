@@ -19,6 +19,14 @@ class MarkdownTableLayoutTest {
     }
 
     @Test
+    fun escapedLiteralPipesStayInsideTheirTableCell() {
+        val table = "| Header | Value |\n|---|---|\n| left\\|right | one |"
+
+        assertEquals(2, markdownTableColumnCount(table))
+        assertEquals(1f, markdownTableWidthMultiplier(table))
+    }
+
+    @Test
     fun malformedOrEmptyTableContentStillGetsUsableViewportWidth() {
         assertEquals(1, markdownTableColumnCount(""))
         assertEquals(1f, markdownTableWidthMultiplier(""))
