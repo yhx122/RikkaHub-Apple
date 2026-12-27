@@ -1,0 +1,279 @@
+package me.rerere.rikkahub.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
+import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
+import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
+import me.rerere.rikkahub.shared.core.migration.ImportedOriginalConversationCapsule
+import me.rerere.rikkahub.shared.core.migration.OriginalConversationCapsuleImportResult
+import me.rerere.rikkahub.shared.core.migration.OriginalConversationCapsuleZipImporter
+import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
+import me.rerere.rikkahub.shared.core.migration.toChatConversation
+import me.rerere.rikkahub.ui.components.migration.CapsuleArchivePickerButton
+import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
+import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
+
+private data class CapsuleReviewItem(
+    val key: Int,
+    val archiveName: String,
+    val conversation: ChatConversation?,
+    val stagedFiles: ConversationCapsuleStagedFiles?,
+    val issue: String? = null,
+)
+
+@Composable
+internal fun ConversationCapsuleImportDialog(
+    library: ConversationLibrary,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onImport: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult,
+) {
+    val fileStore = rememberPlatformConversationCapsuleFileStore()
+    val scope = rememberCoroutineScope()
+    val reviewItems = remember { mutableStateListOf<CapsuleReviewItem>() }
+    var selectedKeys by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var pickedArchives by remember { mutableStateOf<List<PickedCapsuleArchive>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pickedArchives) {
+        if (pickedArchives.isEmpty()) return@LaunchedEffect
+        loading = true
+        status = null
+        statusIsError = false
+        val parsed = mutableListOf<CapsuleReviewItem>()
+        try {
+            pickedArchives.forEachIndexed { index, archive ->
+                val result = withContext(Dispatchers.Default) {
+                    OriginalConversationCapsuleZipImporter.importZip(archive.bytes, fileStore)
+                }
+                parsed += when (result) {
+                    is OriginalConversationCapsuleImportResult.Valid -> result.capsule.toReviewItem(index, archive.displayName)
+                    is OriginalConversationCapsuleImportResult.Invalid -> CapsuleReviewItem(
+                        key = index,
+                        archiveName = archive.displayName,
+                        conversation = null,
+                        stagedFiles = null,
+                        issue = result.issues.joinToString("；"),
+                    )
+                }
+            }
+            reviewItems.clear()
+            reviewItems.addAll(parsed)
+            selectedKeys = parsed.filter { it.conversation != null }.mapTo(mutableSetOf()) { it.key }
+        } catch (cancelled: CancellationException) {
+            rollbackAll(parsed.mapNotNull { it.stagedFiles })
+            throw cancelled
+        } finally {
+            loading = false
+        }
+    }
+
+    fun cancelAndClose() {
+        if (loading || importing) return
+        importing = true
+        scope.launch {
+            val cleanupFailed = rollbackAll(reviewItems.mapNotNull { it.stagedFiles })
+            reviewItems.clear()
+            importing = false
+            if (cleanupFailed) {
+                status = "已取消导入，但部分暂存附件清理失败；重启后会清理遗留暂存数据。"
+                statusIsError = true
+            } else {
+                onDismiss()
+            }
+        }
+    }
+
+    fun importSelected() {
+        if (loading || importing || !enabled) return
+        val valid = reviewItems.filter { it.conversation != null }
+        val selected = valid.filter { it.key in selectedKeys }
+        val unchecked = valid.filterNot { it.key in selectedKeys }
+        if (selected.isEmpty()) return
+        importing = true
+        scope.launch {
+            val unselectedCleanupFailed = rollbackAll(unchecked.mapNotNull { it.stagedFiles })
+            if (unselectedCleanupFailed) {
+                val selectedCleanupFailed = rollbackAll(selected.mapNotNull { it.stagedFiles })
+                reviewItems.clear()
+                status = if (selectedCleanupFailed) {
+                    "附件暂存清理失败，未导入会话；重启后会再次清理遗留暂存数据。"
+                } else {
+                    "无法清理未选择会话的暂存附件，未执行导入。"
+                }
+                statusIsError = true
+                importing = false
+                return@launch
+            }
+            val prepared = selected.mapNotNull { item ->
+                item.conversation?.let { PreparedConversationLibraryImport(it, item.stagedFiles) }
+            }
+            val result = try {
+                onImport(prepared)
+            } catch (cancelled: CancellationException) {
+                rollbackAll(selected.mapNotNull { it.stagedFiles })
+                throw cancelled
+            } catch (_: Exception) {
+                rollbackAll(selected.mapNotNull { it.stagedFiles })
+                reviewItems.clear()
+                selectedKeys = emptySet()
+                status = "会话库导入失败，已尝试清理暂存附件。"
+                statusIsError = true
+                importing = false
+                return@launch
+            }
+            reviewItems.clear()
+            selectedKeys = emptySet()
+            status = result.message()
+            statusIsError = result !is ConversationLibraryImportResult.Committed
+            importing = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = ::cancelAndClose,
+        title = { Text("导入会话") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CapsuleArchivePickerButton(
+                    enabled = enabled && !loading && !importing && reviewItems.isEmpty(),
+                    onArchivesPicked = { archives ->
+                        if (!loading && !importing) pickedArchives = archives
+                    },
+                    onError = { status = it; statusIsError = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("可一次选择多个 RikkaHub 会话 ZIP。文件会先验证并显示清单，确认后才写入会话库。")
+                if (loading || importing) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator()
+                        Text(if (loading) "正在验证归档并暂存附件…" else "正在保存所选会话…")
+                    }
+                }
+                if (reviewItems.isNotEmpty()) {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(reviewItems, key = { it.key }) { item ->
+                            val conversation = item.conversation
+                            if (conversation == null) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                    Text(item.archiveName, style = MaterialTheme.typography.titleSmall)
+                                    Text(item.issue.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                }
+                            } else {
+                                val selected = item.key in selectedKeys
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = selected,
+                                        enabled = !loading && !importing && enabled,
+                                        onCheckedChange = { checked ->
+                                            selectedKeys = if (checked) selectedKeys + item.key else selectedKeys - item.key
+                                        },
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleSmall)
+                                        Text("${item.archiveName} · ${conversation.nodes.size} 个消息节点 · ${item.stagedFiles?.replacementUris?.size ?: 0} 个附件")
+                                        Text("ID ${conversation.id}", style = MaterialTheme.typography.labelSmall)
+                                        if (library.conversations.any { it.id == conversation.id }) {
+                                            Text("会话 ID 已存在，将保留现有会话", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                status?.let {
+                    Text(
+                        it,
+                        color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !loading && !importing, onClick = ::cancelAndClose) { Text("取消") }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = enabled && !loading && !importing && reviewItems.any { it.conversation != null && it.key in selectedKeys },
+                onClick = ::importSelected,
+            ) { Text("导入所选") }
+        },
+    )
+}
+
+private fun ImportedOriginalConversationCapsule.toReviewItem(key: Int, archiveName: String) = CapsuleReviewItem(
+    key = key,
+    archiveName = archiveName,
+    conversation = toChatConversation(),
+    stagedFiles = stagedFiles,
+)
+
+private suspend fun rollbackAll(files: List<ConversationCapsuleStagedFiles>): Boolean {
+    var failed = false
+    files.asReversed().forEach { staged ->
+        try {
+            staged.rollback()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    return failed
+}
+
+private fun ConversationLibraryImportResult.message(): String = when (this) {
+    is ConversationLibraryImportResult.Committed -> "已导入 ${summary.importedIds.size} 个会话，跳过 ${summary.skippedConflictingIds.size} 个冲突会话。"
+    is ConversationLibraryImportResult.NoChanges -> if (cleanupFailed) {
+        "没有可导入的新会话；附件暂存清理失败。"
+    } else {
+        "没有可导入的新会话；跳过 ${skippedConflictingIds.size} 个 ID 冲突。"
+    }
+    is ConversationLibraryImportResult.InvalidInput -> if (cleanupFailed) "会话清单无效，且附件暂存清理失败。" else "会话清单无效，导入已取消。"
+    is ConversationLibraryImportResult.AttachmentCommitFailed -> if (rollbackFailed) {
+        "附件保存失败，且未能完整回滚；重启后会清理遗留暂存数据。"
+    } else {
+        "附件保存失败，已回滚会话导入。"
+    }
+    is ConversationLibraryImportResult.PersistenceFailed -> if (rollbackFailed) {
+        "会话库保存失败，且附件回滚未完成；重启后会清理遗留暂存数据。"
+    } else {
+        "会话库保存失败，已回滚附件导入。"
+    }
+}
