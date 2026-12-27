@@ -189,6 +189,8 @@ data class ChatConversation(
     val systemPrompt: String? = null,
     /** Per-conversation composer text; default keeps older snapshots readable. */
     val draftText: String = "",
+    /** Original Android Room data kept alongside this UI projection for lossless export. */
+    val androidRawPayload: AndroidConversationRawPayload? = null,
 ) {
     val selectedMessages: List<ChatMessage>
         get() = nodes.mapNotNull(MessageNode::selected)

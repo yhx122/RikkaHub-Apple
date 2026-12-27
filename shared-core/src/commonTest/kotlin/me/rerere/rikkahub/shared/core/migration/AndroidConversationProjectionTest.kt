@@ -1,0 +1,112 @@
+package me.rerere.rikkahub.shared.core.migration
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import me.rerere.rikkahub.shared.core.chat.ChatConversation
+
+class AndroidConversationProjectionTest {
+    @Test
+    fun snapshotReloadThenExporterKeepsUnknownAndroidRowNodeMessageAndPartFields() = runTest {
+        val sourceUrl = "file:///android/files/upload/photo.png"
+        val localUrl = "file:///apple/capsule/photo"
+        val rawMessages = """[{"id":"$messageId","role":"assistant","parts":[{"type":"image","url":"$sourceUrl","mime":"image/png","futurePart":{"keep":true}},{"type":"search","futureSearch":{"raw":7}}],"futureMessage":{"keep":true}}]"""
+        val manifest = buildJsonObject {
+            put("format", OriginalConversationCapsuleImporter.FORMAT)
+            put("version", OriginalConversationCapsuleImporter.VERSION)
+            put("futureManifest", buildJsonObject { put("keep", true) })
+            put("conversation", buildJsonObject {
+                put("id", conversationId)
+                put("assistantId", assistantId)
+                put("title", "Imported")
+                put("legacyNodesJson", "[]")
+                put("createAtEpochMillis", 1)
+                put("updateAtEpochMillis", 2)
+                put("chatSuggestionsJson", "[]")
+                put("isPinned", true)
+                put("customSystemPrompt", "prompt")
+                put("modeInjectionIdsJson", "[]")
+                put("lorebookIdsJson", "[]")
+                put("workspaceCwd", "/workspace")
+                put("folderId", "")
+                put("configJson", "{}")
+                put("preview", "summary")
+                put("futureColumn", buildJsonObject { put("keep", true) })
+            })
+            put("nodes", buildJsonArray {
+                add(buildJsonObject {
+                    put("id", nodeId)
+                    put("conversationId", conversationId)
+                    put("nodeIndex", 0)
+                    put("messagesJson", rawMessages)
+                    put("selectIndex", 0)
+                    put("futureNodeColumn", buildJsonObject { put("keep", true) })
+                })
+            })
+            put("attachments", buildJsonArray {
+                add(buildJsonObject {
+                    put("sourceUrl", sourceUrl)
+                    put("archivePath", "attachments/photo.png")
+                    put("fileName", "photo.png")
+                    put("mediaType", "image/png")
+                })
+            })
+        }.toString()
+        val imported = assertIs<OriginalConversationCapsuleImportResult.Valid>(
+            OriginalConversationCapsuleImporter.importCapsule(
+                manifest,
+                mapOf("attachments/photo.png" to byteArrayOf(1, 2, 3)),
+                ConversationCapsuleFileStore { attachments ->
+                    assertEquals(1, attachments.size)
+                    object : ConversationCapsuleStagedFiles {
+                        override val replacementUris = mapOf(sourceUrl to localUrl)
+                        override suspend fun commit() = Unit
+                        override suspend fun rollback() = Unit
+                    }
+                },
+            ),
+        ).capsule
+
+        val projection = imported.toChatConversation()
+        assertEquals(1, projection.nodes.single().alternatives.size)
+        assertNotNull(projection.androidRawPayload)
+        val reloaded = Json.decodeFromString<ChatConversation>(Json.encodeToString(projection))
+        assertEquals(projection, reloaded)
+        val reexported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
+            OriginalConversationCapsuleExporter.exportAndroidProjection(
+                reloaded,
+                listOf(OriginalConversationCapsuleAttachmentInput(localUrl, "photo.png", "image/png", byteArrayOf(1, 2, 3))),
+            ),
+        ).capsule
+
+        val root = Json.parseToJsonElement(reexported.manifestJson).jsonObject
+        assertEquals(true, root["futureManifest"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(true, root["conversation"]!!.jsonObject["futureColumn"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
+        val node = root["nodes"]!!.jsonArray.single().jsonObject
+        assertEquals(true, node["futureNodeColumn"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
+        val message = Json.parseToJsonElement(node["messagesJson"]!!.jsonPrimitive.content).jsonArray.single().jsonObject
+        assertEquals(true, message["futureMessage"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
+        val parts = message["parts"]!!.jsonArray
+        assertEquals(localUrl, parts[0].jsonObject["url"]!!.jsonPrimitive.content)
+        assertEquals(true, parts[0].jsonObject["futurePart"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(7, parts[1].jsonObject["futureSearch"]!!.jsonObject["raw"]!!.jsonPrimitive.content.toInt())
+    }
+
+    private companion object {
+        const val conversationId = "11111111-1111-4111-8111-111111111111"
+        const val assistantId = "22222222-2222-4222-8222-222222222222"
+        const val nodeId = "33333333-3333-4333-8333-333333333333"
+        const val messageId = "44444444-4444-4444-8444-444444444444"
+    }
+}

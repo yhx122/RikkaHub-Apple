@@ -89,6 +89,8 @@ object OriginalConversationCapsuleImporter {
             "workspaceCwd", "folderId", "configJson", "preview",
         )
         val unknownConversationFields = JsonObject(conversationFields.filterKeys { it !in knownConversationKeys })
+        val nodeManifestObjects = (manifestObject["nodes"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val knownNodeKeys = setOf("id", "conversationId", "nodeIndex", "messagesJson", "selectIndex")
 
         val issues = mutableListOf<String>()
         val attachmentByPath = linkedMapOf<String, CapsuleAttachmentManifest>()
@@ -117,13 +119,15 @@ object OriginalConversationCapsuleImporter {
         }
         if (issues.isNotEmpty()) return OriginalConversationCapsuleImportResult.Invalid(issues.distinct())
 
-        val nodeRows = decoded.nodes.map {
+        val nodeRows = decoded.nodes.mapIndexed { index, node ->
+            val nodeFields = nodeManifestObjects.getOrNull(index).orEmpty()
             OriginalMessageNodeRow(
-                id = it.id,
-                conversationId = it.conversationId,
-                nodeIndex = it.nodeIndex,
-                messagesJson = it.messagesJson,
-                selectIndex = it.selectIndex,
+                id = node.id,
+                conversationId = node.conversationId,
+                nodeIndex = node.nodeIndex,
+                messagesJson = node.messagesJson,
+                selectIndex = node.selectIndex,
+                unknownFields = JsonObject(nodeFields.filterKeys { it !in knownNodeKeys }),
             )
         }
         val row = decoded.conversation.toRow(unknownConversationFields)

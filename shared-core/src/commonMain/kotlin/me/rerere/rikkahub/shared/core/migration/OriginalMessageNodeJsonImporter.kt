@@ -13,6 +13,7 @@ data class OriginalMessageNodeRow(
     val nodeIndex: Int,
     val messagesJson: String,
     val selectIndex: Int,
+    val unknownFields: JsonObject = JsonObject(emptyMap()),
 )
 
 /** Parsed node content remains raw so fields and part variants unknown to this build survive. */
@@ -22,6 +23,7 @@ data class ImportedOriginalMessageNode(
     val messages: List<JsonObject>,
     val selectIndex: Int,
     val unknownPartTypes: Set<String>,
+    val unknownFields: JsonObject = JsonObject(emptyMap()),
 ) {
     val selectedMessage: JsonObject? get() = messages.getOrNull(selectIndex)
 }
@@ -124,7 +126,7 @@ object OriginalMessageNodeJsonImporter {
                 .mapNotNull { (it as? JsonObject)?.get("type").stringOrNull() }
                 .filterNot(knownPartTypes::contains)
                 .toSet()
-            ImportedOriginalMessageNode(row.id, row.nodeIndex, objects, row.selectIndex, unknownTypes)
+            ImportedOriginalMessageNode(row.id, row.nodeIndex, objects, row.selectIndex, unknownTypes, row.unknownFields)
         }
 
         return if (issues.isEmpty()) {

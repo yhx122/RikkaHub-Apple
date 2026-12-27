@@ -69,6 +69,7 @@ object OriginalConversationCapsuleExporter {
         }
 
         if (issues.isNotEmpty()) return OriginalConversationCapsuleExportResult.Invalid(issues.distinct())
+        val orderedNodes = nodes.sortedBy { it.nodeIndex }
         val manifest = ConversationCapsuleManifest(
             format = OriginalConversationCapsuleImporter.FORMAT,
             version = OriginalConversationCapsuleImporter.VERSION,
@@ -89,7 +90,7 @@ object OriginalConversationCapsuleExporter {
                 configJson = conversation.configJson,
                 preview = conversation.preview,
             ),
-            nodes = nodes.sortedBy { it.nodeIndex }.map {
+            nodes = orderedNodes.map {
                 NodeRowManifest(it.id, it.conversationId, it.nodeIndex, it.messagesJson, it.selectIndex)
             },
             attachments = manifestAttachments,
@@ -102,7 +103,12 @@ object OriginalConversationCapsuleExporter {
             "workspaceCwd", "folderId", "configJson", "preview",
         )
         val conversationJson = (encoded["conversation"] as JsonObject) + conversation.unknownFields.filterKeys { it !in knownConversationKeys }
-        val capsuleJson = encoded + unknownManifestFields.filterKeys { it !in knownManifestKeys } + ("conversation" to JsonObject(conversationJson))
+        val knownNodeKeys = setOf("id", "conversationId", "nodeIndex", "messagesJson", "selectIndex")
+        val nodeJson = (encoded["nodes"] as JsonArray).mapIndexed { index, element ->
+            JsonObject((element as JsonObject) + orderedNodes[index].unknownFields.filterKeys { it !in knownNodeKeys })
+        }
+        val capsuleJson = encoded + unknownManifestFields.filterKeys { it !in knownManifestKeys } +
+            ("conversation" to JsonObject(conversationJson)) + ("nodes" to JsonArray(nodeJson))
         return OriginalConversationCapsuleExportResult.Valid(
             ExportedOriginalConversationCapsule(json.encodeToString(JsonObject(capsuleJson)), payloads),
         )
