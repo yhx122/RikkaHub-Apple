@@ -81,6 +81,7 @@ class OpenAiCompatibleModelDiscoveryTest {
                 }
                 "/v1beta/models" -> {
                     assertEquals("fixture", request.headers["x-goog-api-key"])
+                    assertEquals("100", request.url.parameters["pageSize"])
                     if (request.url.parameters["pageToken"] == "page two") respond("""{"models":[{"name":"models/b","supportedGenerationMethods":["generateContent"]}]}""")
                     else respond("""{"models":[{"name":"models/a","supportedGenerationMethods":["generateContent"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]},{"name":"models/unknown"}],"nextPageToken":"page two"}""")
                 }

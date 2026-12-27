@@ -56,6 +56,7 @@ class OpenAiCompatibleModelDiscovery(
                     }
                     ProviderProtocol.GEMINI -> {
                         apiKey?.let { header("x-goog-api-key", it) }
+                        parameter("pageSize", "100")
                         cursor?.let { parameter("pageToken", it) }
                     }
                 }
