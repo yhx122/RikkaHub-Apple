@@ -21,3 +21,5 @@ object AppleOAuthPkceCrypto : OAuthPkceCrypto {
         return Sha256.digest(data)
     }
 }
+
+actual val platformOAuthPkceCrypto: OAuthPkceCrypto = AppleOAuthPkceCrypto

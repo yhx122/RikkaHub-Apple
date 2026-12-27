@@ -85,6 +85,18 @@ class OAuthFlowCoordinatorTest {
         } finally { client.close() }
     }
 
+    @Test
+    fun secureStoreFailureIsReportedAfterSuccessfulTokenExchange() = runTest {
+        val client = HttpClient(MockEngine {
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val session = coordinator(client) { _, _ -> false }.begin(request())
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+            assertEquals(OAuthFlowResult.SecureStoreFailed, session.complete("app://callback/path?code=auth-code&state=$state"))
+        } finally { client.close() }
+    }
+
     private fun coordinator(client: HttpClient, save: suspend (String, OAuthTokenResponse) -> Boolean) =
         OAuthFlowCoordinator(DeterministicCrypto(), OAuthHttpClient(client), OAuthCredentialStore(save))
 

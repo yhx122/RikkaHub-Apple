@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,14 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowCoordinator
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowRequest
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowResult
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthHttpClient
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthPendingSessionRegistry
+import me.rerere.rikkahub.shared.core.security.oauth.platformOAuthPkceCrypto
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.attachments.AttachmentPickerButton
 import me.rerere.rikkahub.ui.components.attachments.ChatImagePreview
@@ -323,13 +332,37 @@ private fun ProviderPanel(
     onSaved: (ProviderProfileCatalog) -> Unit,
 ) {
     val selected = catalog.profiles.firstOrNull { it.id == activeId }
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val oauthRegistry = OAuthPendingSessionRegistry.shared
+    val oauthResult by oauthRegistry.lastResult.collectAsState()
     var protocol by remember(selected?.id) { mutableStateOf(selected?.protocol ?: ProviderProtocol.OPENAI) }
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
+    var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
+    var tokenEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.tokenEndpoint.orEmpty()) }
+    var oauthClientId by remember(selected?.id) { mutableStateOf(selected?.oauth?.clientId.orEmpty()) }
+    var oauthRedirectUri by remember(selected?.id) { mutableStateOf(selected?.oauth?.redirectUri ?: "rikkahub://oauth/callback") }
+    var oauthScope by remember(selected?.id) { mutableStateOf(selected?.oauth?.scope.orEmpty()) }
+    var oauthResources by remember(selected?.id) { mutableStateOf(selected?.oauth?.resources?.joinToString(", ").orEmpty()) }
+    var oauthClientSecret by remember(selected?.id) { mutableStateOf("") }
+    var configuredOAuthSecret by remember(selected?.id) {
+        mutableStateOf(selected?.let { vault.getSecret(it.id, "oauthClientSecret") != null } == true)
+    }
     var status by remember { mutableStateOf<String?>(if (loadFailed) "提供方配置无法读取；请先检查本地设置文件。" else null) }
+    LaunchedEffect(oauthResult) {
+        if (oauthResult != null) status = when (oauthResult) {
+            OAuthFlowResult.Stored -> "OAuth 授权成功，令牌已安全保存。"
+            OAuthFlowResult.StateMismatch -> "OAuth 回调 state 不匹配；请重新授权。"
+            OAuthFlowResult.ProviderRejected -> "OAuth 提供方拒绝了授权。"
+            OAuthFlowResult.InvalidCallback -> "OAuth 回调无效或已处理。"
+            OAuthFlowResult.TokenExchangeFailed -> "OAuth token exchange 失败；请检查端点和客户端配置。"
+            OAuthFlowResult.SecureStoreFailed -> "OAuth 令牌无法安全写入设备。"
+            null -> null
+        }
+    }
 
     CardGroup(title = { Text("模型提供方") }) {
         catalog.profiles.forEach { item ->
@@ -371,6 +404,39 @@ private fun ProviderPanel(
                     enabled = interactionEnabled && !loadFailed,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text("OAuth 2.0（Authorization Code + PKCE）", style = MaterialTheme.typography.titleSmall)
+                Text("回调 URI 必须与 OAuth 应用注册值一致。iOS 已注册 rikkahub://；客户端密钥和返回令牌只存入 Keychain。")
+                OutlinedTextField(
+                    authorizationEndpoint, { authorizationEndpoint = it }, label = { Text("Authorization endpoint") },
+                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    tokenEndpoint, { tokenEndpoint = it }, label = { Text("Token endpoint") },
+                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    oauthClientId, { oauthClientId = it }, label = { Text("OAuth Client ID") },
+                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    oauthRedirectUri, { oauthRedirectUri = it }, label = { Text("Redirect URI") },
+                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    oauthScope, { oauthScope = it }, label = { Text("Scopes（空格分隔）") },
+                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    oauthResources, { oauthResources = it }, label = { Text("Resource 参数（逗号分隔，可选）") },
+                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    oauthClientSecret, { oauthClientSecret = it }, label = { Text("OAuth Client Secret（可选）") },
+                    singleLine = true,
+                    supportingText = { Text(if (configuredOAuthSecret) "已存入 Keychain；留空保留现有值" else "仅存入 Apple Keychain") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                )
                 val endpoint = baseUrl.trim()
                 if ((selected == null || endpoint == selected.baseUrl) && repository.isSafeBaseUrl(endpoint)) {
                     val preview = selected ?: OpenAiCompatibleProfile("preview", "", endpoint, "", protocol = protocol)
@@ -398,24 +464,53 @@ private fun ProviderPanel(
                             }
                             val id = selected?.id ?: Uuid.random().toString()
                             val previousSecret = if (apiKey.isNotBlank()) vault.getSecret(id, "apiKey") else null
+                            val previousOAuthSecret = if (oauthClientSecret.isNotBlank()) vault.getSecret(id, "oauthClientSecret") else null
                             if (apiKey.isNotBlank() && !vault.setSecret(id, "apiKey", apiKey)) {
                                 status = "Keychain 保存失败，设置未提交。"
                                 return@Button
                             }
+                            if (oauthClientSecret.isNotBlank() && !vault.setSecret(id, "oauthClientSecret", oauthClientSecret)) {
+                                if (apiKey.isNotBlank()) {
+                                    if (previousSecret == null) vault.removeSecret(id, "apiKey")
+                                    else vault.setSecret(id, "apiKey", previousSecret)
+                                }
+                                status = "OAuth 客户端密钥无法写入 Keychain，设置未提交。"
+                                return@Button
+                            }
+                            val hasOAuthDraft = authorizationEndpoint.isNotBlank() || tokenEndpoint.isNotBlank() ||
+                                oauthClientId.isNotBlank() || oauthScope.isNotBlank() || oauthResources.isNotBlank() ||
+                                oauthClientSecret.isNotBlank() || selected?.oauth != null
+                            val oauth = if (hasOAuthDraft) OAuthClientConfig(
+                                authorizationEndpoint = authorizationEndpoint.trim(),
+                                tokenEndpoint = tokenEndpoint.trim(),
+                                clientId = oauthClientId.trim(),
+                                redirectUri = oauthRedirectUri.trim(),
+                                scope = oauthScope.trim().takeIf(String::isNotEmpty),
+                                resources = oauthResources.split(',').map(String::trim).filter(String::isNotEmpty),
+                                authorizationParameters = selected?.oauth?.authorizationParameters.orEmpty(),
+                            ) else null
                             val next = catalog.copy(
                                 profiles = catalog.profiles.filterNot { it.id == id } +
-                                    OpenAiCompatibleProfile(id, name.trim(), baseUrl.trim(), modelId.trim(), selected?.customHeaderNames.orEmpty(), protocol),
+                                    OpenAiCompatibleProfile(
+                                        id, name.trim(), baseUrl.trim(), modelId.trim(), selected?.customHeaderNames.orEmpty(), protocol, oauth,
+                                    ),
                                 activeProfileId = id,
                             )
                             if (repository.save(next)) {
                                 onSaved(next)
                                 configuredKey = configuredKey || apiKey.isNotBlank()
+                                configuredOAuthSecret = configuredOAuthSecret || oauthClientSecret.isNotBlank()
                                 apiKey = ""
+                                oauthClientSecret = ""
                                 status = "提供方已保存并启用。"
                             } else {
                                 if (apiKey.isNotBlank()) {
                                     if (previousSecret == null) vault.removeSecret(id, "apiKey")
                                     else vault.setSecret(id, "apiKey", previousSecret)
+                                }
+                                if (oauthClientSecret.isNotBlank()) {
+                                    if (previousOAuthSecret == null) vault.removeSecret(id, "oauthClientSecret")
+                                    else vault.setSecret(id, "oauthClientSecret", previousOAuthSecret)
                                 }
                                 status = "提供方设置无效或无法写入设备。"
                             }
@@ -428,6 +523,51 @@ private fun ProviderPanel(
                                 status = "密钥已从 Keychain 删除。"
                             } else status = "Keychain 删除失败。"
                         }, enabled = interactionEnabled) { Text("删除密钥") }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = interactionEnabled && !loadFailed && selected?.oauth != null,
+                        onClick = {
+                            val profile = selected ?: return@Button
+                            val oauth = profile.oauth ?: return@Button
+                            try {
+                                val flow = OAuthFlowCoordinator(
+                                    platformOAuthPkceCrypto,
+                                    OAuthHttpClient(client),
+                                    OAuthCredentialVaultStore(vault),
+                                ).begin(
+                                    OAuthFlowRequest(
+                                        providerId = profile.id,
+                                        authorizationEndpoint = oauth.authorizationEndpoint,
+                                        tokenEndpoint = oauth.tokenEndpoint,
+                                        clientId = oauth.clientId,
+                                        redirectUri = oauth.redirectUri,
+                                        scope = oauth.scope,
+                                        clientSecret = vault.getSecret(profile.id, "oauthClientSecret"),
+                                        resources = oauth.resources,
+                                        additionalParameters = oauth.authorizationParameters,
+                                    ),
+                                )
+                                oauthRegistry.register(flow)
+                                uriHandler.openUri(flow.authorizationUrl)
+                                status = "已打开系统浏览器；完成授权后会自动保存令牌。"
+                            } catch (_: Exception) {
+                                oauthRegistry.clear()
+                                status = "无法启动 OAuth 授权；请检查端点和回调配置。"
+                            }
+                        },
+                    ) { Text("开始 OAuth 授权") }
+                    if (selected != null && configuredOAuthSecret) {
+                        TextButton(
+                            enabled = interactionEnabled,
+                            onClick = {
+                                if (vault.removeSecret(selected.id, "oauthClientSecret")) {
+                                    configuredOAuthSecret = false
+                                    status = "OAuth 客户端密钥已从 Keychain 删除。"
+                                } else status = "OAuth 客户端密钥删除失败。"
+                            },
+                        ) { Text("删除 OAuth 客户端密钥") }
                     }
                 }
                 status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }

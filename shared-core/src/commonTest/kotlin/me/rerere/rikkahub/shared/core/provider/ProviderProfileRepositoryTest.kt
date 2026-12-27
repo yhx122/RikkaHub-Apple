@@ -32,6 +32,33 @@ class ProviderProfileRepositoryTest {
     }
 
     @Test
+    fun persistsOAuthClientEndpointsAndRedirectButNeverClientOrTokenSecrets() {
+        var raw: String? = null
+        val repository = ProviderProfileRepository(object : ProviderProfileStore {
+            override fun read(): String? = raw
+            override fun write(serializedCatalog: String): Boolean { raw = serializedCatalog; return true }
+        })
+        val profile = OpenAiCompatibleProfile(
+            "oauth-profile", "OAuth", "https://api.example.test/v1", "model",
+            oauth = OAuthClientConfig(
+                authorizationEndpoint = "https://auth.example.test/authorize",
+                tokenEndpoint = "https://auth.example.test/token",
+                clientId = "public-client",
+                redirectUri = "rikkahub://oauth/callback",
+                scope = "profile chat",
+                resources = listOf("https://resource.example.test"),
+            ),
+        )
+
+        assertTrue(repository.save(ProviderProfileCatalog(listOf(profile), profile.id)))
+        assertEquals(profile, repository.load().profiles.single())
+        assertTrue(raw.orEmpty().contains("public-client"))
+        assertEquals(false, raw.orEmpty().contains("oauthClientSecret"))
+        assertEquals(false, raw.orEmpty().contains("oauthAccessToken"))
+        assertEquals(false, raw.orEmpty().contains("oauthRefreshToken"))
+    }
+
+    @Test
     fun rejectsCredentialsInBaseUrlAndUnknownActiveProfile() {
         var writes = 0
         val repository = ProviderProfileRepository(object : ProviderProfileStore {

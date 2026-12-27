@@ -11,7 +11,7 @@ class AppleOAuthCallbackDelivery(private val session: OAuthFlowSession) {
 
 /** SwiftUI app-entry bridge. App code delivers URLs here; provider screens register a pending session. */
 object AppleOAuthCallbackRegistry {
-    private val pending = OAuthPendingSessionRegistry()
+    private val pending = OAuthPendingSessionRegistry.shared
 
     fun register(session: OAuthFlowSession) = pending.register(session)
     fun clear() = pending.clear()
