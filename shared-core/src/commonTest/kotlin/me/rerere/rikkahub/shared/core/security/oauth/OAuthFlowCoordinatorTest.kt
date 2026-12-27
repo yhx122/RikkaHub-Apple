@@ -1,0 +1,74 @@
+package me.rerere.rikkahub.shared.core.security.oauth
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class OAuthFlowCoordinatorTest {
+    @Test
+    fun successfulCallbackExchangesAndSavesTokenOnce() = runTest {
+        var requests = 0
+        val client = HttpClient(MockEngine { request ->
+            requests++
+            val body = (request.body as io.ktor.http.content.TextContent).text
+            check(body.contains("code=auth-code"))
+            check(body.contains("code_verifier="))
+            respond("""{"access_token":"access","refresh_token":"refresh"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        val saved = mutableListOf<Pair<String, OAuthTokenResponse>>()
+        try {
+            val session = coordinator(client) { id, token -> saved += id to token; true }.begin(request())
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+            val callback = "app://callback/path?code=auth-code&state=$state"
+
+            assertEquals(OAuthFlowResult.Stored, session.complete(callback))
+            assertEquals(OAuthFlowResult.InvalidCallback, session.complete(callback))
+            assertEquals(1, requests)
+            assertEquals("provider", saved.single().first)
+            assertEquals("access", saved.single().second.accessToken)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun stateMismatchAndProviderRejectionDoNotExchangeOrStore() = runTest {
+        var requests = 0
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("unexpected", HttpStatusCode.OK)
+        })
+        var saves = 0
+        try {
+            val makeSession = { coordinator(client) { _, _ -> saves++; true }.begin(request()) }
+            val mismatchSession = makeSession()
+            assertEquals(OAuthFlowResult.StateMismatch, mismatchSession.complete("app://callback/path?code=secret&state=wrong"))
+            val rejectedSession = makeSession()
+            val state = Url(rejectedSession.authorizationUrl).parameters["state"]!!
+            assertEquals(OAuthFlowResult.ProviderRejected, rejectedSession.complete("app://callback/path?error=access_denied&state=$state"))
+            assertEquals(0, requests)
+            assertEquals(0, saves)
+        } finally { client.close() }
+    }
+
+    private fun coordinator(client: HttpClient, save: suspend (String, OAuthTokenResponse) -> Boolean) =
+        OAuthFlowCoordinator(DeterministicCrypto(), OAuthHttpClient(client), OAuthCredentialStore(save))
+
+    private fun request() = OAuthFlowRequest(
+        providerId = "provider",
+        authorizationEndpoint = "https://issuer.test/authorize",
+        tokenEndpoint = "https://issuer.test/token",
+        clientId = "client",
+        redirectUri = "app://callback/path",
+    )
+
+    private class DeterministicCrypto : OAuthPkceCrypto {
+        private var counter = 0
+        override fun secureRandomBytes(size: Int): ByteArray = ByteArray(size) { (it + counter++).toByte() }
+        override fun sha256(data: ByteArray): ByteArray = ByteArray(32) { 7 }
+    }
+}
