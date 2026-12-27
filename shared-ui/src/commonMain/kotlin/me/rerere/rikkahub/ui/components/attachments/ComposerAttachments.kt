@@ -7,3 +7,7 @@ fun buildUserMessageParts(text: String, documents: List<PickedAttachment>): List
     text.trim().takeIf { it.isNotEmpty() }?.let { add(ChatPart.Text(it)) }
     documents.forEach { add(it.toChatPart()) }
 }
+
+internal fun pendingAttachmentAccessibilityLabel(fileName: String): String = "待发送附件：$fileName"
+
+internal fun removeAttachmentAccessibilityLabel(fileName: String): String = "移除附件：$fileName"

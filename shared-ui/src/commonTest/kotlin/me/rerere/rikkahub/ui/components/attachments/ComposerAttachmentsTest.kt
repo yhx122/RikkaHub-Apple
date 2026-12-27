@@ -43,6 +43,13 @@ class ComposerAttachmentsTest {
         )
     }
 
+    @Test
+    fun pendingAttachmentAccessibilityNamesKeepLongFileNamesAndBindRemovalToItem() {
+        val fileName = "quarterly-report-with-a-long-descriptive-name.pdf"
+        assertEquals("待发送附件：$fileName", pendingAttachmentAccessibilityLabel(fileName))
+        assertEquals("移除附件：$fileName", removeAttachmentAccessibilityLabel(fileName))
+    }
+
     private fun picked(name: String) = PickedAttachment("file:///private/$name", name, "application/octet-stream")
     private fun document(name: String) = ChatPart.Document("file:///private/$name", name, "application/octet-stream")
 }

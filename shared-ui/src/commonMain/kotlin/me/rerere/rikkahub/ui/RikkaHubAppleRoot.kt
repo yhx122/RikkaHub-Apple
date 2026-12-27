@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +95,8 @@ import me.rerere.rikkahub.ui.components.attachments.MediaAttachmentAction
 import me.rerere.rikkahub.ui.components.attachments.ChatImagePreview
 import me.rerere.rikkahub.ui.components.attachments.PickedAttachment
 import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
+import me.rerere.rikkahub.ui.components.attachments.pendingAttachmentAccessibilityLabel
+import me.rerere.rikkahub.ui.components.attachments.removeAttachmentAccessibilityLabel
 import me.rerere.rikkahub.ui.components.attachments.ComposerStagedAttachmentOwner
 import me.rerere.rikkahub.ui.components.attachments.rememberStagedAttachmentCleaner
 import me.rerere.rikkahub.ui.components.attachments.stagedAttachmentUrisToDelete
@@ -1020,15 +1025,23 @@ private fun ChatPanel(
                     ) {
                         Text(
                             "待发送：${attachment.fileName}",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).semantics {
+                                contentDescription = pendingAttachmentAccessibilityLabel(attachment.fileName)
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        TextButton(onClick = {
-                            val updated = pendingAttachments.toMutableList().also { it.removeAt(index) }
-                            stagedAttachmentUrisToDelete(pendingAttachments, updated).forEach(cleanupStagedAttachment)
-                            pendingAttachments = updated
-                        }) {
+                        TextButton(
+                            modifier = Modifier.semantics {
+                                contentDescription = removeAttachmentAccessibilityLabel(attachment.fileName)
+                            },
+                            onClick = {
+                                val updated = pendingAttachments.toMutableList().also { it.removeAt(index) }
+                                stagedAttachmentUrisToDelete(pendingAttachments, updated).forEach(cleanupStagedAttachment)
+                                pendingAttachments = updated
+                            },
+                        ) {
                             Text("移除")
                         }
                     }
