@@ -16,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
 import java.util.UUID
 
+private var activeSpeechId: String? = null
+private var stopActiveSpeech: (() -> Unit)? = null
+
 @Composable
 actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
     val context = LocalContext.current
@@ -23,6 +26,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
     var ready by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    val speechId = remember { UUID.randomUUID().toString() }
     val engine = remember(context) {
         TextToSpeech(context.applicationContext) { status ->
             ready = status == TextToSpeech.SUCCESS
@@ -32,13 +36,23 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
     DisposableEffect(engine, text) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) { speaking = true }
-            override fun onDone(utteranceId: String?) { speaking = false }
+            override fun onDone(utteranceId: String?) {
+                speaking = false
+                if (activeSpeechId == speechId) {
+                    activeSpeechId = null
+                    stopActiveSpeech = null
+                }
+            }
             @Deprecated("Deprecated by Android")
             override fun onError(utteranceId: String?) { speaking = false; failed = true }
             override fun onError(utteranceId: String?, errorCode: Int) { speaking = false; failed = true }
         })
         onDispose {
-            engine.stop()
+            if (activeSpeechId == speechId) {
+                engine.stop()
+                activeSpeechId = null
+                stopActiveSpeech = null
+            }
             speaking = false
         }
     }
@@ -54,11 +68,24 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
             if (speaking) {
                 engine.stop()
                 speaking = false
+                if (activeSpeechId == speechId) {
+                    activeSpeechId = null
+                    stopActiveSpeech = null
+                }
             } else {
                 failed = false
+                stopActiveSpeech?.invoke()
                 engine.language = Locale.getDefault()
                 val result = engine.speak(latestText, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
-                if (result == TextToSpeech.ERROR) failed = true else speaking = true
+                if (result == TextToSpeech.ERROR) {
+                    failed = true
+                    activeSpeechId = null
+                    stopActiveSpeech = null
+                } else {
+                    speaking = true
+                    activeSpeechId = speechId
+                    stopActiveSpeech = { engine.stop(); speaking = false }
+                }
             }
         },
         modifier = modifier,
