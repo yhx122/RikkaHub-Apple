@@ -7,7 +7,7 @@
 | 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 部分实现：CMP 聊天纵向切片源码包含文本/推理 SSE、用量、停止、重新生成、答案分支选择和 Provider 切换时保留消息树；仅一个 `primary` 会话快照，尚无完整会话 CRUD/列表。Run #28 在 CMP 编译时失败；Run #29 在 shared-core 编译时失败，当前提交尚未完整编译。真实 API 和真机聊天未验收 |
 | 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | 部分实现：多个 OpenAI Compatible profile、UserDefaults 非秘密配置和 Keychain 密钥适配有源码；Base URL 校验、手动模型 ID 和 Keychain 自定义 header 值读取有源码。Run #29 在 `ProviderProfileRepository.kt:59` 因 Ktor `Url.host` 可空而编译失败。Anthropic/Gemini 原生协议、Provider 发现、OAuth、真实服务和这些新改动的 Xcode 构建均未验证 |
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 尚未移植 |
-| Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 尚未移植 |
+| Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | ae02343 仅迁移预览与引用判断，未接入渲染器 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 尚未移植 |
 | 联网搜索、网页读取 | 保留 | `search/`、`web/` | 尚未移植 |
 | 语音输入、TTS | 保留 | `speech/` | 尚未移植 |

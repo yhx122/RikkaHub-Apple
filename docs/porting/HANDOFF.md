@@ -5,14 +5,14 @@
 源码基线：`9e2bd6d`；本次 HEAD 是仅含交接文档的后续提交
 仓库：[`yhx122/RikkaHub-Apple`](https://github.com/yhx122/RikkaHub-Apple)，private，branch `main`
 
-## 1. 项目使命与边界
+## 1. 项目使命与边界（以下为 3af9426 历史交接）
 
 - 产品唯一基线是 `D:\creat\rikkahub-3.4.1` 的 RikkaHub 3.4.1 Android 源码快照。完整移植目标有效，原版实际存在的普通用户/高级功能不因平台困难自动删除。
 - 目标是完整、稳定、适合日常使用的 iOS/iPadOS 应用，以 iPad 为先并兼容 iPhone。内部阶段构建不是 Lite/MVP/正式交付。
 - 采用 CMP-first 混合结构：CMP 承载可以保留的原版 Compose UI；KMP 承载可移植领域/Provider/聊天业务；SwiftUI/UIKit 处理 Apple 系统集成、沙盒文件、窗口和系统服务。
 - `D:\creat\RikkaHub-iOS-Lite` 是聊天体验未达到可用要求的失败产品案例。不得继承其 UI、消息/API 架构；其独立基础代码只有另行核验后才可考虑。
 - iOS 最低部署目标为 15.0。API/OAuth 密钥必须留在 Keychain；不得写入 Git、日志或 UserDefaults。TLS 校验不得关闭。工具执行要经过用户许可和平台沙盒，不给模型默认任意权限。
-- GitHub Actions 只用现有免费额度，`$0 / Usage blocked` 保护不改；不启用付费 Runner，不创建公开 remote。已有仓库级授权允许向当前 private remote 推送项目提交。
+- GitHub Actions 只用现有免费额度，`$0 / Usage blocked` 保护不改；不启用付费 Runner，公开授权已更新，见 BLOCKERS.md。已有仓库级授权允许向当前 private remote 推送项目提交。
 
 ## 2. Git 与工作区
 

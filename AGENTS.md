@@ -106,3 +106,10 @@ App 有一个 `distribution` 维度的 product flavor：`github`（默认）和 
 - If the user does not explicitly request localization, prioritize implementing functionality without considering
   localization. (e.g `Text("Hello world")`)
 - Add, translate or clean up strings with the `tools/i18n` CLI (Bun); see the `i18n-localization` skill.
+
+## Apple 移植协作规则（优先于下方原版 Android 命令的适用范围）
+
+- 从 PORTING.md、docs/porting/HANDOFF.md 和 TASKS.md 恢复。仅写 Apple 仓库，禁止修改原版及 Lite。
+- 调度者独占 Gradle、workflow、共享 schema、根 UI 集成及总表。Luna 在独立 worktree 或互斥文件组实施与测试，按任务交回来源、文件、测试和剩余风险。共享接口变更须先指定唯一负责人。
+- 常规失败由实施者修复。涉及权限、凭据、迁移、跨模块冲突或改变原版行为时升级。按任务提交并更新来源映射和交接，分别记录源码、接入、编译、自动测试、真实 API 和设备证据。
+- 只手动运行免费 ARM64 工作流，保持零付费限制。发布前查 BLOCKERS.md，禁止记录密钥值、擅自撤销凭据或重写历史。

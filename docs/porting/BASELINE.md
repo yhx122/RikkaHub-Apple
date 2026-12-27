@@ -25,3 +25,10 @@
 ## 文件级来源记录规则
 
 `SOURCE_MAP.csv` 先记录原版模块到目标模块的映射。每次搬移或改写文件时，追加原版相对路径、目标相对路径、改动类别、原因、状态和许可证依据。类别使用 `upstream`、`kmp-change`、`ios-platform`、`new`。
+
+## 字体随附声明
+
+保留原始 TTF 中的版权信息。以下文本供源码分发核对，App 打包时还需携带适配版本的声明。
+
+- google_sans_flex.ttf 内嵌 Copyright 2015 Google LLC. All Rights Reserved. 及 SIL OFL 1.1。[Google Fonts 来源](https://raw.githubusercontent.com/google/fonts/main/ofl/googlesansflex/OFL.txt) 的[许可文本](licenses/GoogleSansFlex-OFL.txt)署名为 The Google Sans Flex Authors，待比对该字体版本。
+- jetbrains_mono.ttf 内嵌 Copyright 2020 The JetBrains Mono Project Authors 及 SIL OFL 1.1。[JetBrains 来源](https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/OFL.txt)及[许可文本](licenses/JetBrainsMono-OFL.txt)。

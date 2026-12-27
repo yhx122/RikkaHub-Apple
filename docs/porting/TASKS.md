@@ -10,7 +10,7 @@
 | P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、私有 remote/免费额度路径 | 手动 workflow、ARM64 IPA artifact 和日志留存已验证；#29 在 macos-26 ARM64 上启动后于 Gradle 编译失败，没有新 IPA。Actions 预算仍配置为 `$0 / Usage blocked`；本轮未改预算 | `BUILD_AND_RUNNERS.md` 的 Run #22/#25 与 #26–#29 记录；不启用付费 |
 | P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | 源码进行中：`:shared-core` 配置 Android、iOS ARM64 和 Simulator ARM64；commonMain 包含临时聊天模型、SSE、Ktor OpenAI-compatible transport/session/repository，平台使用 OkHttp/Darwin。最新 #29 在 `ProviderProfileRepository.kt:59` 因 `Url.host` nullable 编译失败；尚无当前提交的绿灯测试 | 修复编译错误后，先独立验证 common tests，再验证 iOS ARM64 framework |
 | P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | 原版 `CardGroup`、颜色辅助实现已迁入 shared UI；`Theme.kt` 适配为 CMP theme。Run #25 真机确认基础 Material/Sakura 显示；#28 暴露并修了 `SelectionContainer` 包路径和 Header 参数调用问题，但后续 #29 在 shared-core 先失败，当前 UI 修复尚未编译确认；其余原版页面和资源待迁移/授权核验 | 目标 target 编译、原版组件截图对照、资源许可证记录 |
-| P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 未开始 | Markdown/GFM、LaTeX、高亮、选择和长流测试 |
+| P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | ae02343 预览和引用判断已移植，渲染器待接入 | Markdown/GFM、LaTeX、高亮、选择和长流测试 |
 | P7 | 完成聊天核心与多轮消息树 | P4、P6 | 有限纵向切片源码：send/regenerate/stop/SSE、推理/用量、答案分支控件和配置保留消息树；不是最终消息/会话架构。最新提交未编译；BetterText 未接入 | common tests、协议测试、真实 Provider API、多轮和 iPad 真机验收 |
 | P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 一个 JSON 快照 store 有源码，并有损坏快照防覆盖处理；没有 Room 兼容 schema、会话索引/CRUD、备份恢复或 Android 历史导入；当前 adapter 未经本轮 Xcode 验证 | repository round-trip、数据迁移/恢复/中断测试和导入验收 |
 | P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 多 OpenAI Compatible profile 元数据、Keychain vault 接口/Swift adapter 和手动模型 ID 有源码；#29 暂阻于 URL host nullable；Anthropic/Gemini 等协议、OAuth、模型发现和助手 UI 尚未迁移；无真实 API 验证 | 先修复 KMP 编译，再做 Provider CRUD、协议集成和真实 API/iPad 测试 |
@@ -25,3 +25,14 @@
 - 首轮兼容性工作流只验证构建链路；它不代表聊天、Provider 或平台功能完成。
 - macOS Runner 架构是构建主机选择；iOS 真机产物目标仍固定为 `iosArm64` / ARM64。
 - 公开分发和签名不是此阶段允许的动作；不得创建 public remote 或上传源码。
+
+## 3af9426 后续任务（优先于上表历史构建状态）
+
+| 任务 | 负责人和范围 | 依赖及验收 | 状态 |
+|---|---|---|---|
+| P4-URL | Luna host，ProviderProfileRepository 及测试 | #29，合法 URL 可保存，拒绝无主机和内嵌凭据 | ae02343 源码，CI 见 BUILD_AND_RUNNERS |
+| P7-branch | Luna models，MessageNodeOperations 及测试 | P4，更新保留分支和后续节点 | ae02343 源码，未接入 UI |
+| P6-text | Luna rich，richtext 包和测试 | P5，预览截断及引用判断 | ae02343 源码，待接入 |
+| P3-public | 调度者，发布与 CI | BLOCKERS 全部通过 | 阻塞，维持私有 |
+| P7-schema | 待分配，独占消息模型 | 原版 Conversation、UIMessagePart 夹具，往返保留未知字段 | 待做，不改现有快照 |
+| P6-render | 待分配，shared-ui richtext | 核验 BetterText KMP 依赖，流式文本、链接、公式和选择测试 | 待做 |

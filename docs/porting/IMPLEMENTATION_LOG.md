@@ -103,3 +103,9 @@
 - Run #28（`52041214861`，基于 `2191540`，`xcode-27`）Runner/JDK 通过，Gradle 到 `:shared-ui:compileKotlinIosArm64` 失败：旧 `SelectionContainer` 导入无法解析，宽屏 `Header` 的 trailing lambda 被当成 `Modifier` 参数。两处已在 `9e2bd6d` 改为 Foundation text selection 包路径及命名 `onToggle` 参数；Run #29 未执行到 shared-ui 编译，因此这项修复仍未验证。
 - Run #29（[`52042235007`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007)，基于 `9e2bd6d`，ARM64 `macos-26`，job `160913414721`）Runner/JDK 通过；Gradle 失败于 `:shared-core:compileKotlinIosArm64`。明确错误是 `ProviderProfileRepository.kt:59:46` 和 `:59:72` 对 nullable `Url.host` 调用 `isNotBlank()` / `isEmpty()`。Simulator tests 与 Release Framework 未获成功证据；Xcode 和 IPA 步骤均未执行。日志 artifact [`17948584541`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17948584541)，runner details [`17949440086`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17949440086)。
 - 本交接回合只更新文档；没有改 Kotlin/Swift 源码、触发 workflow、等待 CI 或更改 Actions 预算。当前失败修复留给新总指挥与开发 Agent。
+
+## ae02343 后续集成
+
+- 三个 GPT-6 Luna 按文件组隔离，调度者独占构建及集成。修复 Ktor 可空 user/password 与空 authority，新增消息分支操作、Markdown 预览和引用判断，新增 shared-ui 模拟器测试任务。
+- 本机通过 Gradle 9.5.1 分发包内 Kotlin 2.3.20 编译器与 JDK 27 直接运行 MessageNodeOperationsTest 四个方法，临时断言替身下 4/4 通过。未使用 Gradle 9.6.0 wrapper，不能据此确认 Native 或序列化兼容性。
+- 在 3af9426 历史上进行公开前初筛。未公开，未调用内置服务。处置事项见 BLOCKERS.md。

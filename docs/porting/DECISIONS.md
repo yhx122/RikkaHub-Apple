@@ -20,5 +20,5 @@
 
 - 首次云端构建只在私有仓库手动运行；不使用定时、push 或 release 触发。
 - 工作流不含 Apple 登录、签名或 Provider 密钥；构建日志 artifact 保留 7 天。
-- Actions budget 保持 `$0 / Usage blocked`。仅用当前 included compute；额度或账号策略阻止 runner 时停止，不调整预算、不改为公开仓库、不转用付费服务。
+- Actions budget 保持 `$0 / Usage blocked`。仅用当前 included compute；额度或账号策略阻止 runner 时停止，不调整预算、不转用付费服务。后续用户已授权通过 BLOCKERS.md 中所有公开检查后将原仓库改为公开。
 - 工程已有原生 SwiftUI app target 作为 CMP 容器；正式工作流关闭 Apple 签名并生成 ARM64 unsigned IPA。用户侧载签名只在 Run #25 对应 IPA 上验收过启动，当前提交需另行构建和真机验收。
