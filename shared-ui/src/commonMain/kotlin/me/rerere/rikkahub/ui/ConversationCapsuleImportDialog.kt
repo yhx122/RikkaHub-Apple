@@ -50,6 +50,7 @@ import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectabl
 import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationContentPreview
+import me.rerere.rikkahub.ui.components.migration.capsuleConversationReviewCounts
 import me.rerere.rikkahub.ui.components.migration.capsuleImportIssueMessage
 import me.rerere.rikkahub.ui.components.migration.capsuleArchiveImportFailure
 import me.rerere.rikkahub.ui.components.migration.rollbackCapsuleReviewFiles
@@ -291,6 +292,10 @@ internal fun ConversationCapsuleImportDialog(
                             } else {
                                 val selected = item.key in selectedKeys
                                 val conflict = conversation.id in existingConversationIds
+                                val counts = capsuleConversationReviewCounts(
+                                    conversation,
+                                    item.stagedFiles?.replacementUris?.size ?: 0,
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -304,7 +309,7 @@ internal fun ConversationCapsuleImportDialog(
                                     )
                                     Column(Modifier.weight(1f)) {
                                         Text(conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleSmall)
-                                        Text("${item.archiveName} · ${conversation.nodes.size} 个消息节点 · ${item.stagedFiles?.replacementUris?.size ?: 0} 个附件")
+                                        Text("${item.archiveName} · ${counts.messageNodes} 个节点 · ${counts.messages} 条消息（含分支） · ${counts.attachments} 个附件")
                                         Text("ID ${conversation.id}", style = MaterialTheme.typography.labelSmall)
                                         capsuleConversationContentPreview(conversation)?.let { preview ->
                                             Text(

@@ -5,6 +5,25 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
 
+data class CapsuleConversationReviewCounts(
+    val messageNodes: Int,
+    /** Counts messages across every saved alternative, including unselected branches. */
+    val messages: Int,
+    val attachments: Int,
+)
+
+fun capsuleConversationReviewCounts(
+    conversation: ChatConversation,
+    stagedAttachmentCount: Int,
+): CapsuleConversationReviewCounts {
+    require(stagedAttachmentCount >= 0)
+    return CapsuleConversationReviewCounts(
+        messageNodes = conversation.nodes.size,
+        messages = conversation.nodes.sumOf { it.alternatives.size },
+        attachments = stagedAttachmentCount,
+    )
+}
+
 /** Short content hint for deciding which selected capsule to import. Reads only the selected branch. */
 fun capsuleConversationContentPreview(conversation: ChatConversation, maxCharacters: Int = 180): String? {
     require(maxCharacters > 0)

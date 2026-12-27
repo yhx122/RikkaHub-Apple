@@ -13,6 +13,31 @@ import kotlin.test.assertTrue
 
 class CapsuleArchiveReviewSummaryTest {
     @Test
+    fun reviewCountsIncludeEveryMessageAlternativeAndStagedAttachment() {
+        val conversation = ChatConversation(
+            id = "c",
+            assistantId = "a",
+            nodes = listOf(
+                MessageNode("first", listOf(message("user", ChatRole.USER, "Question"))),
+                MessageNode(
+                    "second",
+                    listOf(
+                        message("answer-a", ChatRole.ASSISTANT, "First answer"),
+                        message("answer-b", ChatRole.ASSISTANT, "Alternative answer"),
+                    ),
+                    selectedIndex = 1,
+                ),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals(
+            CapsuleConversationReviewCounts(messageNodes = 2, messages = 3, attachments = 4),
+            capsuleConversationReviewCounts(conversation, 4),
+        )
+    }
+
+    @Test
     fun previewsLatestSelectedBranchTextAndBoundsLongContent() {
         val conversation = ChatConversation(
             id = "c",
