@@ -30,6 +30,7 @@ kotlin {
             api(libs.kotlinx.serialization.json)
             api(libs.kotlinx.coroutines.core)
             api(libs.ktor.client.core)
+            implementation(libs.archivekodec)
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)

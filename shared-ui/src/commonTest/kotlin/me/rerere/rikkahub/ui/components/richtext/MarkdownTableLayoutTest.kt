@@ -1,0 +1,33 @@
+package me.rerere.rikkahub.ui.components.richtext
+
+import me.rerere.rikkahub.ui.MARKDOWN_TABLE_SCROLL_DESCRIPTION
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class MarkdownTableLayoutTest {
+    @Test
+    fun widthTracksGfmColumnCountWithoutStretchingSmallTables() {
+        assertEquals(1f, markdownTableWidthMultiplier("| A | B |\n|---|---|\n| 1 | 2 |"))
+        assertEquals(2f, markdownTableWidthMultiplier("| A | B | C | D | E | F |\n|---|---|---|---|---|---|"))
+    }
+
+    @Test
+    fun alignmentMarkersAndOuterPipesDoNotChangeColumnCount() {
+        assertEquals(
+            4,
+            markdownTableColumnCount("| Left | Center | Right | Value |\n|:---|:---:|---:|---|\n| a | b | c | d |"),
+        )
+    }
+
+    @Test
+    fun malformedOrEmptyTableContentStillGetsUsableViewportWidth() {
+        assertEquals(1, markdownTableColumnCount(""))
+        assertEquals(1f, markdownTableWidthMultiplier(""))
+    }
+
+    @Test
+    fun scrollViewportHasVoiceOverHint() {
+        kotlin.test.assertTrue(MARKDOWN_TABLE_SCROLL_DESCRIPTION.contains("左右滚动"))
+        kotlin.test.assertTrue(MARKDOWN_TABLE_SCROLL_DESCRIPTION.contains("全部列"))
+    }
+}
