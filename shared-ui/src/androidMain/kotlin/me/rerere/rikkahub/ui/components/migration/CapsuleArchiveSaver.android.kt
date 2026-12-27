@@ -32,6 +32,7 @@ actual fun rememberPlatformCapsuleArchiveSaver(): PlatformCapsuleArchiveSaver {
         }
         scope.launch {
             try {
+                if (!continuation.isActive) return@launch
                 withContext(Dispatchers.IO) {
                     val output = context.contentResolver.openOutputStream(uri, "wt")
                         ?: error("Could not open the selected archive destination")
@@ -56,6 +57,10 @@ actual fun rememberPlatformCapsuleArchiveSaver(): PlatformCapsuleArchiveSaver {
             suspendCancellableCoroutine { continuation ->
                 check(pending == null) { "A capsule archive save is already active" }
                 pending = PendingArchiveSave(continuation, archiveBytes)
+                continuation.invokeOnCancellation {
+                    if (pending?.continuation === continuation) pending = null
+                }
+                if (!continuation.isActive) return@suspendCancellableCoroutine
                 try {
                     launcher.launch(capsuleArchiveSuggestedFileName(suggestedFileName))
                 } catch (failure: Exception) {
