@@ -76,6 +76,8 @@ fun ConversationCapsuleExportDialog(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: CapsuleArchiveSaveCancelledException) {
+                status = "已取消保存。"
             } catch (_: Exception) {
                 status = "会话归档生成或保存失败。"
                 statusIsError = true

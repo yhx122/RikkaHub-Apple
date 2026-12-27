@@ -89,10 +89,14 @@ import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalImageResolver
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalDocumentResolver
 import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleImportDialog
+import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleExportDialog
+import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchiveSaver
+import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
+import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
 import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
 import me.rerere.rikkahub.ui.components.ai.withReasoningLevel
 import me.rerere.rikkahub.ui.settings.LatexRenderingToggle
@@ -135,6 +139,8 @@ fun RikkaHubAppleRoot(
     val scope = rememberCoroutineScope()
     val imageResolver = rememberPlatformLocalImageResolver()
     val documentResolver = rememberPlatformLocalDocumentResolver()
+    val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
+    val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val transport = remember(credentialVault, client, imageResolver, documentResolver) {
         ProfileChatTransport(
             client,
@@ -184,6 +190,7 @@ fun RikkaHubAppleRoot(
     var persistenceFailed by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
     var capsuleImportOpen by remember { mutableStateOf(false) }
+    var capsuleExportOpen by remember { mutableStateOf(false) }
     var assistantSettingsOpen by remember { mutableStateOf(false) }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
@@ -305,6 +312,18 @@ fun RikkaHubAppleRoot(
                 }
             }
         }
+        if (capsuleExportOpen) {
+            ConversationCapsuleExportDialog(
+                conversation = library.active,
+                enabled = !saving && !snapshot.isGenerating,
+                readAttachment = capsuleAttachmentReader::read,
+                onSaveArchive = { _, suggestedFileName, archiveBytes ->
+                    capsuleArchiveSaver.save(suggestedFileName, archiveBytes)
+                    capsuleExportOpen = false
+                },
+                onDismiss = { capsuleExportOpen = false },
+            )
+        }
         if (capsuleImportOpen) {
             ConversationCapsuleImportDialog(
                 library = library,
@@ -376,7 +395,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onAssistants = { assistantSettingsOpen = true })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -392,7 +411,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onAssistants = { assistantSettingsOpen = true })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true })
                     }
                 }
             }
@@ -695,10 +714,12 @@ private fun ChatPanel(
     persistenceFailed: Boolean,
     saving: Boolean,
     latexRenderingEnabled: Boolean,
+    canExportCapsule: Boolean,
     onDraftChange: (String, String) -> Unit,
     onReasoningLevelChange: (ReasoningLevel) -> Unit,
     onHistory: () -> Unit,
     onImportCapsule: () -> Unit,
+    onExportCapsule: () -> Unit,
     onAssistants: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
@@ -712,6 +733,7 @@ private fun ChatPanel(
             TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
             TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
             TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
+            TextButton(enabled = canExportCapsule && !snapshot.isGenerating && !saving, onClick = onExportCapsule) { Text("导出") }
             if (snapshot.isGenerating) {
                 CircularProgressIndicator()
                 TextButton(onClick = session::stop) { Text("停止") }
@@ -731,7 +753,7 @@ private fun ChatPanel(
             items(snapshot.conversation.nodes, key = MessageNode::id) { node ->
                 val message = node.selected
                 if (message != null) {
-                    MessageCard(message, latexRenderingEnabled)
+                    MessageCard(message, latexRenderingEnabled, snapshot, session)
                     if (node.alternatives.size > 1) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                             TextButton(
@@ -784,7 +806,12 @@ private fun ChatPanel(
 }
 
 @Composable
-private fun MessageCard(message: ChatMessage, latexRenderingEnabled: Boolean) {
+private fun MessageCard(
+    message: ChatMessage,
+    latexRenderingEnabled: Boolean,
+    snapshot: me.rerere.rikkahub.shared.core.chat.ChatSessionSnapshot,
+    session: StreamingChatSession,
+) {
     Surface(
         color = if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) {
             MaterialTheme.colorScheme.secondaryContainer
@@ -808,7 +835,13 @@ private fun MessageCard(message: ChatMessage, latexRenderingEnabled: Boolean) {
                     is ChatPart.Document -> Text("文件附件：${part.fileName}")
                     is ChatPart.Audio -> Text("音频附件：${part.uri}")
                     is ChatPart.Video -> Text("视频附件：${part.uri}")
-                    is ChatPart.Tool -> Text("工具调用：${part.name}")
+                    is ChatPart.Tool -> FunctionToolApprovalCard(
+                        tool = part,
+                        isGenerating = snapshot.isGenerating ||
+                            (part.approval == me.rerere.rikkahub.shared.core.chat.ToolApproval.PENDING &&
+                                part.callId !in snapshot.pendingToolCallIds),
+                        onDecision = session::resolveToolApproval,
+                    )
                 }
             }
             ChatMessageCopyAction(message)

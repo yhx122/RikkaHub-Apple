@@ -10,21 +10,24 @@ sourceSets {
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/richtext',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/attachments',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/migration',
-                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/assistant'
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/assistant',
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/tools'
         // Transport tests supply a Ktor MockEngine instead of the Darwin/OkHttp factory.
         exclude '**/PlatformChatHttpClient.kt', '**/AttachmentPickerButton.kt', '**/ChatImagePreview.kt',
                 '**/ChatCodeTextStyle.kt', '**/PlatformLocalImageResolver.kt',
                 '**/PlatformLocalDocumentResolver.kt', '**/PlatformOAuthPkceCrypto.kt',
                 '**/CapsuleArchivePickerButton.kt', '**/ConversationCapsuleExportDialog.kt',
-                '**/CapsuleArchiveSaver.kt',
+                '**/CapsuleArchiveSaver.kt', '**/CapsuleAttachmentByteReader.kt',
                 '**/AssistantConfigEditor.kt',
-                '**/AssistantProfilesPanel.kt', '**/PlatformAssistantProfileStore.kt'
+                '**/AssistantProfilesPanel.kt', '**/PlatformAssistantProfileStore.kt',
+                '**/FunctionToolApprovalCard.kt'
     }
     test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/attachments',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/migration',
-            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/assistant'
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/assistant',
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/tools'
     test.kotlin.exclude '**/ChatImagePreviewTest.kt', '**/ChatCodeTextStyleTest.kt'
 }
 
