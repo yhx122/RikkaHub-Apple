@@ -60,6 +60,8 @@ actual fun CapsuleArchivePickerButton(
                             pickedCallback(withContext(Dispatchers.Default) { readArchives(urls) })
                         } catch (cancelled: CancellationException) {
                             throw cancelled
+                        } catch (failure: CapsuleArchivePickerException) {
+                            errorCallback(failure.message ?: "无法安全读取所选 ZIP 归档")
                         } catch (_: Exception) {
                             errorCallback("无法安全读取所选 ZIP 归档")
                         }
@@ -106,7 +108,7 @@ private fun readArchives(urls: List<NSURL>): List<PickedCapsuleArchive> {
                 ?: error("archive unavailable")
             val size = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: error("archive size unavailable")
             selectedSizes += size
-            require(capsuleArchiveSelectionIssue(selectedSizes) == null)
+            capsuleArchivePickerFailure(selectedSizes)?.let { throw CapsuleArchivePickerException(it) }
             val data = NSData.dataWithContentsOfFile(path) ?: error("archive unavailable")
             require(data.length.toLong() == size && data.length <= MAX_CAPSULE_ARCHIVE_BYTES.toULong())
             val bytes = ByteArray(data.length.toInt())

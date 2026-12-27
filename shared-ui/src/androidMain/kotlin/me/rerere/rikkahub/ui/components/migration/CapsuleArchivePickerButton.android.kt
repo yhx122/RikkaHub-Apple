@@ -36,6 +36,8 @@ actual fun CapsuleArchivePickerButton(
                     onArchivesPicked(withContext(Dispatchers.IO) { readArchives(context, uris) })
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (failure: CapsuleArchivePickerException) {
+                    onError(failure.message ?: "无法安全读取所选 ZIP 归档")
                 } catch (_: Exception) {
                     onError("无法安全读取所选 ZIP 归档")
                 }
@@ -74,14 +76,16 @@ private fun readArchives(context: Context, uris: List<Uri>): List<PickedCapsuleA
                 val count = input.read(buffer)
                 if (count < 0) break
                 total += count
-                require(total <= MAX_CAPSULE_ARCHIVE_BYTES) { "archive size limit exceeded" }
+                if (total > MAX_CAPSULE_ARCHIVE_BYTES) throw CapsuleArchivePickerException(CapsuleArchivePickerFailure.ArchiveTooLarge)
                 selectedBytes += count
-                require(selectedBytes <= MAX_CAPSULE_SELECTION_BYTES) { "selection size limit exceeded" }
+                if (selectedBytes > MAX_CAPSULE_SELECTION_BYTES) throw CapsuleArchivePickerException(CapsuleArchivePickerFailure.SelectionTooLarge)
                 output.write(buffer, 0, count)
             }
             output.toByteArray()
         } ?: error("archive read failed")
-        require(capsuleArchiveSelectionIssue(result.map { it.bytes.size.toLong() } + bytes.size.toLong()) == null)
+        capsuleArchivePickerFailure(result.map { it.bytes.size.toLong() } + bytes.size.toLong())?.let {
+            throw CapsuleArchivePickerException(it)
+        }
         result += PickedCapsuleArchive(name, bytes)
     }
     return result
