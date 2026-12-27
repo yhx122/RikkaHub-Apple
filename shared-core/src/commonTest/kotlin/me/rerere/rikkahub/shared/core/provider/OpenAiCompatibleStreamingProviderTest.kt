@@ -8,12 +8,14 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.ChatUsage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -68,10 +70,11 @@ class OpenAiCompatibleStreamingProviderTest {
     }
 
     @Test
-    fun streamDecodesTextAndEmitsOnlyOneFinishEvent() {
+    fun streamDecodesTextAndEmitsOnlyOneFinishEvent() = runTest {
         val eventStream = buildString {
             append("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n")
             append("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n")
+            append("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":1}}\n\n")
             append("data: [DONE]\n\n")
         }
         val client = HttpClient(MockEngine {
@@ -92,7 +95,11 @@ class OpenAiCompatibleStreamingProviderTest {
             ).toList()
 
             assertEquals(
-                listOf(ChatStreamEvent.TextDelta("hello"), ChatStreamEvent.Finished("stop")),
+                listOf(
+                    ChatStreamEvent.TextDelta("hello"),
+                    ChatStreamEvent.Finished("stop"),
+                    ChatStreamEvent.Usage(ChatUsage(promptTokens = 2, completionTokens = 1, totalTokens = 3)),
+                ),
                 events,
             )
         } finally {

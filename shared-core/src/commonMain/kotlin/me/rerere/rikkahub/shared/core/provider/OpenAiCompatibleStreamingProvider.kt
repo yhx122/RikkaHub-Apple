@@ -44,6 +44,11 @@ sealed interface ChatStreamEvent {
     data class Finished(val reason: String?) : ChatStreamEvent
 }
 
+/** Provider-neutral chat stream boundary used by the shared generation/session layer. */
+fun interface ChatStreamTransport {
+    fun stream(conversation: me.rerere.rikkahub.shared.core.chat.ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent>
+}
+
 enum class ProviderRequestProblem {
     EMPTY_MODEL,
     UNSUPPORTED_PART,
@@ -321,16 +326,22 @@ class OpenAiCompatibleStreamingProvider(
             ?: throw ProviderStreamException()
         root["error"]?.let { throw ProviderStreamException() }
         root["usage"]?.jsonObject?.let { usage ->
-            return listOf(
-                ChatStreamEvent.Usage(
-                    ChatUsage(
-                        promptTokens = usage.intOrZero("prompt_tokens"),
-                        completionTokens = usage.intOrZero("completion_tokens"),
-                        cachedTokens = usage["prompt_tokens_details"]?.jsonObject?.intOrZero("cached_tokens") ?: 0,
-                        totalTokens = usage.intOrZero("total_tokens"),
+            val promptTokens = usage.intOrZero("prompt_tokens")
+            val completionTokens = usage.intOrZero("completion_tokens")
+            val totalTokens = usage["total_tokens"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                ?: promptTokens + completionTokens
+            if (usage.isNotEmpty()) {
+                return listOf(
+                    ChatStreamEvent.Usage(
+                        ChatUsage(
+                            promptTokens = promptTokens,
+                            completionTokens = completionTokens,
+                            cachedTokens = usage["prompt_tokens_details"]?.jsonObject?.intOrZero("cached_tokens") ?: 0,
+                            totalTokens = totalTokens,
+                        )
                     )
                 )
-            )
+            }
         }
 
         val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return emptyList()
@@ -367,6 +378,20 @@ class OpenAiCompatibleStreamingProvider(
             ChatRole.ASSISTANT -> "assistant"
             ChatRole.TOOL -> "tool"
         }
+}
+
+/** Adapter that leaves provider/model settings and prompt assembly outside the wire transport. */
+class OpenAiCompatibleChatTransport(
+    private val provider: OpenAiCompatibleStreamingProvider,
+    private val createRequest: (
+        me.rerere.rikkahub.shared.core.chat.ChatConversation,
+        List<ChatMessage>,
+    ) -> OpenAiCompatibleRequest,
+) : ChatStreamTransport {
+    override fun stream(
+        conversation: me.rerere.rikkahub.shared.core.chat.ChatConversation,
+        messages: List<ChatMessage>,
+    ): Flow<ChatStreamEvent> = provider.stream(createRequest(conversation, messages))
 }
 
 private fun OpenAiCompatibleRequest.endpointUrl(): String {

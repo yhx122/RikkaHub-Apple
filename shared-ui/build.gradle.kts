@@ -25,18 +25,20 @@ kotlin {
         binaries.framework {
             baseName = "RikkaHubSharedUI"
             isStatic = true
+            export(project(":shared-core"))
         }
     }
     iosSimulatorArm64 {
         binaries.framework {
             baseName = "RikkaHubSharedUI"
             isStatic = true
+            export(project(":shared-core"))
         }
     }
 
     sourceSets {
         commonMain.dependencies {
-            implementation(project(":shared-core"))
+            api(project(":shared-core"))
             implementation(compose.runtime)
             implementation(compose.animation)
             implementation(compose.foundation)
