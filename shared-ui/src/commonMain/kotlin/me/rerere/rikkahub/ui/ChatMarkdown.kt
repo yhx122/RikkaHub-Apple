@@ -62,12 +62,15 @@ import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
+import dev.snipme.highlights.Highlights
+import dev.snipme.highlights.model.SyntaxThemes
 import coil3.compose.AsyncImage
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.markdownUriOpenFailureMessage
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
+import me.rerere.rikkahub.ui.components.richtext.chatCodeUsesDarkPalette
 import me.rerere.rikkahub.ui.components.richtext.markdownInlineCodeStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
 import me.rerere.rikkahub.ui.components.richtext.markdownTableWidthMultiplier
@@ -108,6 +111,10 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val platformUriHandler = LocalUriHandler.current
     var linkOpenFeedback by remember(content) { mutableStateOf<String?>(null) }
     val codeStyle = chatCodeTextStyle(LocalTextStyle.current)
+    val darkCodePalette = chatCodeUsesDarkPalette(MaterialTheme.colorScheme.surface)
+    val codeHighlightsBuilder = remember(darkCodePalette) {
+        Highlights.Builder().theme(SyntaxThemes.atom(darkMode = darkCodePalette))
+    }
     val allMathSpans = remember(content) { gfmMathSpans(content) }
     val citationSpans = remember(content) { gfmCitationSpans(content) }
     val colorCodeSpans = remember(content) { gfmInlineColorSpans(content) }
@@ -285,6 +292,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                             code = visibleCode,
                             language = language,
                             style = codeStyle,
+                            highlightsBuilder = codeHighlightsBuilder,
                             showHeader = true,
                         )
                     }
@@ -296,6 +304,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                             code = visibleCode,
                             language = language,
                             style = codeStyle,
+                            highlightsBuilder = codeHighlightsBuilder,
                             showHeader = true,
                         )
                     }
