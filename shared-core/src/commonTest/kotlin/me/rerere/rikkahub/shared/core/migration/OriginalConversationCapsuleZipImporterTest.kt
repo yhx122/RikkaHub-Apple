@@ -13,6 +13,15 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class OriginalConversationCapsuleZipImporterTest {
     @Test
+    fun importerInflationBudgetCoversExporterAttachmentAndManifestBudgets() {
+        assertTrue(
+            OriginalConversationCapsuleZipExporter.DEFAULT_MAX_TOTAL_ATTACHMENT_BYTES +
+                OriginalConversationCapsuleZipExporter.DEFAULT_MAX_MANIFEST_BYTES <=
+                OriginalConversationCapsuleZipImporter.DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES,
+        )
+    }
+
+    @Test
     fun readsRealZipCapsuleAndStagesOnlyManifestReferencedPayloads() = runTest {
         val sourceUrl = "file:///android/data/image.png"
         val exported = assertIs<OriginalConversationCapsuleExportResult.Valid>(

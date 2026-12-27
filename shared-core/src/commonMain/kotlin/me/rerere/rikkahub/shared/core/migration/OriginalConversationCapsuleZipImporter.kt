@@ -10,7 +10,8 @@ object OriginalConversationCapsuleZipImporter {
     const val MANIFEST_ENTRY = "manifest.json"
     const val DEFAULT_MAX_ARCHIVE_BYTES = 288L * 1024 * 1024
     const val DEFAULT_MAX_ATTACHMENT_BYTES = 64L * 1024 * 1024
-    const val DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = 256L * 1024 * 1024
+    // Match the exporter's attachment budget plus the bounded manifest entry.
+    const val DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = 257L * 1024 * 1024
     const val DEFAULT_MAX_ENTRY_COUNT = 512
     const val DEFAULT_MAX_MANIFEST_BYTES = 1024L * 1024
 
