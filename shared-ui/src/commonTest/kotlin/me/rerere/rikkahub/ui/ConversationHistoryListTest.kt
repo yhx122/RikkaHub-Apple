@@ -2,7 +2,10 @@ package me.rerere.rikkahub.ui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatRole
 
 class ConversationHistoryListTest {
     @Test
@@ -34,6 +37,26 @@ class ConversationHistoryListTest {
         assertEquals(listOf("pin-new", "pin-old"), sections[0].conversations.map { it.id })
         assertEquals(listOf("2024-01-02", "2024-01-01"), sections.drop(1).map { it.label })
         assertEquals("day-new", sections[1].conversations.single().id)
+    }
+
+    @Test
+    fun previewUsesLatestVisibleTextAndStripsMarkdown() {
+        val conversation = chat("preview", "Preview", 10)
+            .append(ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("Question")), createdAtEpochMillis = 1), "user", 1)
+            .append(ChatMessage(role = ChatRole.ASSISTANT, parts = listOf(ChatPart.Tool("call", "search", "{}")), createdAtEpochMillis = 2), "tool", 2)
+            .append(ChatMessage(role = ChatRole.ASSISTANT, parts = listOf(ChatPart.Text("## **Answer** [source](https://example.test)")), createdAtEpochMillis = 3), "answer", 3)
+
+        assertEquals("Answer source", conversationHistoryPreview(conversation))
+    }
+
+    @Test
+    fun previewSkipsAttachmentOnlyAndToolMessages() {
+        val conversation = chat("preview", "Preview", 10)
+            .append(ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("Readable prompt")), createdAtEpochMillis = 1), "user", 1)
+            .append(ChatMessage(role = ChatRole.ASSISTANT, parts = listOf(ChatPart.Image("file:///private/image.png")), createdAtEpochMillis = 2), "image", 2)
+            .append(ChatMessage(role = ChatRole.ASSISTANT, parts = listOf(ChatPart.Tool("call", "search", "{}")), createdAtEpochMillis = 3), "tool", 3)
+
+        assertEquals("Readable prompt", conversationHistoryPreview(conversation))
     }
 
     private fun chat(id: String, title: String, updated: Long, pinned: Boolean = false) =

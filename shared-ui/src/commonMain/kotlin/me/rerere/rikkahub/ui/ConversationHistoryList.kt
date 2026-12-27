@@ -28,7 +28,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.ui.components.richtext.markdownPreviewLine
 
 /** Stable section data also used by common tests and non-Compose callers. */
 data class ConversationHistorySection(val label: String, val conversations: List<ChatConversation>)
@@ -88,6 +91,7 @@ fun ConversationHistoryList(
                 }
                 items(section.conversations, key = { it.id }) { conversation ->
                     val title = conversation.title.ifBlank { "新对话" }
+                    val preview = conversationHistoryPreview(conversation)
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth()
@@ -108,6 +112,16 @@ fun ConversationHistoryList(
                                 else MaterialTheme.colorScheme.onSurface,
                             )
                             Text("${conversation.nodes.size} 条消息", style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (preview.isNotEmpty()) {
+                            Text(
+                                text = preview,
+                                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -144,6 +158,17 @@ fun ConversationHistoryList(
         }
     }
 }
+
+/** Last visible user/assistant text on the currently selected message branch. */
+internal fun conversationHistoryPreview(conversation: ChatConversation): String =
+    conversation.selectedMessages.asReversed().asSequence()
+        .filter { it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT }
+        .map { message ->
+            message.parts.filterIsInstance<ChatPart.Text>().joinToString(" ") { it.text }
+        }
+        .map(::markdownPreviewLine)
+        .firstOrNull(String::isNotEmpty)
+        .orEmpty()
 
 private fun epochDay(epochMillis: Long): Long = floorDiv(epochMillis, MILLIS_PER_DAY)
 
