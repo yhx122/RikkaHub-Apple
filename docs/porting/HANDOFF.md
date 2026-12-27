@@ -200,8 +200,8 @@
 
 ## 2026-12-27 后续集成批次
 
-- 代码已推进至 `2a24366`，远端最新仍为 `1fef398`；先前 #37 因 macOS ARM64 runner 容量未启动构建。稳定集成推送后派发一次免费 ARM64 workflow，并并行继续开发。
+- 代码已推进至 `83dfeec`，远端同步待完成；先前 #37 因 macOS ARM64 runner 容量未启动构建。稳定集成推送后派发一次免费 ARM64 workflow，并并行继续开发。
 - 新能力：Orcex GFM LaTeX 公式已接入消息 Markdown，并把 Android SharedPreferences/iOS UserDefaults 持久化开关接入 Root；Android full-backup ZIP bounded reader 与 settings JSON 保真 decoder 完成；Provider 原生 Anthropic/Gemini built-in search request、assistant→conversation default mapper，以及 system prompt/temperature/topP/maxTokens 的请求映射完成；助手 profile repository/typed editor 已有；capsule 导入 UI 已接 Root。全量备份数据库/WAL 仍是 opaque bytes，SQLite/Room restore 未实现。
-- 共享 JVM 集成 suite **217/217 passed**（JDK 25、Gradle 9.6；构建成功）。Math、full-backup reader 定向用例也通过。suite 不编译 CMP/Native UI、Swift/Kotlin bridge、系统文件 picker、真实 OAuth/Provider 或 iPad 真机。
-- 当前未提交 assistant config→provider runtime 请求映射与测试；assistant profile panel 与 Android/iOS profile store 已接 Root，空会话切换助手和新会话默认配置已接线；capsule export dialog 已接入 Android/iOS 平台保存选择器和有界私有文件读取；function tool approval card 已接 Root。
-- 下一步：等独立助手面板/API 稳定，集成助手设置和会话 capsule export 的平台保存回调；跑最新 suite；提交/推送后派发一次 ARM64 build。保留 full backup SQLite ingest、真实 OAuth、voice/TTS、MCP/Agent/Skills/Workspace/Terminal/SSH/Git 等后续任务。
+- 共享 JVM 集成 suite **219/219 passed**（JDK 25、Gradle 9.6；构建成功）。Math、full-backup reader 定向用例也通过。suite 不编译 CMP/Native UI、Swift/Kotlin bridge、系统文件 picker、真实 OAuth/Provider 或 iPad 真机。
+- 最新提交包含 provider model discovery 和消息分支 VoiceOver 控件的 Root 接线。Conversation history search 现匹配所有消息分支，模型发现选择会回填并通过现有保存操作写入 provider profile。
+- 下一步：推送本批集成并派发一次免费 macOS ARM64 build；Native 编译通过后继续附件类型与聊天操作集成。保留 full backup SQLite ingest、真实 OAuth、voice/TTS、MCP/Agent/Skills/Workspace/Terminal/SSH/Git 等后续任务。

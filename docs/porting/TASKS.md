@@ -65,5 +65,5 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 
 - **P6:** GFM inline/display math and persisted user toggle are wired to chat. Common parser/layout tests passed. Compose Native compilation and visual comparison remain pending.
 - **P8:** Capsule ZIP import review is wired to Root; Android full-backup ZIP/settings JSON are safely read and retained. Full Android SQLite/Room import is still absent. Capsule export dialog and Android/iOS platform save picker are integrated; Android attachment payload reads are bounded and path-restricted.
-- **P9:** Provider native built-in search request mapping and assistant defaults mapping passed common tests; assistant system prompt and temperature/topP/maxTokens now flow into provider request context/wire fields, covered in common JVM tests.
-- Latest integrated shared JVM suite: **217/217 passed**. This does not establish Native/Xcode, Android device, or iPad validation.
+- **P9:** Provider native built-in search request mapping and assistant defaults mapping passed common tests; assistant system prompt and temperature/topP/maxTokens flow into provider request context/wire fields with common JVM tests; Root now exposes real provider model discovery, and accessible branch navigation is connected.
+- Latest integrated shared JVM suite: **219/219 passed**. This does not establish Native/Xcode, Android device, or iPad validation.
