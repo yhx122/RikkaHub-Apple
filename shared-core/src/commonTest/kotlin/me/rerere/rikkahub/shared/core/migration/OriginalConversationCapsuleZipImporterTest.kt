@@ -6,6 +6,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class OriginalConversationCapsuleZipImporterTest {
     @Test
@@ -31,6 +35,62 @@ class OriginalConversationCapsuleZipImporterTest {
         assertEquals(conversationId, imported.conversation.id)
         assertEquals("file:///local/imported-image", imported.replacementUris[sourceUrl])
         assertEquals(listOf(3.toByte(), 1, 4, 1), staged!!.single().bytes.toList())
+    }
+
+    @Test
+    fun preservesEscapedFileUrisAndSpecialAttachmentNamesAcrossCapsuleImportExport() = runTest {
+        val sourceUrl = "file:///source/space%20hash%23percent%25.txt"
+        val replacementUrl = "file:///app/CapsuleAttachments/files/space%20hash%23percent%25.txt"
+        val fileName = "résumé #100% final.txt"
+        val bytes = byteArrayOf(0, 7, 0xff.toByte())
+        val originalNode = OriginalMessageNodeRow(
+            nodeId,
+            conversationId,
+            0,
+            """[{"id":"$messageId","role":"user","parts":[{"type":"document","url":"$sourceUrl"}]}]""",
+            0,
+        )
+        val exported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
+            OriginalConversationCapsuleExporter.export(
+                conversation(),
+                listOf(originalNode),
+                listOf(OriginalConversationCapsuleAttachmentInput(sourceUrl, fileName, "text/plain", bytes)),
+            ),
+        ).capsule
+        var staged: ConversationCapsuleAttachment? = null
+        val imported = assertIs<OriginalConversationCapsuleImportResult.Valid>(
+            OriginalConversationCapsuleZipImporter.importZip(
+                zipOf(mapOf(OriginalConversationCapsuleZipImporter.MANIFEST_ENTRY to exported.manifestJson.encodeToByteArray()) + exported.archiveEntries),
+                ConversationCapsuleFileStore { attachments ->
+                    staged = attachments.single()
+                    stagedFiles(mapOf(sourceUrl to replacementUrl))
+                },
+            ),
+        ).capsule
+
+        assertEquals(fileName, staged?.fileName)
+        assertEquals(bytes.toList(), staged?.bytes?.toList())
+        assertEquals(replacementUrl, imported.replacementUris[sourceUrl])
+        assertTrue(imported.conversation.nodes.single().messages.single().toString().contains(replacementUrl))
+
+        val reExported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
+            OriginalConversationCapsuleExporter.export(
+                conversation(),
+                listOf(
+                    OriginalMessageNodeRow(
+                        nodeId,
+                        conversationId,
+                        0,
+                        """[{"id":"$messageId","role":"user","parts":[{"type":"document","url":"$replacementUrl"}]}]""",
+                        0,
+                    ),
+                ),
+                listOf(OriginalConversationCapsuleAttachmentInput(replacementUrl, fileName, "text/plain", bytes)),
+            ),
+        ).capsule
+        val reExportedName = Json.parseToJsonElement(reExported.manifestJson)
+            .jsonObject.getValue("attachments").jsonArray.single().jsonObject.getValue("fileName").jsonPrimitive.content
+        assertEquals(fileName, reExportedName)
     }
 
     @Test
