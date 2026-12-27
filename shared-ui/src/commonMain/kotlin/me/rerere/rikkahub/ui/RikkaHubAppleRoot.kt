@@ -1012,6 +1012,7 @@ private fun ChatPanel(
                         snapshot = snapshot,
                         session = session,
                         canEdit = message.id == latestUserMessageId,
+                        canDelete = !saving && !conversationLoad.isFailure,
                     )
                     if (node.alternatives.size > 1) {
                         MessageBranchControls(
@@ -1117,6 +1118,7 @@ private fun MessageCard(
     snapshot: me.rerere.rikkahub.shared.core.chat.ChatSessionSnapshot,
     session: StreamingChatSession,
     canEdit: Boolean,
+    canDelete: Boolean,
 ) {
     if (message.isContextCheckpoint) {
         ChatMessageCheckpointDisclosure(
@@ -1161,6 +1163,10 @@ private fun MessageCard(
                 if (speechText.isNotEmpty()) AssistantMessageSpeechAction(speechText)
             }
             ChatMessageCopyAction(message)
+            ChatMessageDeleteAction(
+                enabled = canDelete && !snapshot.isGenerating,
+                onDelete = { session.deleteMessage(message.id) },
+            )
             if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT &&
                 message.id == snapshot.conversation.selectedMessages.lastOrNull()?.id
             ) {

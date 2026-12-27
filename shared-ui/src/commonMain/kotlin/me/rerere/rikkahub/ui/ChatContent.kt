@@ -266,3 +266,30 @@ internal fun ChatMessageCheckpointDisclosure(
         )
     }
 }
+
+/** Removes the selected message from the conversation tree after an explicit confirmation. */
+@Composable
+internal fun ChatMessageDeleteAction(
+    enabled: Boolean,
+    onDelete: () -> Unit,
+) {
+    var confirming by remember { mutableStateOf(false) }
+    TextButton(enabled = enabled, onClick = { confirming = true }) { Text("删除消息") }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("删除这条消息？") },
+            text = { Text("这条消息会从当前会话中移除。") },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled,
+                    onClick = {
+                        confirming = false
+                        onDelete()
+                    },
+                ) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("取消") } },
+        )
+    }
+}

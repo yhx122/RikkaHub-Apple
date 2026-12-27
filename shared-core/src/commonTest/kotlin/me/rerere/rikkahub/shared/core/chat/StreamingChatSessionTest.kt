@@ -279,6 +279,29 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun messageDeletionIsBlockedWhileGenerationIsActive() = runTest {
+        val existing = ChatMessage("existing", ChatRole.USER, listOf(ChatPart.Text("keep")), 1)
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                id = "conversation",
+                assistantId = "assistant",
+                nodes = listOf(MessageNode("existing-node", listOf(existing))),
+                createdAtEpochMillis = 1,
+            ),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { awaitCancellation() } },
+        )
+
+        val generation = assertNotNull(session.send(listOf(ChatPart.Text("question"))))
+        runCurrent()
+        assertTrue(session.snapshot.value.isGenerating)
+        assertFalse(session.deleteMessage("existing"))
+        session.stop()
+        generation.join()
+        assertEquals("existing", session.snapshot.value.conversation.nodes.first().selected?.id)
+    }
+
+    @Test
     fun editLastUserMessageRejectsEmptyPartsInvalidTailAndActiveGeneration() = runTest {
         val user = ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("question")), 1)
         val answer = ChatMessage("answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 2)
