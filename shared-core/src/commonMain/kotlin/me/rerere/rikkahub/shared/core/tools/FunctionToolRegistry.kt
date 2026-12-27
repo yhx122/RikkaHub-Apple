@@ -11,14 +11,38 @@ import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
 /** A named, explicitly registered function. Handler arguments are validated JSON objects. */
 data class RegisteredFunctionTool(
     val definition: OpenAiToolDefinition,
+    /** Returns true when this call must wait for a separate user decision. */
+    val requiresApproval: (JsonObject) -> Boolean = { false },
     val execute: suspend (JsonObject) -> JsonObject,
 )
 
-enum class ToolExecutionProblem { INVALID_CALL_ID, UNKNOWN_TOOL, INVALID_ARGUMENTS, HANDLER_FAILED }
+enum class ToolExecutionProblem { INVALID_CALL_ID, UNKNOWN_TOOL, INVALID_ARGUMENTS, HANDLER_FAILED, USER_DENIED }
 
 sealed interface ToolExecutionResult {
     data class Success(val callId: String, val name: String, val outputJson: String) : ToolExecutionResult
+    data class AwaitingApproval(val callId: String, val name: String) : ToolExecutionResult
     data class Rejected(val problem: ToolExecutionProblem) : ToolExecutionResult
+}
+
+sealed interface ToolExecutionPlan {
+    val call: ChatPart.Tool
+
+    class Automatic internal constructor(
+        override val call: ChatPart.Tool,
+        internal val tool: RegisteredFunctionTool,
+        internal val arguments: JsonObject,
+    ) : ToolExecutionPlan
+
+    class RequiresApproval internal constructor(
+        override val call: ChatPart.Tool,
+        internal val tool: RegisteredFunctionTool,
+        internal val arguments: JsonObject,
+    ) : ToolExecutionPlan
+
+    class Rejected internal constructor(
+        override val call: ChatPart.Tool,
+        val problem: ToolExecutionProblem,
+    ) : ToolExecutionPlan
 }
 
 /** Deterministic allowlist router. It never evaluates names as code or runs arbitrary commands. */
@@ -36,11 +60,35 @@ class FunctionToolRegistry(
     val definitions: List<OpenAiToolDefinition>
         get() = toolsByName.values.map { it.definition }
 
-    suspend fun execute(call: ChatPart.Tool): ToolExecutionResult {
-        if (call.callId.isBlank()) return ToolExecutionResult.Rejected(ToolExecutionProblem.INVALID_CALL_ID)
-        val tool = toolsByName[call.name] ?: return ToolExecutionResult.Rejected(ToolExecutionProblem.UNKNOWN_TOOL)
+    fun prepare(call: ChatPart.Tool): ToolExecutionPlan {
+        if (call.callId.isBlank()) return ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
+        val tool = toolsByName[call.name] ?: return ToolExecutionPlan.Rejected(call, ToolExecutionProblem.UNKNOWN_TOOL)
         val arguments = runCatching { json.parseToJsonElement(call.inputJson).jsonObject }.getOrNull()
-            ?: return ToolExecutionResult.Rejected(ToolExecutionProblem.INVALID_ARGUMENTS)
+            ?: return ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
+        val plan = if (runCatching { tool.requiresApproval(arguments) }.getOrDefault(true)) {
+            ToolExecutionPlan.RequiresApproval(call, tool, arguments)
+        } else {
+            ToolExecutionPlan.Automatic(call, tool, arguments)
+        }
+        return plan
+    }
+
+    suspend fun execute(call: ChatPart.Tool): ToolExecutionResult = execute(prepare(call))
+
+    suspend fun execute(plan: ToolExecutionPlan, approved: Boolean? = null): ToolExecutionResult {
+        if (plan is ToolExecutionPlan.Rejected) return ToolExecutionResult.Rejected(plan.problem)
+        if (plan is ToolExecutionPlan.RequiresApproval) {
+            when (approved) {
+                null -> return ToolExecutionResult.AwaitingApproval(plan.call.callId, plan.call.name)
+                false -> return ToolExecutionResult.Rejected(ToolExecutionProblem.USER_DENIED)
+                true -> Unit
+            }
+        }
+        val (call, tool, arguments) = when (plan) {
+            is ToolExecutionPlan.Automatic -> Triple(plan.call, plan.tool, plan.arguments)
+            is ToolExecutionPlan.RequiresApproval -> Triple(plan.call, plan.tool, plan.arguments)
+            is ToolExecutionPlan.Rejected -> error("Rejected plan was handled above")
+        }
         val output = try {
             tool.execute(arguments)
         } catch (cancelled: CancellationException) {

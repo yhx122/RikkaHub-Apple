@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.chat
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,6 +17,8 @@ import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
 import me.rerere.rikkahub.shared.core.provider.ProviderHttpException
 import me.rerere.rikkahub.shared.core.provider.ProviderRequestException
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.ToolExecutionPlan
+import me.rerere.rikkahub.shared.core.tools.ToolExecutionProblem
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionResult
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -26,6 +29,7 @@ data class ChatSessionSnapshot(
     val isGenerating: Boolean = false,
     val errorMessage: String? = null,
     val wasStopped: Boolean = false,
+    val pendingToolCallIds: Set<String> = emptySet(),
 )
 
 /**
@@ -47,12 +51,19 @@ class StreamingChatSession(
     private val mutableSnapshot = MutableStateFlow(ChatSessionSnapshot(initialConversation))
     private val generationMutex = Mutex()
     private var activeGeneration: Job? = null
+    private var pendingToolBatch: PendingToolBatch? = null
 
     val snapshot: StateFlow<ChatSessionSnapshot> = mutableSnapshot.asStateFlow()
 
+    /** True while a registered tool batch is waiting for one or more explicit user decisions. */
+    val isAwaitingToolApproval: Boolean
+        get() = pendingToolBatch?.let { batch ->
+            batch.plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>().any { it.call.callId !in batch.decisions }
+        } == true
+
     /** Updates conversation settings without replacing the current message tree. */
     fun updateConfig(config: ConversationConfig?): Boolean {
-        if (mutableSnapshot.value.isGenerating) return false
+        if (mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
         mutableSnapshot.update { state ->
             if (state.isGenerating) state else state.copy(conversation = state.conversation.copy(config = config))
         }
@@ -61,7 +72,7 @@ class StreamingChatSession(
 
     /** Selects a message alternative while preserving the rest of the conversation tree. */
     fun selectBranch(nodeId: String, index: Int): Boolean {
-        if (mutableSnapshot.value.isGenerating) return false
+        if (mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
         return runCatching {
             mutableSnapshot.update { state ->
                 if (state.isGenerating) state else state.copy(
@@ -74,7 +85,7 @@ class StreamingChatSession(
 
     /** Returns null when the input is empty or another generation already owns the session. */
     fun send(parts: List<ChatPart>): Job? {
-        if (parts.isEmpty() || mutableSnapshot.value.isGenerating || !generationMutex.tryLock()) return null
+        if (parts.isEmpty() || mutableSnapshot.value.isGenerating || pendingToolBatch != null || !generationMutex.tryLock()) return null
         return launchGeneration {
             val now = nowMillis()
             val current = mutableSnapshot.value.conversation
@@ -91,7 +102,7 @@ class StreamingChatSession(
 
     /** Creates another answer alternative at the final assistant node. */
     fun regenerateLastAnswer(): Job? {
-        if (mutableSnapshot.value.isGenerating || !generationMutex.tryLock()) return null
+        if (mutableSnapshot.value.isGenerating || pendingToolBatch != null || !generationMutex.tryLock()) return null
         return launchGeneration {
             val current = mutableSnapshot.value.conversation
             val node = current.nodes.lastOrNull() ?: return@launchGeneration null
@@ -106,6 +117,73 @@ class StreamingChatSession(
     /** Cancels the active request; the partial answer is kept in conversation history. */
     fun stop() {
         activeGeneration?.cancel()
+    }
+
+    /** Records one user decision; execution starts only after every pending call has a decision. */
+    fun resolveToolApproval(callId: String, approved: Boolean): Boolean {
+        if (callId.isBlank() || mutableSnapshot.value.isGenerating) return false
+        val batch = pendingToolBatch ?: return false
+        val plan = batch.plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+            .singleOrNull { it.call.callId == callId } ?: return false
+        if (callId in batch.decisions) return false
+
+        val decisions = batch.decisions + (callId to approved)
+        val currentAssistant = mutableSnapshot.value.conversation.nodes
+            .lastOrNull { it.id == batch.nodeId }?.selected ?: batch.assistant
+        val assistant = currentAssistant.copy(parts = currentAssistant.parts.map { part ->
+            if (part is ChatPart.Tool && part.callId == callId) {
+                part.copy(
+                    approval = if (approved) ToolApproval.APPROVED else ToolApproval.DENIED,
+                    output = if (approved) null else TOOL_NOT_EXECUTED_JSON,
+                )
+            } else part
+        })
+        val conversation = mutableSnapshot.value.conversation.upsert(batch.nodeId, assistant, nowMillis())
+        val updatedBatch = batch.copy(assistant = assistant, decisions = decisions)
+        pendingToolBatch = updatedBatch
+        val pendingIds = updatedBatch.plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+            .map { it.call.callId }.filterNot(decisions::containsKey).toSet()
+        mutableSnapshot.value = mutableSnapshot.value.copy(
+            conversation = conversation,
+            pendingToolCallIds = pendingIds,
+        )
+        if (pendingIds.isEmpty()) launchPendingToolBatch(updatedBatch)
+        return true
+    }
+
+    /** Resumes a decided batch after a stop interrupted tool execution. */
+    fun resumeApprovedToolCalls(): Boolean {
+        val batch = pendingToolBatch ?: return false
+        if (mutableSnapshot.value.isGenerating) return false
+        val allDecided = batch.plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+            .all { it.call.callId in batch.decisions }
+        if (!allDecided) return false
+        launchPendingToolBatch(batch)
+        return true
+    }
+
+    private fun launchPendingToolBatch(batch: PendingToolBatch) {
+        mutableSnapshot.value = mutableSnapshot.value.copy(isGenerating = true, pendingToolCallIds = emptySet())
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            generationMutex.lock()
+            activeGeneration = currentCoroutineContext()[Job]
+            try {
+                runGeneration(completePendingToolBatch(batch), initialToolRounds = batch.toolRounds)
+            } catch (cancelled: CancellationException) {
+                mutableSnapshot.value = mutableSnapshot.value.copy(isGenerating = false, wasStopped = true)
+                throw cancelled
+            } catch (_: Exception) {
+                mutableSnapshot.value = mutableSnapshot.value.copy(
+                    isGenerating = false,
+                    errorMessage = "Tool execution failed.",
+                )
+            } finally {
+                activeGeneration = null
+                generationMutex.unlock()
+            }
+        }
+        activeGeneration = job
+        job.start()
     }
 
     private fun launchGeneration(prepare: () -> PreparedGeneration?): Job = scope.launch {
@@ -123,7 +201,7 @@ class StreamingChatSession(
         }
     }
 
-    private suspend fun runGeneration(prepared: PreparedGeneration) {
+    private suspend fun runGeneration(prepared: PreparedGeneration, initialToolRounds: Int = 0) {
         var conversation = prepared.conversation
         var assistant = prepared.assistant
         var nodeId = prepared.nodeId
@@ -132,7 +210,7 @@ class StreamingChatSession(
         var usage: ChatUsage? = null
         var errorMessage: String? = null
         var stopped = false
-        var toolRounds = 0
+        var toolRounds = initialToolRounds
         mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
 
         try {
@@ -182,21 +260,48 @@ class StreamingChatSession(
                     conversation = conversation.upsert(nodeId, assistant, nowMillis())
                     break
                 }
-                val completedTools = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
-                    val pending = ChatPart.Tool(
+                val calls = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
+                    ChatPart.Tool(
                         callId = call.callId.orEmpty(),
                         name = call.name,
                         inputJson = call.arguments,
-                        approval = ToolApproval.PENDING,
                     )
-                    when (val execution = registeredTools.execute(pending)) {
-                        is ToolExecutionResult.Success -> pending.copy(output = execution.outputJson, approval = ToolApproval.AUTO)
-                        is ToolExecutionResult.Rejected -> pending.copy(
-                            output = "{\"error\":\"tool_not_executed\"}",
-                            approval = ToolApproval.DENIED,
-                        )
-                    }
                 }
+                val duplicateIds = calls.groupingBy { it.callId }.eachCount().filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
+                val plans = calls.map { call ->
+                    if (call.callId in duplicateIds) ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
+                    else registeredTools.prepare(call)
+                }
+                val awaitingApproval = plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+                if (awaitingApproval.isNotEmpty()) {
+                    val toolPartStartIndex = assistant.parts.size
+                    val stagedTools = plans.map { plan ->
+                        when (plan) {
+                            is ToolExecutionPlan.Automatic -> plan.call.copy(approval = ToolApproval.AUTO)
+                            is ToolExecutionPlan.RequiresApproval -> plan.call.copy(approval = ToolApproval.PENDING)
+                            is ToolExecutionPlan.Rejected -> plan.call.copy(
+                                output = TOOL_NOT_EXECUTED_JSON,
+                                approval = ToolApproval.DENIED,
+                            )
+                        }
+                    }
+                    assistant = assistant.copy(parts = assistant.parts + stagedTools)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    pendingToolBatch = PendingToolBatch(
+                        nodeId = nodeId,
+                        assistant = assistant,
+                        plans = plans,
+                        toolPartStartIndex = toolPartStartIndex,
+                        toolRounds = toolRounds + 1,
+                    )
+                    mutableSnapshot.value = ChatSessionSnapshot(
+                        conversation = conversation,
+                        isGenerating = true,
+                        pendingToolCallIds = awaitingApproval.map { it.call.callId }.toSet(),
+                    )
+                    break
+                }
+                val completedTools = plans.map { plan -> executeToolPlan(registeredTools, plan) }
                 assistant = assistant.copy(parts = assistant.parts + completedTools)
                 conversation = conversation.upsert(nodeId, assistant, nowMillis())
                 completedTools.forEach { tool ->
@@ -238,8 +343,78 @@ class StreamingChatSession(
                 conversation = conversation,
                 errorMessage = errorMessage,
                 wasStopped = stopped,
+                pendingToolCallIds = pendingToolBatch?.plans
+                    ?.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+                    ?.map { it.call.callId }
+                    ?.filterNot { it in pendingToolBatch?.decisions.orEmpty() }
+                    ?.toSet()
+                    .orEmpty(),
             )
         }
+    }
+
+    private suspend fun completePendingToolBatch(batch: PendingToolBatch): PreparedGeneration {
+        val registeredTools = checkNotNull(toolRegistry)
+        var conversation = mutableSnapshot.value.conversation
+        var assistant = batch.assistant
+        var currentBatch = batch
+        batch.plans.forEachIndexed { index, plan ->
+            if (index in currentBatch.completedPlanIndices) return@forEachIndexed
+            val approved = (plan as? ToolExecutionPlan.RequiresApproval)?.let { currentBatch.decisions[it.call.callId] }
+            val completed = executeToolPlan(registeredTools, plan, approved)
+            val toolPartIndex = batch.toolPartStartIndex + index
+            if (toolPartIndex in assistant.parts.indices) {
+                assistant = assistant.copy(parts = assistant.parts.toMutableList().also { it[toolPartIndex] = completed })
+            }
+            conversation = conversation.upsert(batch.nodeId, assistant, nowMillis())
+            currentBatch = currentBatch.copy(
+                assistant = assistant,
+                completedPlanIndices = currentBatch.completedPlanIndices + index,
+            )
+            pendingToolBatch = currentBatch
+            mutableSnapshot.value = mutableSnapshot.value.copy(conversation = conversation, isGenerating = true)
+        }
+
+        batch.plans.forEach { plan ->
+            val callId = plan.call.callId
+            if (callId.isBlank()) return@forEach
+            val output = assistant.parts.filterIsInstance<ChatPart.Tool>()
+                .firstOrNull { it.callId == callId }?.output.orEmpty()
+            val toolMessage = ChatMessage(
+                role = ChatRole.TOOL,
+                parts = listOf(ChatPart.Text(output)),
+                createdAtEpochMillis = nowMillis(),
+                toolCallId = callId,
+            )
+            conversation = conversation.append(toolMessage, newId(), nowMillis())
+        }
+
+        val nextAssistant = newAssistantMessage(conversation, nowMillis())
+        val nextNodeId = newId()
+        conversation = conversation.append(nextAssistant, nextNodeId, nowMillis())
+        pendingToolBatch = null
+        return PreparedGeneration(
+            conversation = conversation,
+            nodeId = nextNodeId,
+            assistant = nextAssistant,
+            contextMessages = conversation.selectedMessages.dropLast(1),
+        )
+    }
+
+    private suspend fun executeToolPlan(
+        registry: FunctionToolRegistry,
+        plan: ToolExecutionPlan,
+        approved: Boolean? = null,
+    ): ChatPart.Tool = when (val execution = registry.execute(plan, approved)) {
+        is ToolExecutionResult.Success -> plan.call.copy(
+            output = execution.outputJson,
+            approval = if (plan is ToolExecutionPlan.RequiresApproval) ToolApproval.APPROVED else ToolApproval.AUTO,
+        )
+        is ToolExecutionResult.AwaitingApproval -> plan.call.copy(approval = ToolApproval.PENDING)
+        is ToolExecutionResult.Rejected -> plan.call.copy(
+            output = TOOL_NOT_EXECUTED_JSON,
+            approval = ToolApproval.DENIED,
+        )
     }
 
     private fun newAssistantMessage(conversation: ChatConversation, now: Long): ChatMessage = ChatMessage(
@@ -264,4 +439,18 @@ class StreamingChatSession(
         val name: String = "",
         val arguments: String = "",
     )
+
+    private data class PendingToolBatch(
+        val nodeId: String,
+        val assistant: ChatMessage,
+        val plans: List<ToolExecutionPlan>,
+        val toolPartStartIndex: Int,
+        val toolRounds: Int,
+        val decisions: Map<String, Boolean> = emptyMap(),
+        val completedPlanIndices: Set<Int> = emptySet(),
+    )
+
+    private companion object {
+        const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
+    }
 }

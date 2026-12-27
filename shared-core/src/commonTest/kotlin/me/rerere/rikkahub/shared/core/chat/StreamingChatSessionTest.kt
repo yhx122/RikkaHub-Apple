@@ -209,6 +209,156 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun approvalRequiredToolPausesUntilApprovedThenRunsAndResumesTransport() = runTest {
+        var handlerCalls = 0
+        var automaticCalls = 0
+        var transportTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(
+                    definition = OpenAiToolDefinition("write", "Write data", "{\"type\":\"object\"}"),
+                    requiresApproval = { true },
+                ) { handlerCalls++; JsonObject(mapOf("written" to kotlinx.serialization.json.JsonPrimitive(true))) },
+                RegisteredFunctionTool(OpenAiToolDefinition("read", "Read data", "{\"type\":\"object\"}")) {
+                    automaticCalls++
+                    JsonObject(emptyMap())
+                },
+            ),
+        )
+        val transport = ChatStreamTransport { _, messages ->
+            transportTurns++
+            flow {
+                if (transportTurns == 1) {
+                    emit(ChatStreamEvent.ToolCallDelta(0, "approval-call", "write", "{}"))
+                    emit(ChatStreamEvent.ToolCallDelta(1, "automatic-call", "read", "{}"))
+                    emit(ChatStreamEvent.Finished("tool_calls"))
+                } else {
+                    assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "approval-call" })
+                    assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "automatic-call" })
+                    emit(ChatStreamEvent.TextDelta("approved result"))
+                }
+            }
+        }
+        var id = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = transport,
+            newId = { "approval-${id++}" },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+        assertEquals(0, handlerCalls)
+        assertEquals(0, automaticCalls)
+        assertFalse(session.snapshot.value.isGenerating)
+        assertTrue(session.isAwaitingToolApproval)
+        assertEquals(setOf("approval-call"), session.snapshot.value.pendingToolCallIds)
+        assertFalse(session.resolveToolApproval("unknown-call", approved = true))
+        assertTrue(session.resolveToolApproval("approval-call", approved = true))
+        runCurrent()
+
+        assertEquals(1, handlerCalls)
+        assertEquals(1, automaticCalls)
+        assertEquals(2, transportTurns)
+        assertFalse(session.isAwaitingToolApproval)
+        val tool = session.snapshot.value.conversation.selectedMessages
+            .filter { it.role == ChatRole.ASSISTANT }
+            .flatMap { it.parts }
+            .filterIsInstance<ChatPart.Tool>()
+            .single { it.callId == "approval-call" }
+        assertEquals(ToolApproval.APPROVED, tool.approval)
+        assertEquals("{\"written\":true}", tool.output)
+        val automaticTool = session.snapshot.value.conversation.selectedMessages
+            .filter { it.role == ChatRole.ASSISTANT }
+            .flatMap { it.parts }
+            .filterIsInstance<ChatPart.Tool>()
+            .single { it.callId == "automatic-call" }
+        assertEquals(ToolApproval.AUTO, automaticTool.approval)
+        assertEquals("{}", automaticTool.output)
+        assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("approved result"))
+    }
+
+    @Test
+    fun deniedApprovalNeverRunsHandlerAndReturnsSafeToolResult() = runTest {
+        var handlerCalls = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(
+                    definition = OpenAiToolDefinition("danger", "Dangerous action", "{\"type\":\"object\"}"),
+                    requiresApproval = { true },
+                ) { handlerCalls++; JsonObject(emptyMap()) },
+            ),
+        )
+        var id = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                turns++
+                flow {
+                    if (turns == 1) emit(ChatStreamEvent.ToolCallDelta(0, "denied-call", "danger", "{}"))
+                    else {
+                        assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "denied-call" })
+                        emit(ChatStreamEvent.TextDelta("denial handled"))
+                    }
+                }
+            },
+            newId = { "deny-${id++}" },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+        assertTrue(session.resolveToolApproval("denied-call", approved = false))
+        runCurrent()
+
+        assertEquals(0, handlerCalls)
+        assertEquals(2, turns)
+        val tool = session.snapshot.value.conversation.selectedMessages
+            .filter { it.role == ChatRole.ASSISTANT }
+            .flatMap { it.parts }
+            .filterIsInstance<ChatPart.Tool>()
+            .single { it.callId == "denied-call" }
+        assertEquals(ToolApproval.DENIED, tool.approval)
+        assertEquals("{\"error\":\"tool_not_executed\"}", tool.output)
+    }
+
+    @Test
+    fun approvalResumePreservesTheConfiguredToolRoundLimit() = runTest {
+        var executions = 0
+        var turns = 0
+        var id = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(
+                    definition = OpenAiToolDefinition("approve-loop", "Approve loop", "{\"type\":\"object\"}"),
+                    requiresApproval = { true },
+                ) { executions++; JsonObject(emptyMap()) },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                turns++
+                flow { emit(ChatStreamEvent.ToolCallDelta(0, "limit-call-$turns", "approve-loop", "{}")) }
+            },
+            newId = { "approval-limit-${id++}" },
+            toolRegistry = registry,
+            maxToolRounds = 1,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+        assertTrue(session.resolveToolApproval("limit-call-1", approved = true))
+        runCurrent()
+
+        assertEquals(1, executions)
+        assertEquals(2, turns)
+        assertEquals("The tool execution limit was reached.", session.snapshot.value.errorMessage)
+    }
+
+    @Test
     fun unknownToolIsReturnedAsDeniedWithoutExecutingHandler() = runTest {
         var handlerCalls = 0
         val registry = FunctionToolRegistry(

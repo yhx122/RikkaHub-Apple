@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.tools
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -9,6 +10,7 @@ import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertFailsWith
 
 class FunctionToolRegistryTest {
     @Test
@@ -58,5 +60,46 @@ class FunctionToolRegistryTest {
             registry.execute(ChatPart.Tool("call-z", "safe", "{}")),
         )
         assertEquals(1, calls)
+    }
+
+    @Test
+    fun approvalRequiredToolDoesNotRunUntilApprovedAndDenialIsTerminal() = runTest {
+        var calls = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(
+                    definition = OpenAiToolDefinition("write", "Write data", "{\"type\":\"object\"}"),
+                    requiresApproval = { args -> args["confirm"]?.jsonPrimitive?.content == "true" },
+                ) { calls++; JsonObject(emptyMap()) },
+            ),
+        )
+        val plan = registry.prepare(ChatPart.Tool("call-approval", "write", "{\"confirm\":true}"))
+        assertIs<ToolExecutionPlan.RequiresApproval>(plan)
+        assertIs<ToolExecutionResult.AwaitingApproval>(registry.execute(plan))
+        assertEquals(0, calls)
+
+        assertEquals(ToolExecutionResult.Rejected(ToolExecutionProblem.USER_DENIED), registry.execute(plan, approved = false))
+        assertEquals(0, calls)
+        assertIs<ToolExecutionResult.Success>(registry.execute(plan, approved = true))
+        assertEquals(1, calls)
+
+        val automatic = registry.prepare(ChatPart.Tool("call-auto", "write", "{\"confirm\":false}"))
+        assertIs<ToolExecutionPlan.Automatic>(automatic)
+        assertIs<ToolExecutionResult.Success>(registry.execute(automatic))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun handlerCancellationPropagates() = runTest {
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("cancel", "Cancel", "{\"type\":\"object\"}")) {
+                    throw CancellationException("cancelled")
+                },
+            ),
+        )
+        assertFailsWith<CancellationException> {
+            registry.execute(ChatPart.Tool("call-cancel", "cancel", "{}"))
+        }
     }
 }
