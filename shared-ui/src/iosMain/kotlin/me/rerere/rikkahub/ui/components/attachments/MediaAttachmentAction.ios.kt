@@ -1,0 +1,64 @@
+package me.rerere.rikkahub.ui.components.attachments
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import platform.AVFoundation.AVPlayer
+import platform.AVKit.AVPlayerViewController
+import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.NSURL
+import platform.UIKit.UIApplication
+import platform.UIKit.UIModalPresentationFullScreen
+import platform.UIKit.UIViewController
+
+@Composable
+actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolean, modifier: Modifier) {
+    var failed by remember(uri) { mutableStateOf(false) }
+    val label = if (isVideo) "视频" else "音频"
+    if (!isSupportedLocalMediaUri(uri)) {
+        Text("$label附件仅支持播放本地文件", modifier = modifier)
+        return
+    }
+    TextButton(onClick = {
+        failed = runCatching {
+            val url = NSURL.URLWithString(uri) ?: error("Invalid media URI")
+            require(url.isFileURL())
+            val path = url.URLByResolvingSymlinksInPath().path ?: error("Invalid media path")
+            val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true)
+                .firstOrNull() as? String ?: error("Application Support unavailable")
+            val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
+                .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid media root") }
+            require(roots.any { path.startsWith(it.trimEnd('/') + "/") })
+            require(NSFileManager.defaultManager.fileExistsAtPath(path))
+            val presenter = topPresenter() ?: error("No view controller available")
+            val player = AVPlayer(uRL = NSURL.fileURLWithPath(path))
+            val controller = AVPlayerViewController()
+            controller.modalPresentationStyle = UIModalPresentationFullScreen
+            controller.player = player
+            presenter.presentViewController(controller, animated = true, completion = {
+                player.play()
+            })
+        }.isFailure
+    }, modifier = modifier) { Text("播放$label") }
+    if (failed) AlertDialog(
+        onDismissRequest = { failed = false },
+        title = { Text("无法播放$label附件") },
+        text = { Text("文件不存在、格式不匹配，或播放器无法启动。") },
+        confirmButton = { TextButton(onClick = { failed = false }) { Text("关闭") } },
+    )
+}
+
+private fun topPresenter(): UIViewController? {
+    var controller = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return null
+    while (controller.presentedViewController != null) controller = controller.presentedViewController!!
+    return controller
+}

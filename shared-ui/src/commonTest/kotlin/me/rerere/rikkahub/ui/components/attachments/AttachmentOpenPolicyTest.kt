@@ -12,4 +12,13 @@ class AttachmentOpenPolicyTest {
         assertFalse(isLocalAttachmentFileUri("file:/private/app/item.pdf"))
         assertFalse(isLocalAttachmentFileUri("file:///private/app/item.pdf\n"))
     }
+
+    @Test
+    fun mediaPolicyRejectsRemoteDecoratedAndNonFileUris() {
+        assertTrue(isSupportedLocalMediaUri("file:///private/app/Attachments/clip.mp4"))
+        assertFalse(isSupportedLocalMediaUri("https://example.test/clip.mp4"))
+        assertFalse(isSupportedLocalMediaUri("data:video/mp4;base64,abc"))
+        assertFalse(isSupportedLocalMediaUri("file:///private/app/Attachments/clip.mp4?token=x"))
+        assertFalse(isSupportedLocalMediaUri("file:///private/app/Attachments/clip.mp4#fragment"))
+    }
 }
