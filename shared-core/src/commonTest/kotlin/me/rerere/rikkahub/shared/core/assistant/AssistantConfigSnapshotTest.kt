@@ -54,4 +54,28 @@ class AssistantConfigSnapshotTest {
     fun missingAssistantObjectIsRejected() {
         assertFails { AssistantConfigSnapshot.decode("{\"conversationConfig\":{}}") }
     }
+
+    @Test
+    fun typedPatchesUpdateOnlyWhitelistedFieldsAndKeepUnknownValues() {
+        val source = """{"assistant":{"name":"Research","temperature":0.4,"futureAssistantField":{"keep":true}},"conversationConfig":{"reasoningLevel":"high","futureConfigField":"keep"},"futureEnvelope":7}"""
+        val original = AssistantConfigSnapshot.decode(source)
+        val assistantPatched = original.withAssistantPatch(
+            AssistantPatch(
+                name = PatchField.Set("Writing"),
+                temperature = PatchField.Set(null),
+            ),
+        )
+        val configPatched = assistantPatched.withConversationConfigPatch(
+            ConversationConfigPatch(reasoningLevel = PatchField.Set("medium"), enabledSkills = PatchField.Set(setOf("review"))),
+        )
+        val result = Json.parseToJsonElement(configPatched.encode()).jsonObject
+
+        assertEquals("Writing", result["assistant"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("null", result["assistant"]!!.jsonObject["temperature"].toString())
+        assertEquals("true", result["assistant"]!!.jsonObject["futureAssistantField"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
+        assertEquals("medium", result["conversationConfig"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals("keep", result["conversationConfig"]!!.jsonObject["futureConfigField"]!!.jsonPrimitive.content)
+        assertEquals("7", result["futureEnvelope"]!!.jsonPrimitive.content)
+        assertEquals("Research", original.assistant["name"]!!.jsonPrimitive.content)
+    }
 }

@@ -3,8 +3,12 @@ package me.rerere.rikkahub.shared.core.assistant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 /** Lossless JSON boundary for upstream Assistant and ConversationConfig snapshots.
  *
@@ -20,6 +24,44 @@ class AssistantConfigSnapshot private constructor(
 
     fun encode(json: Json = Json): String = json.encodeToString(JsonObject.serializer(), raw)
 
+    fun withAssistantPatch(patch: AssistantPatch): AssistantConfigSnapshot = copyObject(
+        key = "assistant",
+        fields = buildJsonObject {
+            patch.name.writeString("name", this)
+            patch.systemPrompt.writeString("systemPrompt", this)
+            patch.chatModelId.writeNullableString("chatModelId", this)
+            patch.temperature.writeNullableFloat("temperature", this)
+            patch.topP.writeNullableFloat("topP", this)
+            patch.contextMessageLimit.writeInt("contextMessageLimit", this)
+            patch.streamOutput.writeBoolean("streamOutput", this)
+            patch.enableMemory.writeBoolean("enableMemory", this)
+            patch.useGlobalMemory.writeBoolean("useGlobalMemory", this)
+            patch.autoConsolidateMemory.writeBoolean("autoConsolidateMemory", this)
+            patch.enableWebSearch.writeBoolean("enableWebSearch", this)
+            patch.enabledSkills.writeStringSet("enabledSkills", this)
+        },
+    )
+
+    fun withConversationConfigPatch(patch: ConversationConfigPatch): AssistantConfigSnapshot = copyObject(
+        key = "conversationConfig",
+        fields = buildJsonObject {
+            patch.chatModelId.writeNullableString("chatModelId", this)
+            patch.reasoningLevel.writeString("reasoningLevel", this)
+            patch.enableWebSearch.writeBoolean("enableWebSearch", this)
+            patch.builtInSearch.writeBoolean("builtInSearch", this)
+            patch.mcpServers.writeStringSet("mcpServers", this)
+            patch.workspaceId.writeNullableString("workspaceId", this)
+            patch.enabledSkills.writeStringSet("enabledSkills", this)
+        },
+    )
+
+    private fun copyObject(key: String, fields: JsonObject): AssistantConfigSnapshot {
+        val previous = raw[key]?.takeUnless { it is JsonNull }?.jsonObject ?: JsonObject(emptyMap())
+        val updated = JsonObject(previous + fields)
+        val next = JsonObject(raw + (key to updated))
+        return AssistantConfigSnapshot(next, if (key == "conversationConfig") updated else conversationConfig)
+    }
+
     companion object {
         fun decode(source: String, json: Json = Json): AssistantConfigSnapshot {
             val root = json.parseToJsonElement(source).jsonObject
@@ -28,4 +70,58 @@ class AssistantConfigSnapshot private constructor(
             return AssistantConfigSnapshot(root, config)
         }
     }
+}
+
+sealed interface PatchField<out T> {
+    data object Unchanged : PatchField<Nothing>
+    data class Set<T>(val value: T) : PatchField<T>
+}
+
+data class AssistantPatch(
+    val name: PatchField<String> = PatchField.Unchanged,
+    val systemPrompt: PatchField<String> = PatchField.Unchanged,
+    val chatModelId: PatchField<String?> = PatchField.Unchanged,
+    val temperature: PatchField<Float?> = PatchField.Unchanged,
+    val topP: PatchField<Float?> = PatchField.Unchanged,
+    val contextMessageLimit: PatchField<Int> = PatchField.Unchanged,
+    val streamOutput: PatchField<Boolean> = PatchField.Unchanged,
+    val enableMemory: PatchField<Boolean> = PatchField.Unchanged,
+    val useGlobalMemory: PatchField<Boolean> = PatchField.Unchanged,
+    val autoConsolidateMemory: PatchField<Boolean> = PatchField.Unchanged,
+    val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
+    val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
+)
+
+data class ConversationConfigPatch(
+    val chatModelId: PatchField<String?> = PatchField.Unchanged,
+    val reasoningLevel: PatchField<String> = PatchField.Unchanged,
+    val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
+    val builtInSearch: PatchField<Boolean> = PatchField.Unchanged,
+    val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
+    val workspaceId: PatchField<String?> = PatchField.Unchanged,
+    val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
+)
+
+private fun PatchField<String>.writeString(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, JsonPrimitive(value))
+}
+
+private fun PatchField<Boolean>.writeBoolean(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, JsonPrimitive(value))
+}
+
+private fun PatchField<Int>.writeInt(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, JsonPrimitive(value))
+}
+
+private fun PatchField<Float?>.writeNullableFloat(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, value?.let(::JsonPrimitive) ?: JsonNull)
+}
+
+private fun PatchField<String?>.writeNullableString(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, value?.let(::JsonPrimitive) ?: JsonNull)
+}
+
+private fun PatchField<Set<String>>.writeStringSet(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
+    if (this is PatchField.Set) target.put(key, buildJsonArray { value.forEach { add(JsonPrimitive(it)) } })
 }
