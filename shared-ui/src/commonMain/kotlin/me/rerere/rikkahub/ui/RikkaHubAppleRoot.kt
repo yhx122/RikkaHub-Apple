@@ -96,6 +96,9 @@ import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachm
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
+import me.rerere.rikkahub.ui.components.provider.ProviderHeaderDraft
+import me.rerere.rikkahub.ui.components.provider.ProviderHeaderValidation
+import me.rerere.rikkahub.ui.components.provider.validateProviderHeaderDrafts
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
@@ -468,6 +471,19 @@ private fun ProviderPanel(
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
+    var customHeaders by remember(selected?.id) {
+        mutableStateOf(
+            selected?.let { profile ->
+                profile.customHeaderNames.map { headerName ->
+                    ProviderHeaderDraft(
+                        name = headerName,
+                        originalName = headerName,
+                        hasStoredValue = vault.getSecret(profile.id, "header:$headerName") != null,
+                    )
+                }
+            }.orEmpty() + ProviderHeaderDraft(),
+        )
+    }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
@@ -533,6 +549,56 @@ private fun ProviderPanel(
                     enabled = interactionEnabled && !loadFailed,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text("自定义 HTTP Headers", style = MaterialTheme.typography.titleSmall)
+                Text("Header 名称保存在提供方配置中；Header 值只写入 Keychain。已有值留空即可保留。")
+                customHeaders.forEachIndexed { index, header ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = header.name,
+                                onValueChange = { updated ->
+                                    customHeaders = customHeaders.toMutableList().also {
+                                        it[index] = it[index].copy(name = updated)
+                                    }
+                                },
+                                label = { Text("Header 名称") },
+                                singleLine = true,
+                                enabled = interactionEnabled && !loadFailed,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                enabled = interactionEnabled && !loadFailed,
+                                onClick = { customHeaders = customHeaders.filterIndexed { rowIndex, _ -> rowIndex != index } },
+                            ) { Text("删除") }
+                        }
+                        OutlinedTextField(
+                            value = header.value,
+                            onValueChange = { updated ->
+                                customHeaders = customHeaders.toMutableList().also {
+                                    it[index] = it[index].copy(value = updated)
+                                }
+                            },
+                            label = { Text("Header 值") },
+                            supportingText = {
+                                Text(
+                                    if (header.hasStoredValue && header.originalName.equals(header.name.trim(), ignoreCase = true)) {
+                                        "已保存到 Keychain；留空保留现有值"
+                                    } else {
+                                        "值只保存到 Keychain"
+                                    },
+                                )
+                            },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            enabled = interactionEnabled && !loadFailed,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                TextButton(
+                    enabled = interactionEnabled && !loadFailed,
+                    onClick = { customHeaders = customHeaders + ProviderHeaderDraft() },
+                ) { Text("＋ 添加 Header") }
                 Text("OAuth 2.0（Authorization Code + PKCE）", style = MaterialTheme.typography.titleSmall)
                 Text("回调 URI 必须与 OAuth 应用注册值一致。iOS 已注册 rikkahub://；客户端密钥和返回令牌只存入 Keychain。")
                 OutlinedTextField(
@@ -597,20 +663,33 @@ private fun ProviderPanel(
                                 status = "为保护现有密钥，请为新地址添加独立提供方。"
                                 return@Button
                             }
-                            val id = selected?.id ?: Uuid.random().toString()
-                            val previousSecret = if (apiKey.isNotBlank()) vault.getSecret(id, "apiKey") else null
-                            val previousOAuthSecret = if (oauthClientSecret.isNotBlank()) vault.getSecret(id, "oauthClientSecret") else null
-                            if (apiKey.isNotBlank() && !vault.setSecret(id, "apiKey", apiKey)) {
-                                status = "Keychain 保存失败，设置未提交。"
-                                return@Button
-                            }
-                            if (oauthClientSecret.isNotBlank() && !vault.setSecret(id, "oauthClientSecret", oauthClientSecret)) {
-                                if (apiKey.isNotBlank()) {
-                                    if (previousSecret == null) vault.removeSecret(id, "apiKey")
-                                    else vault.setSecret(id, "apiKey", previousSecret)
+                            val headerValues = when (val validation = validateProviderHeaderDrafts(customHeaders)) {
+                                is ProviderHeaderValidation.Invalid -> {
+                                    status = validation.message
+                                    return@Button
                                 }
-                                status = "OAuth 客户端密钥无法写入 Keychain，设置未提交。"
-                                return@Button
+                                is ProviderHeaderValidation.Valid -> validation.headers
+                            }
+                            val id = selected?.id ?: Uuid.random().toString()
+                            val secretUpdates = linkedMapOf<String, String>()
+                            apiKey.takeIf(String::isNotBlank)?.let { secretUpdates["apiKey"] = it }
+                            oauthClientSecret.takeIf(String::isNotBlank)?.let { secretUpdates["oauthClientSecret"] = it }
+                            headerValues.secretValues.forEach { (headerName, value) ->
+                                secretUpdates["header:$headerName"] = value
+                            }
+                            val previousSecrets = secretUpdates.keys.associateWith { vault.getSecret(id, it) }
+                            val attemptedSecrets = mutableListOf<String>()
+                            for ((credentialName, value) in secretUpdates) {
+                                attemptedSecrets += credentialName
+                                if (!vault.setSecret(id, credentialName, value)) {
+                                    val rollbackFailed = rollbackProviderSecrets(vault, id, previousSecrets, attemptedSecrets)
+                                    status = if (rollbackFailed) {
+                                        "Keychain 保存失败，且部分密钥回滚未完成；设置未提交。"
+                                    } else {
+                                        "Keychain 保存失败，设置未提交。"
+                                    }
+                                    return@Button
+                                }
                             }
                             val hasOAuthDraft = authorizationEndpoint.isNotBlank() || tokenEndpoint.isNotBlank() ||
                                 oauthClientId.isNotBlank() || oauthScope.isNotBlank() || oauthResources.isNotBlank() ||
@@ -627,7 +706,7 @@ private fun ProviderPanel(
                             val next = catalog.copy(
                                 profiles = catalog.profiles.filterNot { it.id == id } +
                                     OpenAiCompatibleProfile(
-                                        id, name.trim(), baseUrl.trim(), modelId.trim(), selected?.customHeaderNames.orEmpty(), protocol, oauth,
+                                        id, name.trim(), baseUrl.trim(), modelId.trim(), headerValues.names, protocol, oauth,
                                     ),
                                 activeProfileId = id,
                             )
@@ -635,19 +714,35 @@ private fun ProviderPanel(
                                 onSaved(next)
                                 configuredKey = configuredKey || apiKey.isNotBlank()
                                 configuredOAuthSecret = configuredOAuthSecret || oauthClientSecret.isNotBlank()
+                                val removedHeaderNames = selected?.customHeaderNames.orEmpty().filterNot { it in headerValues.names }
+                                var cleanupFailed = false
+                                removedHeaderNames.forEach { headerName ->
+                                    val credentialName = "header:$headerName"
+                                    if (vault.getSecret(id, credentialName) != null &&
+                                        !vault.removeSecret(id, credentialName) && vault.getSecret(id, credentialName) != null
+                                    ) cleanupFailed = true
+                                }
                                 apiKey = ""
                                 oauthClientSecret = ""
-                                status = "提供方已保存并启用。"
+                                customHeaders = headerValues.names.map { headerName ->
+                                    ProviderHeaderDraft(
+                                        name = headerName,
+                                        originalName = headerName,
+                                        hasStoredValue = vault.getSecret(id, "header:$headerName") != null,
+                                    )
+                                } + ProviderHeaderDraft()
+                                status = if (cleanupFailed) {
+                                    "提供方已保存；已删除 Header 的 Keychain 清理未完成。"
+                                } else {
+                                    "提供方已保存并启用。"
+                                }
                             } else {
-                                if (apiKey.isNotBlank()) {
-                                    if (previousSecret == null) vault.removeSecret(id, "apiKey")
-                                    else vault.setSecret(id, "apiKey", previousSecret)
+                                val rollbackFailed = rollbackProviderSecrets(vault, id, previousSecrets, attemptedSecrets)
+                                status = if (rollbackFailed) {
+                                    "提供方设置未保存，且部分 Keychain 回滚未完成。"
+                                } else {
+                                    "提供方设置无效或无法写入设备。"
                                 }
-                                if (oauthClientSecret.isNotBlank()) {
-                                    if (previousOAuthSecret == null) vault.removeSecret(id, "oauthClientSecret")
-                                    else vault.setSecret(id, "oauthClientSecret", previousOAuthSecret)
-                                }
-                                status = "提供方设置无效或无法写入设备。"
                             }
                         },
                     ) { Text("保存并使用") }
@@ -709,6 +804,29 @@ private fun ProviderPanel(
             }
         }
     }
+}
+
+private fun rollbackProviderSecrets(
+    vault: CredentialVault,
+    providerId: String,
+    previousValues: Map<String, String?>,
+    attemptedNames: List<String>,
+): Boolean {
+    var failed = false
+    attemptedNames.asReversed().forEach { credentialName ->
+        val previous = previousValues[credentialName]
+        val current = vault.getSecret(providerId, credentialName)
+        if (previous == null) {
+            if (current != null && !vault.removeSecret(providerId, credentialName) &&
+                vault.getSecret(providerId, credentialName) != null
+            ) failed = true
+        } else if (current != previous && !vault.setSecret(providerId, credentialName, previous) &&
+            vault.getSecret(providerId, credentialName) != previous
+        ) {
+            failed = true
+        }
+    }
+    return failed
 }
 
 @Composable
