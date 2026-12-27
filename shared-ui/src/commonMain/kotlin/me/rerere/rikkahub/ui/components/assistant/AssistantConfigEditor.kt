@@ -63,6 +63,9 @@ fun AssistantConfigEditor(
             minLines = 3,
             modifier = Modifier.fillMaxWidth(),
         )
+        AssistantSwitchRow("允许单独设置对话系统提示词", state.allowConversationSystemPrompt, !saving) {
+            state = state.copy(allowConversationSystemPrompt = it)
+        }
         OutlinedTextField(
             value = state.chatModelId,
             onValueChange = { state = state.copy(chatModelId = it) },
