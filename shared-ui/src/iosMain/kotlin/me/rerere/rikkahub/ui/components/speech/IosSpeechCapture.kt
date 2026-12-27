@@ -10,10 +10,7 @@ import platform.AVFAudio.AVAudioSessionModeMeasurement
 import platform.Foundation.NSLocale
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognizer
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusAuthorized
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusNotDetermined
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusRestricted
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusDenied
+import platform.Speech.SFSpeechRecognizerAuthorizationStatus
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -36,10 +33,10 @@ class IosSpeechCapture(
         if (request != null || stopped) return
         SFSpeechRecognizer.requestAuthorization { status ->
             when (status) {
-                SFSpeechRecognizerAuthorizationStatusAuthorized -> requestMicrophone()
-                SFSpeechRecognizerAuthorizationStatusNotDetermined -> fail("Speech permission was not determined.")
-                SFSpeechRecognizerAuthorizationStatusDenied -> fail("Speech recognition permission was denied. Enable it in Settings.")
-                SFSpeechRecognizerAuthorizationStatusRestricted -> fail("Speech recognition is restricted on this device.")
+                SFSpeechRecognizerAuthorizationStatus.Authorized -> requestMicrophone()
+                SFSpeechRecognizerAuthorizationStatus.NotDetermined -> fail("Speech permission was not determined.")
+                SFSpeechRecognizerAuthorizationStatus.Denied -> fail("Speech recognition permission was denied. Enable it in Settings.")
+                SFSpeechRecognizerAuthorizationStatus.Restricted -> fail("Speech recognition is restricted on this device.")
                 else -> fail("Speech recognition is unavailable.")
             }
         }
@@ -71,7 +68,7 @@ class IosSpeechCapture(
             val input = engine.inputNode
             val format = input.outputFormatForBus(0u)
             input.installTapOnBus(0u, bufferSize = 1024u, format = format) { buffer, _ ->
-                speechRequest.appendAudioPCMBuffer(buffer)
+                buffer?.let { speechRequest.appendAudioPCMBuffer(it) }
             }
             engine.prepare()
             engine.startAndReturnError(null)

@@ -35,7 +35,7 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
             require(roots.any { path.startsWith("$it/") } && NSFileManager.defaultManager.fileExistsAtPath(path))
             val presenter = topPresenter() ?: error("No view controller available")
             val activity = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
-            activity.popoverPresentationController?.let { popover ->
+            activity.popoverPresentationController()?.let { popover ->
                 popover.sourceView = presenter.view
                 popover.sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
             }
