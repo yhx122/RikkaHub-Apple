@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui.components.richtext
 
-import me.rerere.rikkahub.ui.MARKDOWN_TABLE_SCROLL_DESCRIPTION
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

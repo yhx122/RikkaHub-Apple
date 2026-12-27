@@ -25,6 +25,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
+import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
 
 /** Shared Compose Multiplatform Markdown renderer for assistant replies. */
 @Composable
@@ -103,4 +104,3 @@ internal fun ChatMarkdown(content: String) {
     }
 }
 
-internal const val MARKDOWN_TABLE_SCROLL_DESCRIPTION = "Markdown 表格，可左右滚动查看全部列"

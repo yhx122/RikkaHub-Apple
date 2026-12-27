@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.richtext
 
+internal const val MARKDOWN_TABLE_SCROLL_DESCRIPTION = "Markdown 表格，可左右滚动查看全部列"
+
 /** Keeps small tables at viewport width and gives wider GFM tables room for every column. */
 internal fun markdownTableWidthMultiplier(content: String): Float {
     val columnCount = markdownTableColumnCount(content)
