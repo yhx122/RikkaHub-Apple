@@ -98,9 +98,30 @@ internal fun ChatMessageEditAction(
     val text = remember(message) { message.textContent() }
     if (editedUserMessageParts(message, text) == null) return
     var showEditor by remember(message.id) { mutableStateOf(false) }
+    var confirmRegenerate by remember(message.id) { mutableStateOf(false) }
     var editedText by remember(message.id) { mutableStateOf(text) }
-    TextButton(enabled = enabled, onClick = { editedText = text; showEditor = true }) {
-        Text("编辑并重新生成")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(enabled = enabled, onClick = { confirmRegenerate = true }) { Text("重新生成") }
+        TextButton(enabled = enabled, onClick = { editedText = text; showEditor = true }) {
+            Text("编辑并重新生成")
+        }
+    }
+    if (confirmRegenerate) {
+        AlertDialog(
+            onDismissRequest = { confirmRegenerate = false },
+            title = { Text("重新生成回答？") },
+            text = { Text("将基于当前用户消息重新生成回答，并保留现有回答分支。") },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled,
+                    onClick = {
+                        confirmRegenerate = false
+                        editedUserMessageParts(message, text)?.let(onRegenerate)
+                    },
+                ) { Text("重新生成") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRegenerate = false }) { Text("取消") } },
+        )
     }
     if (showEditor) {
         AlertDialog(
