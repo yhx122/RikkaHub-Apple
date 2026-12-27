@@ -40,7 +40,10 @@ import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -48,14 +51,13 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.MessageNode
-import me.rerere.rikkahub.shared.core.chat.ConversationRepository
+import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
+import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
+import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
+import me.rerere.rikkahub.shared.core.provider.ProfileChatTransport
 import me.rerere.rikkahub.shared.core.chat.ConversationSnapshotStore
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
-import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
-import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleChatTransport
-import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleRequest
-import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleStreamingProvider
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
@@ -76,33 +78,37 @@ fun RikkaHubAppleRoot(
 ) {
     var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
     val profileRepository = remember(providerProfileStore) { ProviderProfileRepository(providerProfileStore) }
-    val conversationRepository = remember(conversationSnapshotStore) { ConversationRepository(conversationSnapshotStore) }
+    val conversationRepository = remember(conversationSnapshotStore) { ConversationLibraryRepository(conversationSnapshotStore) }
     val profileLoad = remember(profileRepository) { runCatching(profileRepository::load) }
     var catalog by remember(profileLoad) { mutableStateOf(profileLoad.getOrElse { ProviderProfileCatalog() }) }
-    val activeProfileId = catalog.activeProfileId
-    val profile = catalog.profiles.firstOrNull { it.id == activeProfileId }
-    val conversationLoad = remember(conversationRepository) { runCatching { conversationRepository.load("primary") } }
-    val initialConversation = remember(conversationLoad) {
-        conversationLoad.getOrNull() ?: ChatConversation(
-            id = "primary",
-            assistantId = "default",
-            createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
-        )
+    val conversationLoad = remember(conversationRepository) { runCatching(conversationRepository::load) }
+    var library by remember(conversationRepository) {
+        mutableStateOf(conversationLoad.getOrElse {
+            ConversationLibrary(listOf(ChatConversation("primary", "default",
+                createdAtEpochMillis = Clock.System.now().toEpochMilliseconds())), "primary")
+        })
     }
+    val initialConversation = library.active
+    var activeProfileId by remember(library) {
+        mutableStateOf(initialConversation.config?.providerId ?: catalog.activeProfileId)
+    }
+    val profile = catalog.profiles.firstOrNull { it.id == activeProfileId }
+    val drafts = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
     val scope = rememberCoroutineScope()
-    val transport = remember(credentialVault, client) { createTransport({ catalog }, credentialVault, client) }
-    val session = remember(initialConversation, transport) { StreamingChatSession(initialConversation, scope, transport) }
+    val transport = remember(credentialVault, client) { ProfileChatTransport(client, credentialVault) { catalog } }
+    val session = remember(library, transport) { StreamingChatSession(initialConversation, scope, transport) }
     LaunchedEffect(session, profile) {
         session.updateConfig(profile?.toConversationConfig() ?: initialConversation.config)
     }
-    val snapshot by session.snapshot.collectAsState()
+    val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
     val selectProfile: (String?) -> Boolean = { id ->
         if (!snapshot.isGenerating && !profileLoad.isFailure) {
             val next = catalog.copy(activeProfileId = id)
             if (profileRepository.save(next)) {
                 catalog = next
+                activeProfileId = id
                 session.updateConfig(next.profiles.firstOrNull { it.id == id }?.toConversationConfig() ?: initialConversation.config)
                 true
             } else false
@@ -110,20 +116,54 @@ fun RikkaHubAppleRoot(
     }
     val saveCatalog: (ProviderProfileCatalog) -> Unit = { next ->
         catalog = next
+        activeProfileId = next.activeProfileId
         session.updateConfig(next.profiles.firstOrNull { it.id == next.activeProfileId }?.toConversationConfig() ?: initialConversation.config)
     }
 
-    var persistenceFailed by remember(conversationRepository) { mutableStateOf(false) }
-    LaunchedEffect(session, conversationRepository, conversationLoad.isSuccess) {
+    val writer = remember(conversationRepository) { Mutex() }
+    var persistenceFailed by remember { mutableStateOf(false) }
+    var historyOpen by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val base = library
+    suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
+        runCatching { conversationRepository.save(next) }.getOrDefault(false)
+    }
+    LaunchedEffect(session, conversationRepository) {
         if (conversationLoad.isSuccess) {
-            session.snapshot.map { it.conversation }.distinctUntilChanged().collectLatest { conversation ->
-                delay(250)
-                persistenceFailed = !withContext(Dispatchers.Default) { conversationRepository.save(conversation) }
+            // StateFlow conflates deltas during a write. Never cancel a running file replacement.
+            session.snapshot.map { it.conversation }.distinctUntilChanged().collect { conversation ->
+                writer.withLock {
+                    if (library === base) persistenceFailed = !persist(base.update(conversation))
+                }
+                if (session.snapshot.value.isGenerating) delay(750)
             }
         }
     }
 
     RikkaHubAppleTheme(darkTheme = darkThemeOverride ?: isSystemInDarkTheme()) {
+        if (historyOpen) {
+            val current = remember(base, snapshot.conversation) { base.update(snapshot.conversation) }
+            ConversationHistory(current, saving, persistenceFailed, dismiss = { historyOpen = false }) { next ->
+                if (!saving && !session.snapshot.value.isGenerating && library === base) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            writer.withLock {
+                                persistenceFailed = !persist(next)
+                                if (!persistenceFailed) {
+                                    library = next
+                                    drafts.keys.toList().filter { id -> next.conversations.none { it.id == id } }
+                                        .forEach { drafts.remove(it) }
+                                    historyOpen = false
+                                }
+                            }
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            }
+        }
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
                 val wide = maxWidth >= 840.dp
@@ -139,7 +179,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed, drafts) { historyOpen = true }
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -155,7 +195,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed, drafts) { historyOpen = true }
                     }
                 }
             }
@@ -163,28 +203,16 @@ fun RikkaHubAppleRoot(
     }
 }
 
-private fun createTransport(
-    profileCatalog: () -> ProviderProfileCatalog,
-    credentialVault: CredentialVault,
-    client: HttpClient,
-): ChatStreamTransport {
-    val provider = OpenAiCompatibleStreamingProvider(client)
-    return OpenAiCompatibleChatTransport(provider) { conversation, messages ->
-        val catalog = profileCatalog()
-        val selectedId = conversation.config?.providerId ?: catalog.activeProfileId
-        val selected = catalog.profiles.firstOrNull { it.id == selectedId }
-            ?: throw IllegalStateException("Select a provider and model before sending a message.")
-        OpenAiCompatibleRequest(
-            baseUrl = selected.baseUrl,
-            apiKey = credentialVault.getSecret(selected.id, "apiKey"),
-            model = selected.modelId,
-            messages = messages,
-            includeUsage = true,
-            headers = selected.customHeaderNames.mapNotNull { name ->
-                credentialVault.getSecret(selected.id, "header:$name")?.let { value -> name to value }
-            }.toMap(),
-        )
-    }
+private fun ProviderProtocol.displayLabel() = when (this) {
+    ProviderProtocol.OPENAI -> "OpenAI Compatible"
+    ProviderProtocol.ANTHROPIC -> "Anthropic"
+    ProviderProtocol.GEMINI -> "Gemini"
+}
+
+private fun ProviderProtocol.defaultEndpoint() = when (this) {
+    ProviderProtocol.OPENAI -> "https://api.openai.com/v1"
+    ProviderProtocol.ANTHROPIC -> "https://api.anthropic.com"
+    ProviderProtocol.GEMINI -> "https://generativelanguage.googleapis.com"
 }
 
 private fun OpenAiCompatibleProfile.toConversationConfig() =
@@ -214,8 +242,9 @@ private fun ProviderPanel(
     onSaved: (ProviderProfileCatalog) -> Unit,
 ) {
     val selected = catalog.profiles.firstOrNull { it.id == activeId }
+    var protocol by remember(selected?.id) { mutableStateOf(selected?.protocol ?: ProviderProtocol.OPENAI) }
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
-    var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl.orEmpty()) }
+    var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
@@ -231,18 +260,28 @@ private fun ProviderPanel(
             )
         }
         item(onClick = if (interactionEnabled) ({ if (!onSelect(null)) status = "无法创建提供方配置。" }) else null, headlineContent = { Text("＋ 添加提供方") })
-        formItem(headlineContent = { Text(if (selected == null) "添加 OpenAI Compatible 提供方" else "编辑当前提供方") }) {
+        formItem(headlineContent = { Text(if (selected == null) "添加提供方" else "编辑当前提供方") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (selected == null) {
+                    Text("选择协议", style = MaterialTheme.typography.labelMedium)
+                    ProviderProtocol.entries.forEach { option ->
+                        val label = option.displayLabel()
+                        TextButton(enabled = interactionEnabled, onClick = {
+                            if (protocol != option) {
+                                protocol = option
+                                baseUrl = option.defaultEndpoint()
+                                name = label
+                                apiKey = ""
+                                modelId = ""
+                            }
+                        }) { Text(if (protocol == option) "✓ $label" else label) }
+                    }
+                } else Text(protocol.displayLabel(), style = MaterialTheme.typography.labelMedium)
                 OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     baseUrl, { baseUrl = it }, label = { Text("Base URL") }, singleLine = true,
                     supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
-                if (selected != null && selected.baseUrl == baseUrl.trim() && apiKey.isEmpty()) {
-                    androidx.compose.runtime.key(selected, configuredKey) {
-                        ModelPicker(client, vault, selected, interactionEnabled) { modelId = it }
-                    }
-                }
                 OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     apiKey, { apiKey = it }, label = { Text("API Key") }, singleLine = true,
@@ -251,6 +290,22 @@ private fun ProviderPanel(
                     enabled = interactionEnabled && !loadFailed,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val endpoint = baseUrl.trim()
+                if ((selected == null || endpoint == selected.baseUrl) && repository.isSafeBaseUrl(endpoint)) {
+                    val preview = selected ?: OpenAiCompatibleProfile("preview", "", endpoint, "", protocol = protocol)
+                    val credentials = remember(preview, apiKey, vault) {
+                        val draftKey = apiKey.takeIf { it.isNotBlank() }
+                        object : CredentialVault by vault {
+                            override fun getSecret(providerId: String, credentialName: String): String? {
+                                if (credentialName == "apiKey" && draftKey != null) return draftKey
+                                return if (selected == null) null else vault.getSecret(providerId, credentialName)
+                            }
+                        }
+                    }
+                    androidx.compose.runtime.key(preview, configuredKey, credentials) {
+                        ModelPicker(client, credentials, preview, interactionEnabled) { modelId = it }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = interactionEnabled && !loadFailed && name.isNotBlank() && baseUrl.isNotBlank() && modelId.isNotBlank(),
@@ -268,7 +323,7 @@ private fun ProviderPanel(
                             }
                             val next = catalog.copy(
                                 profiles = catalog.profiles.filterNot { it.id == id } +
-                                    OpenAiCompatibleProfile(id, name.trim(), baseUrl.trim(), modelId.trim(), selected?.customHeaderNames.orEmpty()),
+                                    OpenAiCompatibleProfile(id, name.trim(), baseUrl.trim(), modelId.trim(), selected?.customHeaderNames.orEmpty(), protocol),
                                 activeProfileId = id,
                             )
                             if (repository.save(next)) {
@@ -308,19 +363,23 @@ private fun ChatPanel(
     session: StreamingChatSession,
     conversationLoadFailed: Boolean,
     persistenceFailed: Boolean,
+    drafts: MutableMap<String, String>,
+    onHistory: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf("") }
+    val chatId = snapshot.conversation.id
+    val draft = drafts[chatId].orEmpty()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(snapshot.conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleLarge)
                 Text(profile?.let { "${it.name} · ${it.modelId}" } ?: "请先配置模型提供方", style = MaterialTheme.typography.labelMedium)
             }
+            TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
             if (snapshot.isGenerating) {
                 CircularProgressIndicator()
                 TextButton(onClick = session::stop) { Text("停止") }
             } else if (snapshot.conversation.selectedMessages.lastOrNull()?.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT) {
-                TextButton(onClick = { session.regenerateLastAnswer() }) { Text("重新生成") }
+                TextButton(enabled = profile != null && !conversationLoadFailed, onClick = { session.regenerateLastAnswer() }) { Text("重新生成") }
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,12 +411,12 @@ private fun ChatPanel(
         snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = draft, onValueChange = { draft = it }, label = { Text("消息") },
+                value = draft, onValueChange = { drafts[chatId] = it }, label = { Text("消息") },
                 modifier = Modifier.weight(1f), maxLines = 5, enabled = !snapshot.isGenerating,
             )
             Button(
                 enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null && draft.isNotBlank(),
-                onClick = { session.send(listOf(ChatPart.Text(draft.trim()))); draft = "" },
+                onClick = { if (session.send(listOf(ChatPart.Text(draft.trim()))) != null) drafts.remove(chatId) },
             ) { Text("发送") }
         }
     }
