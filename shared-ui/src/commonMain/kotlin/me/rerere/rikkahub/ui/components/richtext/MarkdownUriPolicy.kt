@@ -16,8 +16,10 @@ internal fun isSafeMarkdownUri(uri: String): Boolean {
                 parsed.user.isNullOrEmpty() && parsed.password.isNullOrEmpty()
         }.getOrDefault(false)
         "mailto" -> {
-            val address = uri.substringAfter(':', "")
-            address.isNotBlank() && '@' in address && address.none { it.isWhitespace() }
+            val address = uri.substringAfter(':', "").substringBefore('?').substringBefore('#')
+            val at = address.indexOf('@')
+            at > 0 && at == address.lastIndexOf('@') && at < address.lastIndex &&
+                address.none { it.isWhitespace() }
         }
         else -> false
     }

@@ -46,6 +46,7 @@ class RichTextHelpersTest {
         assertEquals(true, isSafeMarkdownUri("https://example.com/path"))
         assertEquals(true, isSafeMarkdownUri("HTTP://example.com"))
         assertEquals(true, isSafeMarkdownUri("mailto:person@example.com"))
+        assertEquals(true, isSafeMarkdownUri("mailto:person@example.com?subject=Hello%20there"))
     }
 
     @Test
@@ -63,5 +64,10 @@ class RichTextHelpersTest {
         assertEquals(false, isSafeMarkdownUri("https://user:password@example.com"))
         assertEquals(false, isSafeMarkdownUri("https://example.com\r\njavascript:alert(1)"))
         assertEquals(false, isSafeMarkdownUri("mailto:not-an-address"))
+        assertEquals(false, isSafeMarkdownUri("mailto:person@?subject=Hello"))
+        assertEquals(false, isSafeMarkdownUri("mailto:@example.com"))
+        assertEquals(false, isSafeMarkdownUri("mailto:person@@example.com"))
+        assertEquals(false, isSafeMarkdownUri("//example.com/path"))
+        assertEquals(false, isSafeMarkdownUri("custom-scheme:value"))
     }
 }
