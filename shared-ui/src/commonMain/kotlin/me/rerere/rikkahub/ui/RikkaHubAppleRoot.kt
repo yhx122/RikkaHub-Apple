@@ -578,10 +578,11 @@ private fun ProviderPanel(
                             }
                         }
                     }
+                    val discovery = remember(client, credentials) { OpenAiCompatibleModelDiscovery(client, credentials) }
                     androidx.compose.runtime.key(preview, configuredKey, credentials) {
                         ProviderModelDiscoveryPanel(
                             profile = preview.copy(name = name, modelId = modelId),
-                            discovery = OpenAiCompatibleModelDiscovery(client, credentials),
+                            discovery = discovery,
                             onModelSelected = { modelId = it },
                             enabled = interactionEnabled && !loadFailed,
                         )
