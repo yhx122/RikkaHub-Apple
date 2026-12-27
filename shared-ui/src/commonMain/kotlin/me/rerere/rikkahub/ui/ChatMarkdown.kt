@@ -11,9 +11,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -24,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
@@ -39,6 +46,8 @@ import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
 import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
+import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
+import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
 import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import ru.wertik.orcex.core.LatexParser
@@ -112,20 +121,24 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
             }),
             components = markdownComponents(
                 codeBlock = { model ->
-                    MarkdownHighlightedCodeBlock(
-                        content = model.content,
-                        node = model.node,
-                        style = codeStyle,
-                        showHeader = true,
-                    )
+                    CopyableMarkdownCode(content = model.content) {
+                        MarkdownHighlightedCodeBlock(
+                            content = model.content,
+                            node = model.node,
+                            style = codeStyle,
+                            showHeader = true,
+                        )
+                    }
                 },
                 codeFence = { model ->
-                    MarkdownHighlightedCodeFence(
-                        content = model.content,
-                        node = model.node,
-                        style = codeStyle,
-                        showHeader = true,
-                    )
+                    CopyableMarkdownCode(content = model.content) {
+                        MarkdownHighlightedCodeFence(
+                            content = model.content,
+                            node = model.node,
+                            style = codeStyle,
+                            showHeader = true,
+                        )
+                    }
                 },
                 table = { model ->
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -183,5 +196,29 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                 },
             ),
         )
+    }
+}
+
+@Composable
+private fun CopyableMarkdownCode(content: String, renderedCode: @Composable () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(content) { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+        ) {
+            TextButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(codeBlockClipboardText(content)))
+                    copied = true
+                },
+                modifier = Modifier.semantics {
+                    contentDescription = codeBlockCopyLabel(copied)
+                    if (copied) stateDescription = "代码已复制到剪贴板"
+                },
+            ) { Text(codeBlockCopyLabel(copied)) }
+        }
+        renderedCode()
     }
 }
