@@ -1,12 +1,16 @@
 package me.rerere.rikkahub.shared.core.chat
 
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.provider.ChatStreamEvent
 import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
+import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
+import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.RegisteredFunctionTool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -163,5 +167,109 @@ class StreamingChatSessionTest {
         assertFalse(snapshot.isGenerating)
         assertTrue(snapshot.wasStopped)
         assertEquals("partial", snapshot.conversation.selectedMessages.last().textContent())
+    }
+
+    @Test
+    fun registeredToolRunsAndItsResultIsSentBackToTheTransport() = runTest {
+        var handlerCalls = 0
+        var transportTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("echo", "Echo", "{\"type\":\"object\"}")) {
+                handlerCalls++
+                JsonObject(mapOf("result" to it.getValue("value")))
+            }),
+        )
+        val transport = ChatStreamTransport { _, messages ->
+            transportTurns++
+            flow {
+                if (transportTurns == 1) {
+                    emit(ChatStreamEvent.ToolCallDelta(0, "call-1", "echo", "{\"value\":\"hello\"}"))
+                    emit(ChatStreamEvent.Finished("tool_calls"))
+                } else {
+                    assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "call-1" })
+                    emit(ChatStreamEvent.TextDelta("done"))
+                }
+            }
+        }
+        var id = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = transport,
+            newId = { "tool-${id++}" },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        assertEquals(1, handlerCalls)
+        assertEquals(2, transportTurns)
+        assertEquals("done", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        assertEquals("{\"result\":\"hello\"}", session.snapshot.value.conversation.selectedMessages[1].parts.filterIsInstance<ChatPart.Tool>().single().output)
+    }
+
+    @Test
+    fun unknownToolIsReturnedAsDeniedWithoutExecutingHandler() = runTest {
+        var handlerCalls = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("allowed", "Allowed", "{\"type\":\"object\"}")) {
+                handlerCalls++
+                JsonObject(emptyMap())
+            }),
+        )
+        var turn = 0
+        var id = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                flow {
+                    if (turn++ == 0) emit(ChatStreamEvent.ToolCallDelta(0, "call-x", "not-allowed", "{}"))
+                    else emit(ChatStreamEvent.TextDelta("safe"))
+                }
+            },
+            newId = { "unknown-${id++}" },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        assertEquals(0, handlerCalls)
+        val deniedTool = session.snapshot.value.conversation.selectedMessages
+            .filter { it.role == ChatRole.ASSISTANT }
+            .flatMap { it.parts }
+            .filterIsInstance<ChatPart.Tool>()
+            .single { it.callId == "call-x" }
+        assertEquals("{\"error\":\"tool_not_executed\"}", deniedTool.output)
+    }
+
+    @Test
+    fun toolRoundLimitStopsFurtherExecution() = runTest {
+        var executions = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("loop", "Loop", "{\"type\":\"object\"}")) {
+                executions++
+                JsonObject(emptyMap())
+            }),
+        )
+        var id = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                turns++
+                flow { emit(ChatStreamEvent.ToolCallDelta(0, "call-$turns", "loop", "{}")) }
+            },
+            newId = { "limit-${id++}" },
+            toolRegistry = registry,
+            maxToolRounds = 1,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        assertEquals(1, executions)
+        assertEquals(2, turns)
+        assertEquals("The tool execution limit was reached.", session.snapshot.value.errorMessage)
     }
 }

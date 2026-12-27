@@ -15,6 +15,8 @@ import me.rerere.rikkahub.shared.core.provider.ChatStreamEvent
 import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
 import me.rerere.rikkahub.shared.core.provider.ProviderHttpException
 import me.rerere.rikkahub.shared.core.provider.ProviderRequestException
+import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.ToolExecutionResult
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -37,7 +39,11 @@ class StreamingChatSession(
     private val transport: ChatStreamTransport,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val newId: () -> String = { Uuid.random().toString() },
+    private val toolRegistry: FunctionToolRegistry? = null,
+    private val maxToolRounds: Int = 4,
 ) {
+    init { require(maxToolRounds > 0) { "Maximum tool rounds must be positive" } }
+
     private val mutableSnapshot = MutableStateFlow(ChatSessionSnapshot(initialConversation))
     private val generationMutex = Mutex()
     private var activeGeneration: Job? = null
@@ -120,35 +126,95 @@ class StreamingChatSession(
     private suspend fun runGeneration(prepared: PreparedGeneration) {
         var conversation = prepared.conversation
         var assistant = prepared.assistant
+        var nodeId = prepared.nodeId
+        var contextMessages = prepared.contextMessages
         val startedAt = nowMillis()
-        val toolCalls = linkedMapOf<Int, ToolCallBuffer>()
         var usage: ChatUsage? = null
         var errorMessage: String? = null
         var stopped = false
+        var toolRounds = 0
         mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
 
         try {
-            transport.stream(conversation, prepared.contextMessages).collect { event ->
-                val now = nowMillis()
-                when (event) {
-                    is ChatStreamEvent.TextDelta -> assistant = assistant.appendText(event.text)
-                    is ChatStreamEvent.ReasoningDelta -> assistant = assistant.appendReasoning(event.text)
-                    is ChatStreamEvent.Usage -> {
-                        usage = event.usage
-                        assistant = assistant.copy(usage = usage)
+            while (true) {
+                val toolCalls = linkedMapOf<Int, ToolCallBuffer>()
+                transport.stream(conversation, contextMessages).collect { event ->
+                    val now = nowMillis()
+                    when (event) {
+                        is ChatStreamEvent.TextDelta -> assistant = assistant.appendText(event.text)
+                        is ChatStreamEvent.ReasoningDelta -> assistant = assistant.appendReasoning(event.text)
+                        is ChatStreamEvent.Usage -> {
+                            usage = event.usage
+                            assistant = assistant.copy(usage = usage)
+                        }
+                        is ChatStreamEvent.ToolCallDelta -> {
+                            val previous = toolCalls[event.index] ?: ToolCallBuffer()
+                            toolCalls[event.index] = previous.copy(
+                                callId = event.callId ?: previous.callId,
+                                name = previous.name + event.name.orEmpty(),
+                                arguments = previous.arguments + event.arguments,
+                            )
+                        }
+                        is ChatStreamEvent.Finished -> Unit
                     }
-                    is ChatStreamEvent.ToolCallDelta -> {
-                        val previous = toolCalls[event.index] ?: ToolCallBuffer()
-                        toolCalls[event.index] = previous.copy(
-                            callId = event.callId ?: previous.callId,
-                            name = previous.name + event.name.orEmpty(),
-                            arguments = previous.arguments + event.arguments,
+                    conversation = conversation.upsert(nodeId, assistant, now)
+                    mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
+                }
+
+                if (toolCalls.isEmpty()) break
+                val pendingTools = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
+                    ChatPart.Tool(
+                        callId = call.callId.orEmpty(),
+                        name = call.name,
+                        inputJson = call.arguments,
+                        approval = ToolApproval.PENDING,
+                    )
+                }
+                val registeredTools = toolRegistry
+                if (registeredTools == null) {
+                    assistant = assistant.copy(parts = assistant.parts + pendingTools)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    break
+                }
+                if (toolRounds >= maxToolRounds) {
+                    errorMessage = "The tool execution limit was reached."
+                    assistant = assistant.copy(parts = assistant.parts + pendingTools)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    break
+                }
+                val completedTools = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
+                    val pending = ChatPart.Tool(
+                        callId = call.callId.orEmpty(),
+                        name = call.name,
+                        inputJson = call.arguments,
+                        approval = ToolApproval.PENDING,
+                    )
+                    when (val execution = registeredTools.execute(pending)) {
+                        is ToolExecutionResult.Success -> pending.copy(output = execution.outputJson, approval = ToolApproval.AUTO)
+                        is ToolExecutionResult.Rejected -> pending.copy(
+                            output = "{\"error\":\"tool_not_executed\"}",
+                            approval = ToolApproval.DENIED,
                         )
                     }
-                    is ChatStreamEvent.Finished -> Unit
                 }
-                conversation = conversation.upsert(prepared.nodeId, assistant, now)
+                assistant = assistant.copy(parts = assistant.parts + completedTools)
+                conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                completedTools.forEach { tool ->
+                    if (tool.callId.isBlank()) return@forEach
+                    val toolMessage = ChatMessage(
+                        role = ChatRole.TOOL,
+                        parts = listOf(ChatPart.Text(tool.output.orEmpty())),
+                        createdAtEpochMillis = nowMillis(),
+                        toolCallId = tool.callId,
+                    )
+                    conversation = conversation.append(toolMessage, newId(), nowMillis())
+                }
+                assistant = newAssistantMessage(conversation, nowMillis())
+                nodeId = newId()
+                conversation = conversation.append(assistant, nodeId, nowMillis())
+                contextMessages = conversation.selectedMessages.dropLast(1)
                 mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
+                toolRounds++
             }
         } catch (cancelled: CancellationException) {
             stopped = true
@@ -162,21 +228,12 @@ class StreamingChatSession(
             errorMessage = "Provider request failed. Check the connection and provider settings."
         } finally {
             val finishedAt = nowMillis()
-            val toolParts = toolCalls.toList().sortedBy { (index, _) -> index }.map { (_, call) ->
-                ChatPart.Tool(
-                    callId = call.callId ?: "",
-                    name = call.name,
-                    inputJson = call.arguments,
-                    approval = ToolApproval.PENDING,
-                )
-            }
             val finishedAssistant = assistant.finish(finishedAt)
             val finalAssistant = finishedAssistant.copy(
-                parts = finishedAssistant.parts + toolParts,
                 usage = usage,
                 generationTimeMillis = (finishedAt - startedAt).coerceAtLeast(0),
             )
-            conversation = conversation.upsert(prepared.nodeId, finalAssistant, finishedAt)
+            conversation = conversation.upsert(nodeId, finalAssistant, finishedAt)
             mutableSnapshot.value = ChatSessionSnapshot(
                 conversation = conversation,
                 errorMessage = errorMessage,

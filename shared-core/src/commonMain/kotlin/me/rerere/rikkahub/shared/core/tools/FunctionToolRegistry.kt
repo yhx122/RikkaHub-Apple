@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.shared.core.tools
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -42,6 +43,8 @@ class FunctionToolRegistry(
             ?: return ToolExecutionResult.Rejected(ToolExecutionProblem.INVALID_ARGUMENTS)
         val output = try {
             tool.execute(arguments)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             return ToolExecutionResult.Rejected(ToolExecutionProblem.HANDLER_FAILED)
         }
