@@ -27,6 +27,22 @@ class MarkdownTableLayoutTest {
     }
 
     @Test
+    fun longUnbrokenCellContentExpandsScrollableTableWidth() {
+        val url = "https://example.com/" + "a".repeat(80)
+        val table = "| Link | Note |\n|---|---|\n| $url | readable text |"
+
+        assertEquals(url.length / 40f, markdownTableWidthMultiplier(table))
+        assertEquals(url.length, markdownTableLongestUnbrokenCellLength(table))
+    }
+
+    @Test
+    fun ordinaryProseDoesNotExpandTableBeyondItsColumnCount() {
+        val table = "| Summary | Notes |\n|---|---|\n| a readable sentence with several words | more normal text |"
+
+        assertEquals(1f, markdownTableWidthMultiplier(table))
+    }
+
+    @Test
     fun malformedOrEmptyTableContentStillGetsUsableViewportWidth() {
         assertEquals(1, markdownTableColumnCount(""))
         assertEquals(1f, markdownTableWidthMultiplier(""))

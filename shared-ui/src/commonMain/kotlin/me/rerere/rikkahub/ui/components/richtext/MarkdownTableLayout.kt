@@ -2,21 +2,30 @@ package me.rerere.rikkahub.ui.components.richtext
 
 internal const val MARKDOWN_TABLE_SCROLL_DESCRIPTION = "Markdown 表格，可左右滚动查看全部列"
 
-/** Keeps small tables at viewport width and gives wider GFM tables room for every column. */
+/** Keeps small tables at viewport width and makes wide columns and unbreakable values scrollable. */
 internal fun markdownTableWidthMultiplier(content: String): Float {
     val columnCount = markdownTableColumnCount(content)
-    return maxOf(1f, columnCount / 3f)
+    val longestUnbrokenCell = markdownTableLongestUnbrokenCellLength(content)
+    return maxOf(1f, columnCount / 3f, longestUnbrokenCell / UNBROKEN_CELL_CHARS_PER_VIEWPORT.toFloat())
 }
+
+internal fun markdownTableLongestUnbrokenCellLength(content: String): Int =
+    content.lineSequence()
+        .map(::tableCells)
+        .filterNot(::isAlignmentRow)
+        .flatMap { cells -> cells.asSequence() }
+        .flatMap { cell -> cell.split(Regex("\\s+")).asSequence() }
+        .maxOfOrNull(String::length) ?: 0
 
 internal fun markdownTableColumnCount(content: String): Int {
     val rows = content.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
-    val separator = rows.firstOrNull { row ->
-        val cells = tableCells(row)
-        cells.isNotEmpty() && cells.all { cell -> cell.matches(Regex(":?-{3,}:?")) }
-    }
+    val separator = rows.firstOrNull { isAlignmentRow(tableCells(it)) }
     val source = separator ?: rows.firstOrNull() ?: return 1
     return tableCells(source).size.coerceAtLeast(1)
 }
+
+private fun isAlignmentRow(cells: List<String>): Boolean =
+    cells.isNotEmpty() && cells.all { cell -> cell.matches(TABLE_ALIGNMENT_CELL) }
 
 private fun tableCells(row: String): List<String> {
     val trimmed = row.trim()
@@ -55,3 +64,6 @@ private fun hasUnescapedTrailingPipe(row: String): Boolean {
     }
     return backslashes % 2 == 0
 }
+
+private val TABLE_ALIGNMENT_CELL = Regex(":?-{3,}:?")
+private const val UNBROKEN_CELL_CHARS_PER_VIEWPORT = 40
