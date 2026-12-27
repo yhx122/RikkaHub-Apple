@@ -15,3 +15,7 @@ internal fun capsuleArchiveSelectionIssue(sizes: List<Long>): String? {
     }
     return null
 }
+
+/** Existing IDs are keep-existing conflicts and cannot be selected for a no-op import. */
+internal fun capsuleConversationIsSelectable(conversationId: String, existingIds: Set<String>): Boolean =
+    conversationId.isNotBlank() && conversationId !in existingIds

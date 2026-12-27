@@ -16,4 +16,12 @@ class CapsuleArchiveSelectionPolicyTest {
             capsuleArchiveSelectionIssue(listOf(MAX_CAPSULE_ARCHIVE_BYTES, MAX_CAPSULE_ARCHIVE_BYTES)),
         )
     }
+
+    @Test
+    fun existingConversationIdsCannotBeSelectedAgain() {
+        val existing = setOf("already-imported", "active")
+        assertEquals(false, capsuleConversationIsSelectable("already-imported", existing))
+        assertEquals(false, capsuleConversationIsSelectable("", existing))
+        assertEquals(true, capsuleConversationIsSelectable("new-conversation", existing))
+    }
 }

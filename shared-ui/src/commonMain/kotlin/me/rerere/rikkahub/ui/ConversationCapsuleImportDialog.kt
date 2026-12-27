@@ -45,6 +45,7 @@ import me.rerere.rikkahub.shared.core.migration.toChatConversation
 import me.rerere.rikkahub.ui.components.migration.CapsuleArchivePickerButton
 import me.rerere.rikkahub.ui.components.migration.AndroidBackupPreviewSummary
 import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
+import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectable
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
 
@@ -67,6 +68,7 @@ internal fun ConversationCapsuleImportDialog(
     val fileStore = rememberPlatformConversationCapsuleFileStore()
     val scope = rememberCoroutineScope()
     val reviewItems = remember { mutableStateListOf<CapsuleReviewItem>() }
+    val existingConversationIds = remember(library.conversations) { library.conversations.mapTo(mutableSetOf()) { it.id } }
     var selectedKeys by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var pickedArchives by remember { mutableStateOf<List<PickedCapsuleArchive>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -122,7 +124,9 @@ internal fun ConversationCapsuleImportDialog(
             }
             reviewItems.clear()
             reviewItems.addAll(parsed)
-            selectedKeys = parsed.filter { it.conversation != null }.mapTo(mutableSetOf()) { it.key }
+            selectedKeys = parsed.filter { item ->
+                item.conversation?.id?.let { capsuleConversationIsSelectable(it, existingConversationIds) } == true
+            }.mapTo(mutableSetOf()) { it.key }
         } catch (cancelled: CancellationException) {
             rollbackAll(parsed.mapNotNull { it.stagedFiles })
             throw cancelled
@@ -237,13 +241,14 @@ internal fun ConversationCapsuleImportDialog(
                                 }
                             } else {
                                 val selected = item.key in selectedKeys
+                                val conflict = conversation.id in existingConversationIds
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Checkbox(
                                         checked = selected,
-                                        enabled = !loading && !importing && enabled,
+                                        enabled = !loading && !importing && enabled && !conflict,
                                         onCheckedChange = { checked ->
                                             selectedKeys = if (checked) selectedKeys + item.key else selectedKeys - item.key
                                         },
