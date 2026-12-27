@@ -6,16 +6,16 @@ import kotlin.test.assertEquals
 
 class ProviderModelDiscoveryPanelTest {
     @Test
-    fun filtersByDisplayNameOrModelIdWithoutChangingSourceOrder() {
+    fun filtersByDisplayNameOrModelIdAndUsesStableModelIdOrder() {
         val models = listOf(
-            DiscoveredModel("vendor/alpha-chat", "Alpha Chat"),
             DiscoveredModel("beta-chat"),
             DiscoveredModel("vendor/gamma", "Gamma Reasoning"),
+            DiscoveredModel("vendor/alpha-chat", "Alpha Chat"),
         )
 
-        assertEquals(listOf(models[0], models[2]), filterDiscoveredModels(models, " VENDOR/ "))
-        assertEquals(listOf(models[1]), filterDiscoveredModels(models, "BETA"))
-        assertEquals(models, filterDiscoveredModels(models, "  "))
+        assertEquals(listOf(models[2], models[1]), filterDiscoveredModels(models, " VENDOR/ "))
+        assertEquals(listOf(models[0]), filterDiscoveredModels(models, "BETA"))
+        assertEquals(listOf(models[0], models[2], models[1]), filterDiscoveredModels(models, "  "))
         assertEquals(emptyList(), filterDiscoveredModels(models, "missing"))
     }
 }
