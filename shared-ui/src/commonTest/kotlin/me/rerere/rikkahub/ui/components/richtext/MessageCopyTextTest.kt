@@ -22,4 +22,21 @@ class MessageCopyTextTest {
 
         assertEquals("**Answer**\n\n[source](https://example.com)\n", message.copyTextForClipboard())
     }
+
+    @Test
+    fun selectableCopyRowsKeepOnlyNonblankTextParts() {
+        val message = ChatMessage(
+            role = ChatRole.USER,
+            parts = listOf(
+                ChatPart.Text(" first "),
+                ChatPart.Reasoning("hidden"),
+                ChatPart.Text("  \n"),
+                ChatPart.Image("file:///tmp/image.png"),
+                ChatPart.Text("second"),
+            ),
+            createdAtEpochMillis = 2,
+        )
+
+        assertEquals(listOf(" first ", "second"), message.copyableTextParts())
+    }
 }
