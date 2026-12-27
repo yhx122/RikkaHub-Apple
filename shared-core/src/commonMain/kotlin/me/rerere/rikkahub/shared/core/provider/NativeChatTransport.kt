@@ -37,6 +37,7 @@ class NativeChatTransport(
     private val profile: OpenAiCompatibleProfile,
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val tools: List<OpenAiToolDefinition> = emptyList(),
+    private val imageResolver: LocalImageResolver? = null,
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
@@ -217,7 +218,7 @@ class NativeChatTransport(
                         } else {
                             message.parts.forEach { part -> when (part) {
                                 is ChatPart.Text -> add(buildJsonObject { put("type", "text"); put("text", part.text) })
-                                is ChatPart.Image -> add(anthropicImage(part.uri))
+                                is ChatPart.Image -> add(anthropicImage(part.uri, part.mimeType))
                                 is ChatPart.Reasoning -> Unit
                                 is ChatPart.Tool -> add(anthropicToolUse(part))
                                 else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
@@ -247,7 +248,7 @@ class NativeChatTransport(
                         } else {
                             message.parts.forEach { part -> when (part) {
                                 is ChatPart.Text -> add(buildJsonObject { put("text", part.text) })
-                                is ChatPart.Image -> add(geminiImage(part.uri))
+                                is ChatPart.Image -> add(geminiImage(part.uri, part.mimeType))
                                 is ChatPart.Reasoning -> Unit
                                 is ChatPart.Tool -> add(geminiToolUse(part))
                                 else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
@@ -332,22 +333,24 @@ class NativeChatTransport(
         json.parseToJsonElement(inputJson.ifBlank { "{}" }).jsonObject
     }.getOrElse { throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS) }
 
-    private fun anthropicImage(uri: String) = buildJsonObject {
+    private fun anthropicImage(uri: String, mimeType: String?) = buildJsonObject {
         put("type", "image")
-        if (uri.startsWith("data:")) {
-            val mime = uri.substringAfter("data:").substringBefore(';')
-            val data = uri.substringAfter(",", "")
+        val resolved = resolveImageDataUrl(uri, mimeType, imageResolver)
+        if (resolved.startsWith("data:")) {
+            val mime = resolved.substringAfter("data:").substringBefore(';')
+            val data = resolved.substringAfter(",", "")
             if (mime.isBlank() || data.isBlank()) throw ProviderRequestException(ProviderRequestProblem.INVALID_IMAGE_URI)
             put("source", buildJsonObject { put("type", "base64"); put("media_type", mime); put("data", data) })
-        } else if (uri.startsWith("https://") || uri.startsWith("http://")) {
-            put("source", buildJsonObject { put("type", "url"); put("url", uri) })
+        } else if (resolved.startsWith("https://") || resolved.startsWith("http://")) {
+            put("source", buildJsonObject { put("type", "url"); put("url", resolved) })
         } else throw ProviderRequestException(ProviderRequestProblem.INVALID_IMAGE_URI)
     }
 
-    private fun geminiImage(uri: String) = buildJsonObject {
-        if (!uri.startsWith("data:")) throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "remote image")
-        val mime = uri.substringAfter("data:").substringBefore(';')
-        val data = uri.substringAfter(',', "")
+    private fun geminiImage(uri: String, mimeType: String?) = buildJsonObject {
+        val resolved = resolveImageDataUrl(uri, mimeType, imageResolver)
+        if (!resolved.startsWith("data:")) throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "remote image")
+        val mime = resolved.substringAfter("data:").substringBefore(';')
+        val data = resolved.substringAfter(',', "")
         if (mime.isBlank() || data.isBlank()) throw ProviderRequestException(ProviderRequestProblem.INVALID_IMAGE_URI)
         put("inlineData", buildJsonObject { put("mimeType", mime); put("data", data) })
     }

@@ -116,6 +116,7 @@ data class OpenAiCompatibleRequest(
 class OpenAiCompatibleStreamingProvider(
     private val client: HttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
+    private val imageResolver: LocalImageResolver? = null,
 ) {
     fun stream(request: OpenAiCompatibleRequest): Flow<ChatStreamEvent> = channelFlow {
         if (request.model.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
@@ -200,7 +201,7 @@ class OpenAiCompatibleStreamingProvider(
         val contentParts = message.parts.mapNotNull { part ->
             when (part) {
                 is ChatPart.Text -> textPart(part.text)
-                is ChatPart.Image -> imagePart(part.uri)
+                is ChatPart.Image -> imagePart(part.uri, part.mimeType)
                 is ChatPart.Reasoning -> null
                 is ChatPart.Tool -> throw ProviderRequestException(
                     ProviderRequestProblem.UNSUPPORTED_PART,
@@ -288,7 +289,7 @@ class OpenAiCompatibleStreamingProvider(
                 }
                 is ChatPart.Image -> {
                     if (tools.isNotEmpty()) flushGroup()
-                    contentParts += imagePart(part.uri)
+                    contentParts += imagePart(part.uri, part.mimeType)
                 }
                 is ChatPart.Reasoning -> {
                     if (tools.isNotEmpty()) flushGroup()
@@ -317,12 +318,9 @@ class OpenAiCompatibleStreamingProvider(
         put("text", text)
     }
 
-    private fun imagePart(uri: String) = buildJsonObject {
-        if (!uri.startsWith("https://") && !uri.startsWith("http://") && !uri.startsWith("data:")) {
-            throw ProviderRequestException(ProviderRequestProblem.INVALID_IMAGE_URI)
-        }
+    private fun imagePart(uri: String, mimeType: String?) = buildJsonObject {
         put("type", "image_url")
-        put("image_url", buildJsonObject { put("url", uri) })
+        put("image_url", buildJsonObject { put("url", resolveImageDataUrl(uri, mimeType, imageResolver)) })
     }
 
     private fun decodeEvents(event: SseEvent): List<ChatStreamEvent> {

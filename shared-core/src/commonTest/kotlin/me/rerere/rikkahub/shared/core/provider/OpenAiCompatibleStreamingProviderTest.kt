@@ -21,6 +21,39 @@ import kotlin.test.assertEquals
 
 class OpenAiCompatibleStreamingProviderTest {
     @Test
+    fun resolverMaterializesLocalImageAndPreservesRemoteAndDataUrls() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val resolver = LocalImageResolver { uri, expectedMimeType ->
+                assertEquals("image/heif", expectedMimeType)
+                if (uri == "file://picked.png") ResolvedImage(byteArrayOf(1, 2, 3), "image/png") else null
+            }
+            val provider = OpenAiCompatibleStreamingProvider(client, imageResolver = resolver)
+            val body = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "test-model",
+                    messages = listOf(ChatMessage(
+                        id = "images",
+                        role = ChatRole.USER,
+                        parts = listOf(
+                            ChatPart.Image("file://picked.png", "image/heif"),
+                            ChatPart.Image("https://example.test/remote.png"),
+                            ChatPart.Image("data:image/jpeg;base64,AQ=="),
+                        ),
+                        createdAtEpochMillis = 1,
+                    )),
+                ),
+            )
+            val parts = body["messages"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
+            assertEquals("data:image/png;base64,AQID", parts[0].jsonObject["image_url"]!!.jsonObject["url"]!!.jsonPrimitive.content)
+            assertEquals("https://example.test/remote.png", parts[1].jsonObject["image_url"]!!.jsonObject["url"]!!.jsonPrimitive.content)
+            assertEquals("data:image/jpeg;base64,AQ==", parts[2].jsonObject["image_url"]!!.jsonObject["url"]!!.jsonPrimitive.content)
+        } finally { client.close() }
+    }
+
+    @Test
     fun requestEncodingPreservesImagesAndOrderedToolResults() {
         val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
         try {

@@ -10,10 +10,11 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 class ProfileChatTransport(
     private val client: HttpClient,
     private val vault: CredentialVault,
+    private val imageResolver: LocalImageResolver? = null,
     private val toolDefinitions: (ChatConversation, List<ChatMessage>) -> List<OpenAiToolDefinition> = { _, _ -> emptyList() },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
-    private val openAi = OpenAiCompatibleStreamingProvider(client)
+    private val openAi = OpenAiCompatibleStreamingProvider(client, imageResolver = imageResolver)
 
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> {
         val profiles = catalog()
@@ -23,7 +24,7 @@ class ProfileChatTransport(
         val tools = toolDefinitions(conversation, messages)
         return when (profile.protocol) {
             ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI ->
-                NativeChatTransport(client, vault, profile, tools = tools).stream(conversation, messages)
+                NativeChatTransport(client, vault, profile, tools = tools, imageResolver = imageResolver).stream(conversation, messages)
             ProviderProtocol.OPENAI -> openAi.stream(
                 OpenAiCompatibleRequest(
                     baseUrl = profile.baseUrl,

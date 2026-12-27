@@ -81,6 +81,33 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
     }
 
     @Test
+    fun nativeProtocolsUseResolverForLocalImageParts() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as io.ktor.http.content.TextContent).text
+            val sse = if (request.url.encodedPath.contains("models/")) {
+                "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n"
+            } else {
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
+            }
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        val resolver = LocalImageResolver { uri, expectedMimeType ->
+            assertEquals("image/heif", expectedMimeType)
+            if (uri == "file://picked.png") ResolvedImage(byteArrayOf(1, 2, 3), expectedMimeType ?: "image/png") else null
+        }
+        try {
+            for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+                val message = ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Image("file://picked.png", "image/heif")), createdAtEpochMillis = 1)
+                NativeChatTransport(client, Vault, profile(protocol, "https://native.test"), imageResolver = resolver)
+                    .stream(conversation(), listOf(message)).toList()
+            }
+            assertEquals(2, bodies.size)
+            assertTrue(bodies.all { it.contains("AQID") && it.contains("image/heif") })
+        } finally { client.close() }
+    }
+
+    @Test
     fun anthropicSendsToolSchemaAndPriorCallResultAndStreamsToolArgumentDeltas() = runTest {
         val sse = """event: content_block_start
 data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"call-new","name":"lookup","input":{}}}
