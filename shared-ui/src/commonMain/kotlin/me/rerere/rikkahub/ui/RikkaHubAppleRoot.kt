@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
+import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -94,12 +96,11 @@ fun RikkaHubAppleRoot(
         mutableStateOf(initialConversation.config?.providerId ?: catalog.activeProfileId)
     }
     val profile = catalog.profiles.firstOrNull { it.id == activeProfileId }
-    val drafts = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
     val scope = rememberCoroutineScope()
     val transport = remember(credentialVault, client) { ProfileChatTransport(client, credentialVault) { catalog } }
-    val session = remember(library, transport) { StreamingChatSession(initialConversation, scope, transport) }
+    val session = remember(initialConversation.id, transport) { StreamingChatSession(initialConversation, scope, transport) }
     LaunchedEffect(session, profile) {
         session.updateConfig(profile?.toConversationConfig() ?: initialConversation.config)
     }
@@ -122,6 +123,7 @@ fun RikkaHubAppleRoot(
     }
 
     val writer = remember(conversationRepository) { Mutex() }
+    val latestLibrary = rememberUpdatedState(library)
     var persistenceFailed by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -134,16 +136,36 @@ fun RikkaHubAppleRoot(
             // StateFlow conflates deltas during a write. Never cancel a running file replacement.
             session.snapshot.map { it.conversation }.distinctUntilChanged().collect { conversation ->
                 writer.withLock {
-                    if (library === base) persistenceFailed = !persist(base.update(conversation))
+                    val current = latestLibrary.value
+                    if (current.activeId == conversation.id) {
+                        val draft = current.active.draftText
+                        val next = current.update(conversation.copy(draftText = draft))
+                        persistenceFailed = !persist(next)
+                        if (!persistenceFailed) library = next
+                    }
                 }
                 if (session.snapshot.value.isGenerating) delay(750)
             }
         }
     }
 
+    val updateDraft: (String, String) -> Unit = { id, text ->
+        val current = library
+        val conversation = current.conversations.firstOrNull { it.id == id }
+        if (conversation != null) {
+            val next = current.update(conversation.copy(draftText = text))
+            library = next
+            scope.launch {
+                writer.withLock { persistenceFailed = !persist(next) }
+            }
+        }
+    }
+
     RikkaHubAppleTheme(darkTheme = darkThemeOverride ?: isSystemInDarkTheme()) {
         if (historyOpen) {
-            val current = remember(base, snapshot.conversation) { base.update(snapshot.conversation) }
+            val current = remember(base, snapshot.conversation, library.active.draftText) {
+                base.update(snapshot.conversation.copy(draftText = library.active.draftText))
+            }
             ConversationHistory(current, saving, persistenceFailed, dismiss = { historyOpen = false }) { next ->
                 if (!saving && !session.snapshot.value.isGenerating && library === base) {
                     saving = true
@@ -153,8 +175,6 @@ fun RikkaHubAppleRoot(
                                 persistenceFailed = !persist(next)
                                 if (!persistenceFailed) {
                                     library = next
-                                    drafts.keys.toList().filter { id -> next.conversations.none { it.id == id } }
-                                        .forEach { drafts.remove(it) }
                                     historyOpen = false
                                 }
                             }
@@ -180,7 +200,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed, drafts) { historyOpen = true }
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, updateDraft) { historyOpen = true }
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -196,7 +216,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed, drafts) { historyOpen = true }
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, updateDraft) { historyOpen = true }
                     }
                 }
             }
@@ -362,13 +382,13 @@ private fun ChatPanel(
     profile: OpenAiCompatibleProfile?,
     snapshot: me.rerere.rikkahub.shared.core.chat.ChatSessionSnapshot,
     session: StreamingChatSession,
+    draft: String,
     conversationLoadFailed: Boolean,
     persistenceFailed: Boolean,
-    drafts: MutableMap<String, String>,
+    onDraftChange: (String, String) -> Unit,
     onHistory: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
-    val draft = drafts[chatId].orEmpty()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -397,7 +417,7 @@ private fun ChatPanel(
                                 enabled = !snapshot.isGenerating && node.selectedIndex > 0,
                                 onClick = { session.selectBranch(node.id, node.selectedIndex - 1) },
                             ) { Text("‹") }
-                            Text("${node.selectedIndex + 1}/${node.alternatives.size}", style = MaterialTheme.typography.labelMedium)
+                            Text(node.branchPositionLabel(), style = MaterialTheme.typography.labelMedium)
                             TextButton(
                                 enabled = !snapshot.isGenerating && node.selectedIndex < node.alternatives.lastIndex,
                                 onClick = { session.selectBranch(node.id, node.selectedIndex + 1) },
@@ -412,12 +432,12 @@ private fun ChatPanel(
         snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                value = draft, onValueChange = { drafts[chatId] = it }, label = { Text("消息") },
+                value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
                 modifier = Modifier.weight(1f), maxLines = 5, enabled = !snapshot.isGenerating,
             )
             Button(
                 enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null && draft.isNotBlank(),
-                onClick = { if (session.send(listOf(ChatPart.Text(draft.trim()))) != null) drafts.remove(chatId) },
+                onClick = { if (session.send(listOf(ChatPart.Text(draft.trim()))) != null) onDraftChange(chatId, "") },
             ) { Text("发送") }
         }
     }
