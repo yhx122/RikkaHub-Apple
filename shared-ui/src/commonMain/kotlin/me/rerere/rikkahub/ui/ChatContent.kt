@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -43,7 +45,10 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
             },
             modifier = Modifier.semantics {
                 contentDescription = if (copied) "消息已复制" else "复制消息文本"
-                if (copied) stateDescription = "完整消息文本已复制到剪贴板"
+                if (copied) {
+                    stateDescription = "完整消息文本已复制到剪贴板"
+                    liveRegion = LiveRegionMode.Polite
+                }
             },
         ) { Text(if (copied) "已复制" else "复制") }
         TextButton(onClick = { showSheet = true }) { Text("选择并复制") }
