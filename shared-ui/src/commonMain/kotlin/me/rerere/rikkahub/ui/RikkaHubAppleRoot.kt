@@ -992,8 +992,6 @@ private fun ChatPanel(
             if (snapshot.isGenerating) {
                 CircularProgressIndicator()
                 TextButton(onClick = session::stop) { Text("停止") }
-            } else if (snapshot.conversation.selectedMessages.lastOrNull()?.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT) {
-                TextButton(enabled = profile != null && !conversationLoadFailed, onClick = { session.regenerateLastAnswer() }) { Text("重新生成") }
             }
         }
         ReasoningLevelPicker(
@@ -1154,6 +1152,15 @@ private fun MessageCard(
                 if (speechText.isNotEmpty()) AssistantMessageSpeechAction(speechText)
             }
             ChatMessageCopyAction(message)
+            if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT &&
+                message.id == snapshot.conversation.selectedMessages.lastOrNull()?.id
+            ) {
+                ChatMessageRegenerateAction(
+                    message = message,
+                    enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null,
+                    onRegenerate = session::regenerateLastAnswer,
+                )
+            }
             if (canEdit) {
                 ChatMessageEditAction(
                     message = message,
