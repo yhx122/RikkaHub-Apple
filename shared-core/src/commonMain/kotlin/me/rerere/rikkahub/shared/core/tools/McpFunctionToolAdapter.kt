@@ -129,11 +129,13 @@ private fun resolveMcpPointer(root: JsonObject, ref: String): JsonElement? {
     if (!ref.startsWith("#")) return null
     val tokens = ref.removePrefix("#").split("/").drop(1)
         .map { it.replace("~1", "/").replace("~0", "~") }
-    return tokens.fold<JsonElement, JsonElement?>(root) { current, token ->
-        when (current) {
-            is JsonObject -> current[token]
-            is JsonArray -> token.toIntOrNull()?.let(current::getOrNull)
+    var current: JsonElement? = root
+    for (token in tokens) {
+        current = when (val node = current) {
+            is JsonObject -> node[token]
+            is JsonArray -> token.toIntOrNull()?.takeIf { it in 0 until node.size }?.let { node[it] }
             else -> null
         }
     }
+    return current
 }
