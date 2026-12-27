@@ -8,6 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
@@ -30,7 +33,20 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
     val clipboard = LocalClipboardManager.current
     val messageText = message.copyTextForClipboard()
     var showSheet by remember { mutableStateOf(false) }
-    TextButton(onClick = { showSheet = true }) { Text("选择并复制") }
+    var copied by remember(message) { mutableStateOf(false) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(
+            onClick = {
+                clipboard.setText(AnnotatedString(messageText))
+                copied = true
+            },
+            modifier = Modifier.semantics {
+                contentDescription = if (copied) "消息已复制" else "复制消息文本"
+                if (copied) stateDescription = "完整消息文本已复制到剪贴板"
+            },
+        ) { Text(if (copied) "已复制" else "复制") }
+        TextButton(onClick = { showSheet = true }) { Text("选择并复制") }
+    }
     if (showSheet) {
         ModalBottomSheet(onDismissRequest = { showSheet = false }) {
             Column(
