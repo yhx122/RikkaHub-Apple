@@ -28,6 +28,8 @@ data class AssistantConfigEditorState(
     val autoConsolidateMemory: Boolean = true,
     val enableRecentChatsReference: Boolean = false,
     val allowConversationSystemPrompt: Boolean = false,
+    val enableTimeReminder: Boolean = false,
+    val timeReminderIntervalMinutes: String = "60",
     val enableWebSearch: Boolean = false,
     val mcpServers: Set<String> = emptySet(),
     val customHeaders: List<AssistantCustomHeader> = emptyList(),
@@ -41,6 +43,7 @@ data class AssistantConfigEditorState(
         val parsedContextLimit = contextMessageLimit.toIntOrNull()?.takeIf { it >= 0 } ?: return null
         val parsedMaxTokens = maxTokens.trim().takeIf(String::isNotBlank)?.toIntOrNull()
         if (maxTokens.isNotBlank() && (parsedMaxTokens == null || parsedMaxTokens <= 0)) return null
+        val parsedReminderInterval = timeReminderIntervalMinutes.toIntOrNull()?.takeIf { it >= 1 } ?: return null
         return AssistantPatch(
             name = PatchField.Set(name),
             systemPrompt = PatchField.Set(systemPrompt),
@@ -57,6 +60,8 @@ data class AssistantConfigEditorState(
             autoConsolidateMemory = PatchField.Set(autoConsolidateMemory),
             enableRecentChatsReference = PatchField.Set(enableRecentChatsReference),
             allowConversationSystemPrompt = PatchField.Set(allowConversationSystemPrompt),
+            enableTimeReminder = PatchField.Set(enableTimeReminder),
+            timeReminderIntervalMinutes = PatchField.Set(parsedReminderInterval),
             enableWebSearch = PatchField.Set(enableWebSearch),
             mcpServers = PatchField.Set(mcpServers),
             customHeaders = PatchField.Set(customHeaders),
@@ -88,6 +93,8 @@ data class AssistantConfigEditorState(
                 autoConsolidateMemory = assistant.boolean("autoConsolidateMemory") ?: true,
                 enableRecentChatsReference = assistant.boolean("enableRecentChatsReference") ?: false,
                 allowConversationSystemPrompt = assistant.boolean("allowConversationSystemPrompt") ?: false,
+                enableTimeReminder = assistant.boolean("enableTimeReminder") ?: false,
+                timeReminderIntervalMinutes = assistant.string("timeReminderIntervalMinutes") ?: "60",
                 enableWebSearch = assistant.boolean("enableWebSearch") ?: false,
                 mcpServers = assistant.stringSet("mcpServers"),
                 customHeaders = assistant.customHeaders(),

@@ -75,6 +75,19 @@ fun AssistantConfigEditor(
         AssistantSwitchRow("允许单独设置对话系统提示词", state.allowConversationSystemPrompt, !saving) {
             state = state.copy(allowConversationSystemPrompt = it)
         }
+        AssistantSwitchRow("启用时间提醒", state.enableTimeReminder, !saving) {
+            state = state.copy(enableTimeReminder = it)
+        }
+        if (state.enableTimeReminder) {
+            OutlinedTextField(
+                value = state.timeReminderIntervalMinutes,
+                onValueChange = { state = state.copy(timeReminderIntervalMinutes = it) },
+                label = { Text("提醒间隔（分钟，至少 1）") },
+                enabled = !saving,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         OutlinedTextField(
             value = state.chatModelId,
             onValueChange = { state = state.copy(chatModelId = it) },

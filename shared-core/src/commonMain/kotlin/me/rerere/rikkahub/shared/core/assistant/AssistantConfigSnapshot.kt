@@ -45,6 +45,8 @@ class AssistantConfigSnapshot private constructor(
             patch.autoConsolidateMemory.writeBoolean("autoConsolidateMemory", this)
             patch.enableRecentChatsReference.writeBoolean("enableRecentChatsReference", this)
             patch.allowConversationSystemPrompt.writeBoolean("allowConversationSystemPrompt", this)
+            patch.enableTimeReminder.writeBoolean("enableTimeReminder", this)
+            patch.timeReminderIntervalMinutes.writeInt("timeReminderIntervalMinutes", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
             patch.customHeaders.writeCustomHeaders("customHeaders", this, assistant["customHeaders"])
@@ -103,6 +105,8 @@ data class AssistantPatch(
     val autoConsolidateMemory: PatchField<Boolean> = PatchField.Unchanged,
     val enableRecentChatsReference: PatchField<Boolean> = PatchField.Unchanged,
     val allowConversationSystemPrompt: PatchField<Boolean> = PatchField.Unchanged,
+    val enableTimeReminder: PatchField<Boolean> = PatchField.Unchanged,
+    val timeReminderIntervalMinutes: PatchField<Int> = PatchField.Unchanged,
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
     val customHeaders: PatchField<List<AssistantCustomHeader>> = PatchField.Unchanged,
