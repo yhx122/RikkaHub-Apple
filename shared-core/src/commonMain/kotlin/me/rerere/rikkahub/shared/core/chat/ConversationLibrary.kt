@@ -40,6 +40,11 @@ data class ConversationLibrary(
         return update(chat.copy(title = title))
     }
 
+    fun setPinned(id: String, pinned: Boolean): ConversationLibrary {
+        val chat = conversations.firstOrNull { it.id == id } ?: error("Conversation was not found")
+        return if (chat.pinned == pinned) this else update(chat.copy(pinned = pinned))
+    }
+
     fun delete(id: String): ConversationLibrary {
         require(conversations.size > 1) { "The last conversation cannot be deleted" }
         val index = conversations.indexOfFirst { it.id == id }

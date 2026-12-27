@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,9 @@ fun ConversationHistoryList(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     initialQuery: String = "",
+    onRename: ((ChatConversation) -> Unit)? = null,
+    onDelete: ((ChatConversation) -> Unit)? = null,
+    onPinnedChange: ((ChatConversation, Boolean) -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf(initialQuery) }
     val sections = remember(conversations, query) { conversationHistorySections(conversations, query) }
@@ -91,6 +95,17 @@ fun ConversationHistoryList(
                             else MaterialTheme.colorScheme.onSurface,
                         )
                         Text("${conversation.nodes.size} 条消息", style = MaterialTheme.typography.labelSmall)
+                        onPinnedChange?.let { changePinned ->
+                            TextButton(enabled = enabled, onClick = { changePinned(conversation, !conversation.pinned) }) {
+                                Text(if (conversation.pinned) "取消置顶" else "置顶")
+                            }
+                        }
+                        onRename?.let { rename ->
+                            TextButton(enabled = enabled, onClick = { rename(conversation) }) { Text("改名") }
+                        }
+                        onDelete?.let { delete ->
+                            TextButton(enabled = enabled, onClick = { delete(conversation) }) { Text("删除") }
+                        }
                     }
                 }
             }

@@ -90,6 +90,20 @@ class ConversationLibraryTest {
     }
 
     @Test
+    fun setPinnedChangesOnlyTheRequestedConversationAndIsIdempotent() {
+        val library = ConversationLibrary(listOf(chat("one"), chat("two")), "one")
+
+        val pinned = library.setPinned("two", true)
+
+        assertFalse(library.conversations.last().pinned)
+        assertTrue(pinned.conversations.last().pinned)
+        assertFalse(pinned.conversations.first().pinned)
+        assertEquals("one", pinned.activeId)
+        assertTrue(pinned.setPinned("two", true) === pinned)
+        assertFails { pinned.setPinned("missing", true) }
+    }
+
+    @Test
     fun failedWritesReportFailureAndDoNotReplaceSavedLibrary() {
         val store = MemorySnapshotStore(failWrites = true)
         val repository = ConversationLibraryRepository(store)
