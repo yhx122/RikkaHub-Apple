@@ -179,6 +179,8 @@ data class ChatConversation(
     val pinned: Boolean = false,
     val config: ConversationConfig? = null,
     val systemPrompt: String? = null,
+    /** Per-conversation composer text; default keeps older snapshots readable. */
+    val draftText: String = "",
 ) {
     val selectedMessages: List<ChatMessage>
         get() = nodes.mapNotNull(MessageNode::selected)

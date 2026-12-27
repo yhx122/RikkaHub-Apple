@@ -35,6 +35,21 @@ class ConversationLibraryTest {
     }
 
     @Test
+    fun persistsDraftPerConversationAndOlderSnapshotsDefaultToEmptyDraft() {
+        val first = chat("first").copy(draftText = "keep this draft")
+        val second = chat("second").copy(draftText = "other conversation")
+        val repository = ConversationLibraryRepository(MemorySnapshotStore())
+        val library = ConversationLibrary(listOf(first, second), first.id)
+        assertTrue(repository.save(library))
+        assertEquals(library, repository.load())
+        assertEquals("other conversation", repository.load().conversations.last().draftText)
+
+        val legacyJson = """{"id":"primary","assistantId":"assistant","createdAtEpochMillis":1}"""
+        val legacyStore = MemorySnapshotStore(mapOf("primary" to legacyJson))
+        assertEquals("", ConversationLibraryRepository(legacyStore).load().active.draftText)
+    }
+
+    @Test
     fun firstLoadRecoversLegacyPrimaryAndKeepsItAsBackup() {
         val legacy = chat("primary").copy(title = "Recovered")
         val serialized = Json.encodeToString(legacy)
