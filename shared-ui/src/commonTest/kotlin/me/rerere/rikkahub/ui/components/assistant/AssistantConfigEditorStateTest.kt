@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 class AssistantConfigEditorStateTest {
     @Test
     fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
-        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
+        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"messageTemplate":"User: {{ message }}","temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
         val snapshot = AssistantConfigSnapshot.decode(source)
         val state = AssistantConfigEditorState.from(snapshot)
 
@@ -25,6 +25,7 @@ class AssistantConfigEditorStateTest {
         assertEquals(true, state.enableWebSearch)
         assertEquals(true, state.enableRecentChatsReference)
         assertEquals(true, state.allowConversationSystemPrompt)
+        assertEquals("User: {{ message }}", state.messageTemplate)
 
         val edited = state.copy(
             chatModelId = "model-3",
@@ -34,6 +35,7 @@ class AssistantConfigEditorStateTest {
             customHeaders = listOf(state.customHeaders.single().copy(value = "new")),
             enableRecentChatsReference = false,
             allowConversationSystemPrompt = false,
+            messageTemplate = "Input: {{ message }}",
         ).applyTo(snapshot)!!
         val result = Json.parseToJsonElement(edited.encode()).jsonObject
         val assistant = result["assistant"]!!.jsonObject
@@ -42,6 +44,7 @@ class AssistantConfigEditorStateTest {
         assertEquals("medium", assistant["reasoningLevel"]!!.jsonPrimitive.content)
         assertEquals("false", assistant["enableRecentChatsReference"]!!.jsonPrimitive.content)
         assertEquals("false", assistant["allowConversationSystemPrompt"]!!.jsonPrimitive.content)
+        assertEquals("Input: {{ message }}", assistant["messageTemplate"]!!.jsonPrimitive.content)
         assertEquals("1200", assistant["maxTokens"]!!.jsonPrimitive.content)
         assertEquals("mcp-2", assistant["mcpServers"]!!.jsonArray.single().jsonPrimitive.content)
         val customHeader = assistant["customHeaders"]!!.jsonArray.single().jsonObject

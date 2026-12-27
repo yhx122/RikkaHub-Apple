@@ -32,6 +32,7 @@ class AssistantConfigSnapshot private constructor(
         fields = buildJsonObject {
             patch.name.writeString("name", this)
             patch.systemPrompt.writeString("systemPrompt", this)
+            patch.messageTemplate.writeString("messageTemplate", this)
             patch.chatModelId.writeNullableString("chatModelId", this)
             patch.reasoningLevel.writeReasoningLevel("reasoningLevel", this)
             patch.temperature.writeNullableFloat("temperature", this)
@@ -89,6 +90,7 @@ sealed interface PatchField<out T> {
 data class AssistantPatch(
     val name: PatchField<String> = PatchField.Unchanged,
     val systemPrompt: PatchField<String> = PatchField.Unchanged,
+    val messageTemplate: PatchField<String> = PatchField.Unchanged,
     val chatModelId: PatchField<String?> = PatchField.Unchanged,
     val reasoningLevel: PatchField<ReasoningLevel> = PatchField.Unchanged,
     val temperature: PatchField<Float?> = PatchField.Unchanged,

@@ -15,6 +15,7 @@ data class AssistantMcpServerOption(val id: String, val name: String)
 data class AssistantConfigEditorState(
     val name: String = "",
     val systemPrompt: String = "",
+    val messageTemplate: String = "{{ message }}",
     val chatModelId: String = "",
     val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     val temperature: String = "",
@@ -43,6 +44,7 @@ data class AssistantConfigEditorState(
         return AssistantPatch(
             name = PatchField.Set(name),
             systemPrompt = PatchField.Set(systemPrompt),
+            messageTemplate = PatchField.Set(messageTemplate),
             chatModelId = PatchField.Set(chatModelId.trim().ifBlank { null }),
             reasoningLevel = PatchField.Set(reasoningLevel),
             temperature = PatchField.Set(parsedTemperature),
@@ -71,6 +73,7 @@ data class AssistantConfigEditorState(
             return AssistantConfigEditorState(
                 name = assistant.string("name").orEmpty(),
                 systemPrompt = assistant.string("systemPrompt").orEmpty(),
+                messageTemplate = assistant.string("messageTemplate") ?: "{{ message }}",
                 chatModelId = assistant.string("chatModelId").orEmpty(),
                 reasoningLevel = assistant.string("reasoningLevel")?.let { value ->
                     ReasoningLevel.entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: ReasoningLevel.AUTO
