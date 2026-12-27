@@ -46,8 +46,9 @@ class OpenAiCompatibleModelDiscovery(
             }
         }
         if (response.status.value !in 200..299) throw ModelDiscoveryException(statusCode = response.status.value)
+        val body = response.bodyAsText()
         return try {
-            val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
+            val root = json.parseToJsonElement(body).jsonObject
             root.getValue("data").jsonArray.mapNotNull { entry ->
                 val item = entry.jsonObject
                 val id = item["id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
