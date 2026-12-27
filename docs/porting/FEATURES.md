@@ -9,7 +9,7 @@
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 已有保留完整 envelope/nested unknown fields 的 JSON snapshot 和类型化部分更新 API；尚未接入助手 CRUD/配置 UI、内存/注入、skills 和数据仓库。 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 聊天正文接入 CMP Markdown 0.43.0 的 GFM、语法高亮和选择容器；消息文本复制保留 Markdown 原文和原版分隔语义。消息标题使用记录模型名、分支位置可见，链接限制协议且不自动加载图片。LaTeX/原版 BetterText 适配、长文增量渲染和设备验收待做。 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 已有 Android conversation capsule 附件导出/导入、显式 backup path resolver→export/import round-trip 与 iOS staged file store；纯文本/Markdown/JSON/XML/YAML importer 具 MIME allowlist、1 MiB 限制和严格 UTF-8 解码，校验通过的数据可暂存为 capsule 附件并获得重写后的 `ChatPart.Document` URI。完整图片/文档选择、OCR、媒体处理调用链和 UI 尚未移植。 |
-| 联网搜索、网页读取 | 保留 | `search/`、`web/` | 尚未移植 |
+| 联网搜索、网页读取 | 保留 | `search/`、`web/` | shared-core 已有与 Android SearchService 对齐的 typed search/scrape request/result/provider boundary，覆盖 options、answer/items/images/retrieval time 和 scraped metadata；实际 Android provider adapter、工具调用、设置 UI 和网页读取尚未接入。 |
 | 语音输入、TTS | 保留 | `speech/` | 尚未移植 |
 | 图片/视频生成及其他媒体功能 | 保留 | `mediagen/`、`app/` | 尚未移植 |
 | Function Calling | 保留 | `ai/`、`app/`；需按实际调用链逐项映射 | OpenAI-compatible 工具协议已有基础；Anthropic/Gemini 原生 tool schema、历史 tool call/result 编码与流式调用事件有 JVM 覆盖。新增显式 allowlist FunctionToolRegistry：按工具名路由、拒绝未知名/非对象参数/handler 异常，不执行任意脚本。Agent 执行与用户权限循环仍未完成。 |
