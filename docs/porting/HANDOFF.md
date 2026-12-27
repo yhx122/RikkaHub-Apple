@@ -209,3 +209,10 @@
 - ARM64 #39 ran on macos-26 and failed before tests/framework due to the unresolved androidHostTest type-safe accessor. Replaced it with getByName("androidHostTest"); root Gradle now configures shared-core and shared-ui, then stops at the local machine missing Android SDK. Native verification remains pending a hosted run.
 
 - Follow-up escaped-pipe Markdown table test was added after the 231/231 suite; the current Windows harness attempt is blocked before build startup by Gradle native-platform.dll initialization. Treat that test as awaiting CI verification. #40 was requested cancelled as it uses pre-fix source.
+
+## 2026-12-27 continued sprint
+
+- Added iOS multi-document selection with per-file staging, pure tests for OAuth redirect URI constraints, escaped table-pipe parsing, oversized Markdown link preview cleanup, and long unbroken table-cell width handling. Each agent change has a focused `git diff --check`; the new common tests have not run because local Gradle cannot initialize `native-platform.dll`.
+- Core now supports editing the last plain-text user prompt into a new user alternative and streaming a new assistant alternative while preserving prior branches. Tests cover context, branch preservation, and rejection cases, but are awaiting a working JVM/ARM64 test lane.
+- Root exposes edit-and-regenerate on eligible final user messages, prevents editing when a tool result breaks the final user→assistant pair, and lets users remove staged attachments before sending. OAuth setup now shows redirect validation and requires the saved callback URI before opening authorization.
+- `#41` (`52105356856`) was accepted on free `macos-26` for `62650ac`; later commits are outside that run. #40 (`52103613442`) was cancelled as stale. Do not call an ARM64 build green until all workflow steps and artifacts finish.

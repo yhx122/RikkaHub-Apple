@@ -71,3 +71,9 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - ARM64 #39 blocker fix uses getByName("androidHostTest") because Gradle did not expose a type-safe accessor in this script. Local root configuration passes shared-core/shared-ui and then stops at missing Android SDK; next ARM64 run must verify the fix and current Compose/Native UI changes.
 
 - Verification note: current Windows attempt cannot initialize Gradle `native-platform.dll`; the historical 231/231 count predates the escaped-table-pipe test. Latest-source ARM64 run remains pending.
+
+## 2026-12-27 continued sprint
+
+- Latest changes since `62650ac`: iOS document picker multi-select; OAuth redirect URI validation; Markdown escaped-pipe, long-link preview, and long-token table sizing fixes; last text-only prompt edit-and-regenerate with branch preservation; staged attachment removal. Root wired eligible chat editing and OAuth draft validation.
+- New common tests are not yet verified: local Gradle fails before configuration because `native-platform.dll` cannot load. Prior `231/231` is an older batch only. ARM64 #41 (`52105356856`) is queued for `62650ac`; it does not contain these later changes.
+- Follow-up: run latest common JVM lane when the Windows Gradle native runtime is available, then schedule one ARM64 workflow on the coherent current commit. Keep chat edit limited to a final adjacent USER→ASSISTANT pair until tool-round edit semantics are modeled.

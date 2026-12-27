@@ -99,6 +99,9 @@ import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderDraft
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderValidation
 import me.rerere.rikkahub.ui.components.provider.validateProviderHeaderDrafts
+import me.rerere.rikkahub.ui.components.provider.OAuthRedirectUriCheck
+import me.rerere.rikkahub.ui.components.provider.checkOAuthRedirectUri
+import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
@@ -615,9 +618,20 @@ private fun ProviderPanel(
                     oauthClientId, { oauthClientId = it }, label = { Text("OAuth Client ID") },
                     singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
+                val redirectUriCheck = checkOAuthRedirectUri(oauthRedirectUri)
                 OutlinedTextField(
                     oauthRedirectUri, { oauthRedirectUri = it }, label = { Text("Redirect URI") },
-                    singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = redirectUriCheck is OAuthRedirectUriCheck.Invalid,
+                    supportingText = {
+                        Text(
+                            when (redirectUriCheck) {
+                                OAuthRedirectUriCheck.Empty -> "示例：rikkahub://oauth/callback"
+                                else -> redirectUriCheck.setupMessage().orEmpty()
+                            },
+                        )
+                    },
+                    enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     oauthScope, { oauthScope = it }, label = { Text("Scopes（空格分隔）") },
@@ -672,6 +686,13 @@ private fun ProviderPanel(
                                 }
                                 is ProviderHeaderValidation.Valid -> validation.headers
                             }
+                            val hasOAuthDraft = authorizationEndpoint.isNotBlank() || tokenEndpoint.isNotBlank() ||
+                                oauthClientId.isNotBlank() || oauthScope.isNotBlank() || oauthResources.isNotBlank() ||
+                                oauthClientSecret.isNotBlank() || selected?.oauth != null
+                            if (hasOAuthDraft && redirectUriCheck !is OAuthRedirectUriCheck.Valid) {
+                                status = redirectUriCheck.setupMessage() ?: "OAuth 回调 URI 无效。"
+                                return@Button
+                            }
                             val id = selected?.id ?: Uuid.random().toString()
                             val secretUpdates = linkedMapOf<String, String>()
                             apiKey.takeIf(String::isNotBlank)?.let { secretUpdates["apiKey"] = it }
@@ -693,9 +714,6 @@ private fun ProviderPanel(
                                     return@Button
                                 }
                             }
-                            val hasOAuthDraft = authorizationEndpoint.isNotBlank() || tokenEndpoint.isNotBlank() ||
-                                oauthClientId.isNotBlank() || oauthScope.isNotBlank() || oauthResources.isNotBlank() ||
-                                oauthClientSecret.isNotBlank() || selected?.oauth != null
                             val oauth = if (hasOAuthDraft) OAuthClientConfig(
                                 authorizationEndpoint = authorizationEndpoint.trim(),
                                 tokenEndpoint = tokenEndpoint.trim(),
@@ -759,7 +777,9 @@ private fun ProviderPanel(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        enabled = interactionEnabled && !loadFailed && selected?.oauth != null,
+                        enabled = interactionEnabled && !loadFailed && selected?.oauth != null &&
+                            redirectUriCheck is OAuthRedirectUriCheck.Valid &&
+                            selected?.oauth?.redirectUri == oauthRedirectUri.trim(),
                         onClick = {
                             val profile = selected ?: return@Button
                             val oauth = profile.oauth ?: return@Button
@@ -851,6 +871,12 @@ private fun ChatPanel(
     onAssistants: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
+    val selectedMessages = snapshot.conversation.selectedMessages
+    val latestUserMessageId = selectedMessages.takeIf { messages ->
+        messages.size >= 2 &&
+            messages[messages.lastIndex].role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT &&
+            messages[messages.lastIndex - 1].role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER
+    }?.get(selectedMessages.lastIndex - 1)?.id
     var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -881,7 +907,13 @@ private fun ChatPanel(
             items(snapshot.conversation.nodes, key = MessageNode::id) { node ->
                 val message = node.selected
                 if (message != null) {
-                    MessageCard(message, latexRenderingEnabled, snapshot, session)
+                    MessageCard(
+                        message = message,
+                        latexRenderingEnabled = latexRenderingEnabled,
+                        snapshot = snapshot,
+                        session = session,
+                        canEdit = message.id == latestUserMessageId,
+                    )
                     if (node.alternatives.size > 1) {
                         MessageBranchControls(
                             selectedIndex = node.selectedIndex,
@@ -898,10 +930,25 @@ private fun ChatPanel(
         if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)
         snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (pendingAttachments.isNotEmpty()) {
-            Text(
-                "待发送文件：${pendingAttachments.joinToString("、") { it.fileName }}",
-                style = MaterialTheme.typography.labelSmall,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                pendingAttachments.forEachIndexed { index, attachment ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "待发送：${attachment.fileName}",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                        )
+                        TextButton(onClick = { pendingAttachments = pendingAttachments.toMutableList().also { it.removeAt(index) } }) {
+                            Text("移除")
+                        }
+                    }
+                }
+            }
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -935,6 +982,7 @@ private fun MessageCard(
     latexRenderingEnabled: Boolean,
     snapshot: me.rerere.rikkahub.shared.core.chat.ChatSessionSnapshot,
     session: StreamingChatSession,
+    canEdit: Boolean,
 ) {
     Surface(
         color = if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) {
@@ -969,6 +1017,13 @@ private fun MessageCard(
                 }
             }
             ChatMessageCopyAction(message)
+            if (canEdit) {
+                ChatMessageEditAction(
+                    message = message,
+                    enabled = !snapshot.isGenerating,
+                    onRegenerate = { text -> session.editLastUserMessage(listOf(ChatPart.Text(text))) },
+                )
+            }
             ChatMessageUsageSummary(message)
         }
     }

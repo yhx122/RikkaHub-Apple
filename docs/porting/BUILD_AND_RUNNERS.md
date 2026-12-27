@@ -183,3 +183,7 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Applied the documented Android Multiplatform Library DSL activation in shared-core/build.gradle.kts; a new run must verify configuration and continue into common tests, framework and IPA steps.
 
 - Follow-up local harness attempt after adding escaped-pipe coverage could not start: Gradle 9.6.0 reported `Could not initialize native services` / failed to load `native-platform.dll`; the earlier 231/231 result predates this one new test. No current-session test success is claimed for the new scanner test. #40 was requested cancelled because it targets the old `fb50304` commit; dispatch one run after latest push.
+
+### ARM64 run #41
+
+- Run `52105356856` was accepted with runner label `macos-26` on `main` at `62650ac`. This is a free hosted ARM64 workflow request; later commits for picker multi-select, Markdown, OAuth validation, and chat edit UI are outside its source snapshot. The run was queued at the last check; verify all steps before reporting a build result.

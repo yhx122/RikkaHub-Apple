@@ -66,6 +66,46 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
     }
 }
 
+/** Lets users edit the latest text-only prompt and generate an answer alternative from it. */
+@Composable
+internal fun ChatMessageEditAction(
+    message: ChatMessage,
+    enabled: Boolean,
+    onRegenerate: (String) -> Unit,
+) {
+    val text = remember(message) { message.textContent() }
+    val isTextOnly = message.parts.isNotEmpty() && message.parts.all { it is me.rerere.rikkahub.shared.core.chat.ChatPart.Text }
+    if (!isTextOnly || message.role != me.rerere.rikkahub.shared.core.chat.ChatRole.USER) return
+    var showEditor by remember(message.id) { mutableStateOf(false) }
+    var editedText by remember(message.id) { mutableStateOf(text) }
+    TextButton(enabled = enabled, onClick = { editedText = text; showEditor = true }) {
+        Text("编辑并重新生成")
+    }
+    if (showEditor) {
+        AlertDialog(
+            onDismissRequest = { showEditor = false },
+            title = { Text("编辑用户消息") },
+            text = {
+                OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 10,
+                    label = { Text("消息") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = editedText.isNotBlank(),
+                    onClick = { showEditor = false; onRegenerate(editedText) },
+                ) { Text("重新生成") }
+            },
+            dismissButton = { TextButton(onClick = { showEditor = false }) { Text("取消") } },
+        )
+    }
+}
+
 /** Shows only usage reported by the provider and duration recorded by the generation session. */
 @Composable
 internal fun ChatMessageUsageSummary(message: ChatMessage) {
