@@ -30,18 +30,19 @@ fun ProviderModelDiscoveryPanel(
     profile: OpenAiCompatibleProfile,
     discovery: OpenAiCompatibleModelDiscovery,
     onModelSelected: (String) -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    var models by remember(profile.id) { mutableStateOf<List<DiscoveredModel>>(emptyList()) }
-    var isLoading by remember(profile.id) { mutableStateOf(false) }
-    var hasLoaded by remember(profile.id) { mutableStateOf(false) }
-    var errorMessage by remember(profile.id) { mutableStateOf<String?>(null) }
+    var models by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf<List<DiscoveredModel>>(emptyList()) }
+    var isLoading by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf(false) }
+    var hasLoaded by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf(false) }
+    var errorMessage by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
-                enabled = !isLoading,
+                enabled = enabled && !isLoading,
                 onClick = {
                     scope.launch {
                         isLoading = true
@@ -72,7 +73,7 @@ fun ProviderModelDiscoveryPanel(
                 RadioButton(
                     selected = model.id == profile.modelId,
                     onClick = { onModelSelected(model.id) },
-                    enabled = !isLoading,
+                    enabled = enabled && !isLoading,
                 )
                 Column {
                     Text(model.displayName)

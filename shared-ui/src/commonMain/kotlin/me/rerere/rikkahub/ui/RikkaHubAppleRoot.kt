@@ -69,6 +69,7 @@ import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
 import me.rerere.rikkahub.shared.core.assistant.initialConversationConfig
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
+import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
@@ -93,7 +94,8 @@ import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleExportDialo
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchiveSaver
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
-import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
+import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
+import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
@@ -466,6 +468,7 @@ private fun ProviderPanel(
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
+    val modelDiscovery = remember(client, vault) { OpenAiCompatibleModelDiscovery(client, vault) }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
@@ -524,6 +527,15 @@ private fun ProviderPanel(
                     supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
+                if (selected != null) {
+                    ProviderModelDiscoveryPanel(
+                        profile = selected.copy(name = name, baseUrl = baseUrl, modelId = modelId, protocol = protocol),
+                        discovery = modelDiscovery,
+                        onModelSelected = { modelId = it },
+                        enabled = interactionEnabled && !loadFailed,
+                    )
+                    Text("模型发现使用 Keychain 中已保存的凭据；新增或替换密钥后请先保存提供方。", style = MaterialTheme.typography.labelSmall)
+                }
                 OutlinedTextField(
                     apiKey, { apiKey = it }, label = { Text("API Key") }, singleLine = true,
                     supportingText = { Text(if (configuredKey) "已存入 Keychain；留空保留现有密钥" else "密钥仅写入 Apple Keychain") },
@@ -755,17 +767,13 @@ private fun ChatPanel(
                 if (message != null) {
                     MessageCard(message, latexRenderingEnabled, snapshot, session)
                     if (node.alternatives.size > 1) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                            TextButton(
-                                enabled = !snapshot.isGenerating && node.selectedIndex > 0,
-                                onClick = { session.selectBranch(node.id, node.selectedIndex - 1) },
-                            ) { Text("‹") }
-                            Text(node.branchPositionLabel(), style = MaterialTheme.typography.labelMedium)
-                            TextButton(
-                                enabled = !snapshot.isGenerating && node.selectedIndex < node.alternatives.lastIndex,
-                                onClick = { session.selectBranch(node.id, node.selectedIndex + 1) },
-                            ) { Text("›") }
-                        }
+                        MessageBranchControls(
+                            selectedIndex = node.selectedIndex,
+                            alternativeCount = node.alternatives.size,
+                            enabled = !snapshot.isGenerating,
+                            onSelectIndex = { session.selectBranch(node.id, it) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
