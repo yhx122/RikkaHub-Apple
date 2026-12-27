@@ -259,6 +259,7 @@ class NativeChatTransport(
                             is ChatPart.Tool -> add(anthropicToolUse(part))
                             else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
                         }
+                        }
                     })
                 })
                 messageIndex++
@@ -308,6 +309,7 @@ class NativeChatTransport(
                             is ChatPart.Reasoning -> Unit
                             is ChatPart.Tool -> add(geminiToolUse(part))
                             else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
+                        }
                         }
                     })
                 })
