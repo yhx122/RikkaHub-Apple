@@ -90,6 +90,26 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
+    fun geminiKeepsApiKeyHeaderWhenOAuthMetadataExists() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals(null, request.headers[HttpHeaders.Authorization])
+            assertEquals("api-secret", request.headers["x-goog-api-key"])
+            respond("""{"models":[{"name":"models/gemini-test","supportedGenerationMethods":["generateContent"]}]}""")
+        })
+        val profile = profile().copy(
+            baseUrl = "https://example.test",
+            protocol = ProviderProtocol.GEMINI,
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val vault = FakeVault(mapOf(
+            "apiKey" to "api-secret",
+            me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.ACCESS_TOKEN to "oauth-access",
+        ))
+        assertEquals("gemini-test", OpenAiCompatibleModelDiscovery(client, vault).discover(profile).single().id)
+        client.close()
+    }
+
+    @Test
     fun malformedJsonReturnsContentFreeError() = runTest {
         val secret = "private response detail"
         val client = HttpClient(MockEngine { respond("not json: $secret") })

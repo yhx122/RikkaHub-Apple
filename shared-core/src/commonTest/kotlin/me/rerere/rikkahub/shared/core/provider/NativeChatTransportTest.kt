@@ -286,6 +286,35 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun geminiChatKeepsApiKeyHeaderWhenOAuthMetadataExists() = runTest {
+        val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n"
+        var authorization: String? = null
+        var googleKey: String? = null
+        val client = HttpClient(MockEngine { request ->
+            authorization = request.headers[HttpHeaders.Authorization]
+            googleKey = request.headers["x-goog-api-key"]
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = when (credentialName) {
+                "apiKey" -> "api-secret"
+                me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.ACCESS_TOKEN -> "oauth-access"
+                else -> null
+            }
+            override fun setSecret(providerId: String, credentialName: String, value: String) = true
+            override fun removeSecret(providerId: String, credentialName: String) = true
+        }
+        try {
+            val profile = profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com").copy(
+                oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+            )
+            NativeChatTransport(client, vault, profile).stream(conversation(), messages()).toList()
+            assertEquals(null, authorization)
+            assertEquals("api-secret", googleKey)
+        } finally { client.close() }
+    }
+
+    @Test
     fun nativeProtocolsGroupParallelToolResultsIntoOneUserTurn() = runTest {
         val history = listOf(
             ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("Find two cities")), createdAtEpochMillis = 1),
