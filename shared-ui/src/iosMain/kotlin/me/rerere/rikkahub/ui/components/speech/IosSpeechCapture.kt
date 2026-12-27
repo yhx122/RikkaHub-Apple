@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package me.rerere.rikkahub.ui.components.speech
 
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -51,7 +53,7 @@ class IosSpeechCapture(
 
     private fun beginRecognition() {
         if (stopped) return
-        val recognizer = SFSpeechRecognizer(NSLocale.currentLocale) ?: run {
+        val recognizer = SFSpeechRecognizer(locale = NSLocale.currentLocale) ?: run {
             fail("Speech recognition is unavailable for the current locale.")
             return
         }
@@ -61,7 +63,7 @@ class IosSpeechCapture(
         }
         try {
             val audioSession = AVAudioSession.sharedInstance()
-            audioSession.setCategory(AVAudioSessionCategoryRecord, mode = AVAudioSessionModeMeasurement, options = 0u, error = null)
+            audioSession.setCategory(AVAudioSessionCategoryRecord, mode = AVAudioSessionModeMeasurement, options = 0uL, error = null)
             audioSession.setActive(true, error = null)
             val speechRequest = SFSpeechAudioBufferRecognitionRequest()
             speechRequest.shouldReportPartialResults = true

@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.material3.Button

@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package me.rerere.rikkahub.ui.components.migration
 
 import androidx.compose.runtime.Composable
@@ -100,7 +102,7 @@ private fun topPresenter(): UIViewController? {
 
 @OptIn(ExperimentalForeignApi::class)
 private fun ByteArray.toNSData(): NSData = if (isEmpty()) {
-    NSData.dataWithBytes(bytes = null, length = 0u)
+    NSData.dataWithBytes(bytes = null, length = 0uL)
 } else {
     usePinned { pinned -> NSData.dataWithBytes(bytes = pinned.addressOf(0), length = size.toULong()) }
 }
