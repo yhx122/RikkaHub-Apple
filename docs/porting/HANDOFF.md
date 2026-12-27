@@ -171,3 +171,13 @@
 - 本轮 UI 新改动：iPad 宽屏加入常驻会话 rail，支持搜索、切换、置顶、新建，并复用会话库持久化提交。尚未纳入 #36，等待下个构建批次验证。
 - 当前 Windows 环境没有可用 JDK 21；仅发现 JDK 27，而 Gradle 9.6 build script 以 `Unsupported class file major version 71` 失败。wrapper 缓存已复制到仓库可写 `.gradle` 以解决沙箱锁权限，但该 JDK 不能替代所需 JVM lane。以 CI #36 作为 native/CMP 验证，不能把 JVM 测试标成通过。
 - 仓库仍保持 private：已知历史试用 key 缺少撤销/服务方确认路径，61 项视觉资源许可/署名仍未核实；无需重复全面审计，解除这两个已知公开阻塞后按授权公开。
+## #36 结果更正
+
+- ARM64 `macos-26` run #36（`52083856742`）最终失败，总计 12m11s；失败步骤为 `Run shared core tests on iOS ARM64 Simulator`（57s）。shared UI tests、framework、IPA 步骤均未开始。
+- Actions 页面提供的失败 annotation 仅为 Gradle stack trace 尾部和 exit code 1；该 run 的 3.84 KB log artifact 在当前网络/本机下载环境下不可读，尚未取得根异常。不能将本机 JDK 27/Gradle major 71 错误当作 #36 根因。修复与下一次 dispatch 需等首个真实错误证据。
+- `e9143e4` 之后本地已叠加 `7cfbbba`、`7526090`、`688c994`、`07269db`、`6b76b1a`、`cf5846e`、`77c6d95`、`8ea80d2`；由于当前终端 DNS 无法解析 `github.com`，这些提交尚未推送。恢复解析后将统一推送，不重新派发无关重复 run。
+## 当前集成队列补充
+
+- #36 之后又提交：`e9143e4` iPad 常驻会话 sidebar；`77c6d95` 记录 LaTeX renderer 兼容边界；`8ea80d2` 接入 MCP 工具 function registry；`f10a48d` 为 Provider Gemini 路由前内联 MCP 本地 `$ref`/`$defs` schema。共享 schema 只处理 document-local JSON Pointer，不调用远端工具权限旁路。
+- 上述 Android-only search/MCP/Skills/parser adapters 与 sidebar 代码仍需针对性 common tests/Native UI CI；原始 Android room migration、完整 MCP session/OAuth UI 和 LaTeX renderer 未完成。
+- 当前 `git push origin main` 失败为终端 `Could not resolve host: github.com`；远端停留在 `c58a5f1`。不要重试 Actions dispatch；先恢复 GitHub DNS/推送，再汇总一次验证运行。

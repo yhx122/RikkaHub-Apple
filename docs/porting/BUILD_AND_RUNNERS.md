@@ -159,3 +159,9 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - 后续提交 `7cfbbba`, `7526090`, `688c994`, `07269db`, `6b76b1a` 与当前 iPad sidebar 改动尚未进入该 run。
 - 本地 shared JVM suite 当前无法执行：默认 Gradle user home 的 wrapper lock 位于沙箱只读路径；改到仓库 `.gradle` 后成功启动 Gradle 9.6.0，但唯一可用 JVM 是 JDK 27，构建脚本报 `Unsupported class file major version 71`。不是 Kotlin 源码编译错误。之前记录的 141 tests 是旧源码、JDK 21 下的通过结果，不代表本批新增测试。
 - 无付费 Runner 或服务启用。等待 #36 完成后，从首个真实错误修复；本批后续 Native/Compose 改动在整合后再用一个 coherent free ARM64 run 验证。
+### #36 结果更正
+
+- `52083856742` 最终失败（12m11s）；首个失败步骤是 `Run shared core tests on iOS ARM64 Simulator`，运行 57 秒后 exit code 1。共享 UI tests / framework / IPA 没有开始。
+- Actions job 页面可见的仅是 stack trace 尾部；3.84 KB `apple-kmp-framework-log` artifact 在当前终端/下载路径下未能读取。暂不记录源码根因，待拿到首个实际错误后修复。
+- Windows JDK 27 的 Gradle major 71 错误是独立本地工具链限制，不能归因到 #36。
+- 最新待推送源码提交为 `f10a48d`; #36 的范围仍是 `c58a5f1`。Git push 再次遇到终端 DNS `Could not resolve host: github.com`，因此后续提交尚未进入远端 CI。
