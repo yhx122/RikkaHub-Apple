@@ -7,6 +7,7 @@ import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFails
 import kotlin.test.assertTrue
 
 class AssistantProfileRepositoryTest {
@@ -47,6 +48,14 @@ class AssistantProfileRepositoryTest {
         assertEquals("Renamed", assistant["name"]!!.jsonPrimitive.content)
         assertEquals("true", assistant["futureAssistant"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
         assertEquals("a", saved["activeAssistantId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun loadRejectsAssistantEntryWhoseEmbeddedIdDoesNotMatchItsCatalogKey() {
+        val store = MemoryAssistantProfileStore(
+            """{"assistantIds":["a"],"activeAssistantId":"a","entries":{"a":{"assistant":{"id":"other","name":"Wrong"}}}}""",
+        )
+        assertFails { AssistantProfileRepository(store).load() }
     }
 
     private fun assistant(id: String, name: String) =

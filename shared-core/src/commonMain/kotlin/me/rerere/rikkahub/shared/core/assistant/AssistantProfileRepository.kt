@@ -47,7 +47,11 @@ class AssistantProfileRepository(
         val encodedEntries = root[ENTRIES_KEY]?.jsonObject ?: error("Assistant catalog is missing its entries.")
         require(encodedEntries.keys == ids.toSet()) { "Assistant catalog IDs and entries do not match." }
         val entries = ids.associateWith { id ->
-            AssistantConfigSnapshot.decode(json.encodeToString(JsonObject.serializer(), encodedEntries.getValue(id)))
+            val snapshot = AssistantConfigSnapshot.decode(json.encodeToString(JsonObject.serializer(), encodedEntries.getValue(id)))
+            require(snapshot.assistant["id"]?.jsonPrimitive?.contentOrNull == id) {
+                "Assistant entry ID does not match its catalog key."
+            }
+            snapshot
         }
         val storedActive = (root[ACTIVE_KEY] as? JsonPrimitive)?.contentOrNull
         val active = storedActive?.takeIf { it in entries } ?: ids.firstOrNull()
@@ -95,6 +99,7 @@ class AssistantProfileRepository(
             catalog.orderedAssistantIds.any(String::isBlank) ||
             catalog.orderedAssistantIds.distinct().size != catalog.orderedAssistantIds.size ||
             catalog.entries.keys != catalog.orderedAssistantIds.toSet() ||
+            catalog.entries.any { (id, snapshot) -> snapshot.assistant["id"]?.jsonPrimitive?.contentOrNull != id } ||
             catalog.activeAssistantId == null || catalog.activeAssistantId !in catalog.entries
         ) return false
 
