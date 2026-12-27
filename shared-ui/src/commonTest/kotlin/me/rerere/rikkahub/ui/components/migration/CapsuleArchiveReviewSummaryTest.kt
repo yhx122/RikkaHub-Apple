@@ -98,6 +98,14 @@ class CapsuleArchiveReviewSummaryTest {
     }
 
     @Test
+    fun invalidArchiveIssueExplainsSafeRecovery() {
+        assertEquals(
+            "归档包含不安全的附件路径，已阻止导入。请从原版重新导出归档。",
+            capsuleImportIssueMessage(listOf("archive contains an unsafe payload path")),
+        )
+    }
+
+    @Test
     fun failedFormatChecksKeepAndroidBackupDiagnosticVisible() {
         val message = capsuleArchiveImportFailure(
             capsuleIssues = listOf("capsule manifest is invalid"),
