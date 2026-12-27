@@ -99,7 +99,8 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
         private var committed = false
 
         override val replacementUris: Map<String, String> = paths.mapValues { (_, pathPair) ->
-            "file://${pathPair.second}"
+            NSURL.fileURLWithPath(pathPair.second).absoluteString
+                ?: error("Could not create capsule attachment URI")
         }
 
         override suspend fun commit() {

@@ -5,6 +5,7 @@ import java.net.URI
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -34,6 +35,23 @@ class AndroidConversationCapsuleFileStoreTest {
         assertEquals(listOf(listOf(1.toByte(), 2, 3), listOf(4.toByte(), 5)), finalFiles.map { it.readBytes().toList() })
         staged.rollback()
         assertTrue(finalFiles.none(File::exists))
+    }
+
+    @Test
+    fun replacementUrisEscapeSpecialDirectoryCharactersAndKeepBytes() = withTempDirectory { temporaryRoot ->
+        val filesDir = File(temporaryRoot, "Application Support #数据").apply { mkdirs() }
+        val expectedBytes = byteArrayOf(0, 1, 0x7f, 0xff.toByte())
+        val staged = AndroidConversationCapsuleFileStore(filesDir).stageBatch(
+            listOf(attachment("file:///source/item", "item.bin", expectedBytes)),
+        )
+        val replacementUri = staged.replacementUris.values.single()
+        assertTrue("%20" in replacementUri && "%23" in replacementUri)
+        assertTrue(File(URI(replacementUri)).path.startsWith(filesDir.canonicalPath))
+
+        staged.commit()
+
+        assertContentEquals(expectedBytes, File(URI(replacementUri)).readBytes())
+        staged.rollback()
     }
 
     @Test
