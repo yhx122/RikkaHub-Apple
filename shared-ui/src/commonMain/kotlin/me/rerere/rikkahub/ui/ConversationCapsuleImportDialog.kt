@@ -46,6 +46,7 @@ import me.rerere.rikkahub.ui.components.migration.CapsuleArchivePickerButton
 import me.rerere.rikkahub.ui.components.migration.AndroidBackupPreviewSummary
 import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectable
+import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
 
@@ -218,6 +219,24 @@ internal fun ConversationCapsuleImportDialog(
                     }
                 }
                 if (reviewItems.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        TextButton(
+                            enabled = enabled && !loading && !importing,
+                            onClick = {
+                                selectedKeys = selectableCapsuleReviewKeys(
+                                    reviewItems.mapNotNull { item -> item.conversation?.let { item.key to it.id } },
+                                    existingConversationIds,
+                                )
+                            },
+                        ) { Text("全选可导入") }
+                        TextButton(
+                            enabled = enabled && !loading && !importing && selectedKeys.isNotEmpty(),
+                            onClick = { selectedKeys = emptySet() },
+                        ) { Text("清除选择") }
+                    }
                     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                         items(reviewItems, key = { it.key }) { item ->
                             val conversation = item.conversation

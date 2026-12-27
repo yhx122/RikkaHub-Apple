@@ -24,4 +24,15 @@ class CapsuleArchiveSelectionPolicyTest {
         assertEquals(false, capsuleConversationIsSelectable("", existing))
         assertEquals(true, capsuleConversationIsSelectable("new-conversation", existing))
     }
+
+    @Test
+    fun bulkSelectionIncludesOnlyNewConversationKeys() {
+        assertEquals(
+            setOf(4, 8),
+            selectableCapsuleReviewKeys(
+                listOf(4 to "new-a", 5 to "existing", 8 to "new-b"),
+                setOf("existing"),
+            ),
+        )
+    }
 }
