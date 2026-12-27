@@ -160,10 +160,16 @@ data class ConversationConfig(
     val providerId: String? = null,
     val modelId: String? = null,
     val modelNameSnapshot: String? = null,
+    /** Original Android Assistant.chatModelId reference; separate from a provider's model string. */
+    val assistantChatModelId: String? = null,
     val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     /** Old Apple snapshots stored only this switch; false maps to OFF, true maps to AUTO. */
     val reasoningEnabled: Boolean? = null,
     val webSearchEnabled: Boolean = false,
+    val builtInSearchEnabled: Boolean = false,
+    val mcpServerIds: Set<String> = emptySet(),
+    val workspaceId: String? = null,
+    val enabledSkills: Set<String> = emptySet(),
 ) {
     val effectiveReasoningLevel: ReasoningLevel
         get() = when (reasoningEnabled) {
