@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
@@ -90,6 +91,9 @@ import me.rerere.rikkahub.ui.components.attachments.DocumentAttachmentAction
 import me.rerere.rikkahub.ui.components.attachments.ChatImagePreview
 import me.rerere.rikkahub.ui.components.attachments.PickedAttachment
 import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
+import me.rerere.rikkahub.ui.components.attachments.ComposerStagedAttachmentOwner
+import me.rerere.rikkahub.ui.components.attachments.rememberStagedAttachmentCleaner
+import me.rerere.rikkahub.ui.components.attachments.stagedAttachmentUrisToDelete
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalImageResolver
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalDocumentResolver
 import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleImportDialog
@@ -934,6 +938,15 @@ private fun ChatPanel(
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
     var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
+    val cleanupStagedAttachment = rememberStagedAttachmentCleaner()
+    val pendingOwner = remember(chatId) { ComposerStagedAttachmentOwner() }
+    SideEffect { pendingOwner.pending = pendingAttachments }
+    DisposableEffect(pendingOwner) {
+        onDispose {
+            stagedAttachmentUrisToDelete(pendingOwner.pending, emptyList())
+                .forEach(cleanupStagedAttachment)
+        }
+    }
     var speechError by remember(chatId) { mutableStateOf<SpeechCaptureError?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1010,7 +1023,11 @@ private fun ChatPanel(
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                         )
-                        TextButton(onClick = { pendingAttachments = pendingAttachments.toMutableList().also { it.removeAt(index) } }) {
+                        TextButton(onClick = {
+                            val updated = pendingAttachments.toMutableList().also { it.removeAt(index) }
+                            stagedAttachmentUrisToDelete(pendingAttachments, updated).forEach(cleanupStagedAttachment)
+                            pendingAttachments = updated
+                        }) {
                             Text("移除")
                         }
                     }
