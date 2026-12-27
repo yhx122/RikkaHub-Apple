@@ -7,6 +7,13 @@ import kotlin.test.assertFailsWith
 
 class PickedAttachmentTest {
     @Test
+    fun fallbackMimeTypesKeepTextDocumentsReadableWhenProviderOmitsMetadata() {
+        assertEquals("text/plain", attachmentFallbackMimeType("notes.md"))
+        assertEquals("application/json", attachmentFallbackMimeType("backup.json"))
+        assertEquals("application/octet-stream", attachmentFallbackMimeType("unknown.bin"))
+    }
+
+    @Test
     fun convertsPickerResultToDocumentPartWithMetadata() {
         assertEquals(
             ChatPart.Document("file:///private/attachments/a.pdf", "report.pdf", "application/pdf"),

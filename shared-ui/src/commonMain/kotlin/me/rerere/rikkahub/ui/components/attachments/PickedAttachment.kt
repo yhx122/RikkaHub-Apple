@@ -2,6 +2,30 @@ package me.rerere.rikkahub.ui.components.attachments
 
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 
+internal fun attachmentFallbackMimeType(fileName: String): String = when (
+    fileName.substringAfterLast('.', "").lowercase()
+) {
+    "txt", "md", "csv" -> "text/plain"
+    "json" -> "application/json"
+    "xml" -> "application/xml"
+    "yaml", "yml" -> "application/yaml"
+    "pdf" -> "application/pdf"
+    "doc" -> "application/msword"
+    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    "png" -> "image/png"
+    "jpg", "jpeg" -> "image/jpeg"
+    "gif" -> "image/gif"
+    "webp" -> "image/webp"
+    "heic" -> "image/heic"
+    "heif" -> "image/heif"
+    "avif" -> "image/avif"
+    "mp3" -> "audio/mpeg"
+    "wav" -> "audio/wav"
+    "mp4" -> "video/mp4"
+    "mov" -> "video/quicktime"
+    else -> "application/octet-stream"
+}
+
 /** Metadata returned only after the user chooses a document in the platform picker. */
 data class PickedAttachment(
     val uri: String,

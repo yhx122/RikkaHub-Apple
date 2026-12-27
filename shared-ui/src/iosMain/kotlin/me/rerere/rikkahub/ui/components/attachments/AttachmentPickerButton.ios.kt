@@ -120,7 +120,7 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
             PickedAttachment(
                 uri = NSURL.fileURLWithPath(destination).absoluteString.orEmpty(),
                 fileName = fileName,
-                mimeType = mimeTypeForExtension(extension),
+                mimeType = attachmentFallbackMimeType(fileName),
             )
         } catch (failure: Exception) {
             if (manager.fileExistsAtPath(destination)) manager.removeItemAtPath(destination, error = null)
@@ -130,26 +130,6 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
         if (startedAccess) source.stopAccessingSecurityScopedResource()
     }
 }.getOrNull()
-
-private fun mimeTypeForExtension(extension: String?): String = when (extension?.lowercase()) {
-    "pdf" -> "application/pdf"
-    "txt", "md", "csv" -> "text/plain"
-    "json" -> "application/json"
-    "png" -> "image/png"
-    "jpg", "jpeg" -> "image/jpeg"
-    "gif" -> "image/gif"
-    "webp" -> "image/webp"
-    "heic" -> "image/heic"
-    "heif" -> "image/heif"
-    "avif" -> "image/avif"
-    "mp3" -> "audio/mpeg"
-    "wav" -> "audio/wav"
-    "mp4" -> "video/mp4"
-    "mov" -> "video/quicktime"
-    "doc" -> "application/msword"
-    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    else -> "application/octet-stream"
-}
 
 private fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
     if (copiedCount == 0) {

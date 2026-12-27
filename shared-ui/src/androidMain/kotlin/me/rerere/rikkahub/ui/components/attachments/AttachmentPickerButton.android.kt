@@ -66,20 +66,12 @@ private fun copyIntoPrivateStorage(context: Context, source: Uri): PickedAttachm
     try {
         resolver.openInputStream(source)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
             ?: error("Selected document could not be opened")
-        val fallbackMime = when (extension?.lowercase()) {
-            "png" -> "image/png"
-            "jpg", "jpeg" -> "image/jpeg"
-            "gif" -> "image/gif"
-            "webp" -> "image/webp"
-            "heic" -> "image/heic"
-            "heif" -> "image/heif"
-            "avif" -> "image/avif"
-            else -> "application/octet-stream"
-        }
         PickedAttachment(
             uri = Uri.fromFile(target).toString(),
             fileName = originalName,
-            mimeType = resolver.getType(source)?.takeIf { it.isNotBlank() } ?: fallbackMime,
+            mimeType = resolver.getType(source)
+                ?.takeIf { it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true) }
+                ?: attachmentFallbackMimeType(originalName),
         )
     } catch (failure: Exception) {
         target.delete()
