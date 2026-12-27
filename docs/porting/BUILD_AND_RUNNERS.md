@@ -137,6 +137,6 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 ## 2026-12-27 — 第二阶段持续开发批次
 
 - VPN 全局模式下 `git ls-remote` 已连接 GitHub；远端 `main` 当前为 `22994aae5f06418f4f4241215c993b5481b81fcc`。本地集成提交尚待推送，推送后只 dispatch 一次免费 ARM64 `macos-26` workflow。#33/#34 的结果都早于本批源码。
-- Windows JDK 21、Gradle 9.6.0 离线独立 shared JVM suite：112 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。新增覆盖 OAuth URL/token exchange/refresh/callback coordinator、Android backup 附件解析及 capsule round-trip、草稿持久化向后兼容、document attachment builder、FunctionToolRegistry 和消息角色/分支/用量标签。
+- Windows JDK 21、Gradle 9.6.0 离线独立 shared JVM suite：114 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。新增覆盖 OAuth URL/token exchange/refresh/callback coordinator、Android backup 附件解析及 capsule round-trip、草稿持久化向后兼容、document attachment builder/staged-store bridge、FunctionToolRegistry 和消息角色/分支/用量标签。
 - 该 suite 不验证 iOS Kotlin/Native、Apple Security/CommonCrypto/Foundation 实际签名、CMP iOS target、Xcode 或设备 UI。下一个 ARM64 run 应直接验证完整提交，并从首个真实错误开始修复。
 - 无 paid runner/service；当前 workflow `workflow_dispatch` 输入 `runner=macos-26`，runner label 路由 ARM64。GitHub 队列如受 capacity 影响，构建期间继续本地开发，不重复排队。

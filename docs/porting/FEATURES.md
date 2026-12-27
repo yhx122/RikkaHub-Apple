@@ -8,7 +8,7 @@
 | 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | OpenAI Compatible、Anthropic Messages 和 Gemini 原生 SSE 均接入配置页和聊天路由，支持保存前发现模型及原生分页。PKCE S256 helper 与 Android SecureRandom/MessageDigest、Apple Security/CommonCrypto adapters 已添加；OAuth authorization URL、auth-code/refresh exchange、callback state parser、one-shot flow coordinator 和注入式 secure-store 接口均有 JVM 测试。浏览器/deep-link 平台交付、Native 编译与真实服务待做。 |
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 已有保留完整 envelope/nested unknown fields 的 JSON snapshot 和类型化部分更新 API；尚未接入助手 CRUD/配置 UI、内存/注入、skills 和数据仓库。 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 聊天正文接入 CMP Markdown 0.43.0 的 GFM、语法高亮和选择容器；消息文本复制保留 Markdown 原文和原版分隔语义。消息标题使用记录模型名、分支位置可见，链接限制协议且不自动加载图片。LaTeX/原版 BetterText 适配、长文增量渲染和设备验收待做。 |
-| 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 已有 Android conversation capsule 附件导出/导入、显式 backup path resolver→export/import round-trip 与 iOS staged file store；纯文本/Markdown/JSON/XML/YAML importer 具 MIME allowlist、1 MiB 限制和严格 UTF-8 解码。完整图片/文档选择、OCR、媒体处理调用链和 UI 尚未移植。 |
+| 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 已有 Android conversation capsule 附件导出/导入、显式 backup path resolver→export/import round-trip 与 iOS staged file store；纯文本/Markdown/JSON/XML/YAML importer 具 MIME allowlist、1 MiB 限制和严格 UTF-8 解码，校验通过的数据可暂存为 capsule 附件并获得重写后的 `ChatPart.Document` URI。完整图片/文档选择、OCR、媒体处理调用链和 UI 尚未移植。 |
 | 联网搜索、网页读取 | 保留 | `search/`、`web/` | 尚未移植 |
 | 语音输入、TTS | 保留 | `speech/` | 尚未移植 |
 | 图片/视频生成及其他媒体功能 | 保留 | `mediagen/`、`app/` | 尚未移植 |

@@ -4,8 +4,8 @@
 
 ## 当前接手回合（2026-12-27）
 
-- 当前新增：Android backup 附件路径 resolver→capsule exporter/importer round-trip；conversation 草稿持久化且旧快照默认空；消息标题按记录模型名、精确分支位置和 usage 摘要；OAuth PKCE、授权 URL、auth-code/refresh exchange、state callback parser 与注入 secure-store coordinator；Function Tool Registry 与 plain-text document attachment builder。独立 JVM 套件 112/112 通过。Native framework、iPad UI/真实 Provider 验收仍待新 ARM64 CI。
-- 本地新增提交包括 `e7ebc9a` PKCE、`2884edc` OAuth HTTP、`162ed83` callback state、`0707d84` Android 附件解析、`d6f1382` 模型标题、`826c2e7` 分支标记、`2cd5578` OAuth body content type、`2cc5580` OAuth coordinator、`8ae73c5` 草稿持久化；function registry/document builder 和本轮交接待提交。远端仍在 `22994aa`，集成通过后推送并仅启动一次免费 `macos-26` workflow。
+- 当前新增：Android backup 附件路径 resolver→capsule exporter/importer round-trip；conversation 草稿持久化且旧快照默认空；消息标题按记录模型名、精确分支位置和 usage 摘要；OAuth PKCE、授权 URL、auth-code/refresh exchange、state callback parser 与注入 secure-store coordinator；Function Tool Registry、plain-text document attachment builder 和 staged document-store bridge。独立 JVM 套件 114/114 通过。Native framework、iPad UI/真实 Provider 验收仍待 ARM64 CI。
+- 本地新增提交包括 `e7ebc9a` PKCE、`2884edc` OAuth HTTP、`162ed83` callback state、`0707d84` Android 附件解析、`d6f1382` 模型标题、`826c2e7` 分支标记、`2cd5578` OAuth body content type、`2cc5580` OAuth coordinator、`8ae73c5` 草稿持久化、`cffbf5b` Function Tool Registry、`0e9a71c` 文档附件 builder、`1cc4cf0` 交接记录。`StagedTextDocumentAttachment` bridge 已 114/114 验证，待提交。远端 main 已到 `1cc4cf0`；#35 正在队列/runner中，使用 `macos-26`。
 - Actions #33 成功（旧提交 `0dd9e6e`，ARM64 `macos-26`）；#34 是对旧提交 `5a4e6db` 的取消 run（约 4 分钟）。它们都未验证当前 HEAD。
 - 公开检查只处理已知阻塞：历史试用 key 无服务方撤销权限/确认，61 项图标及视觉资源的授权来源未核清；据此保持 private，不重复全面扫描或公开仓库。
 
