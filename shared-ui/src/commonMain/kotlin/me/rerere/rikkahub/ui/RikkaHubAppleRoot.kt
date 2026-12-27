@@ -85,6 +85,7 @@ import me.rerere.rikkahub.shared.core.security.oauth.OAuthPendingSessionRegistry
 import me.rerere.rikkahub.shared.core.security.oauth.platformOAuthPkceCrypto
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.attachments.AttachmentPickerButton
+import me.rerere.rikkahub.ui.components.attachments.DocumentAttachmentAction
 import me.rerere.rikkahub.ui.components.attachments.ChatImagePreview
 import me.rerere.rikkahub.ui.components.attachments.PickedAttachment
 import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
@@ -1056,7 +1057,7 @@ private fun MessageCard(
                         uri = part.uri,
                         contentDescription = "聊天图片附件",
                     )
-                    is ChatPart.Document -> Text("文件附件：${part.fileName}")
+                    is ChatPart.Document -> DocumentAttachmentAction(part.uri, part.fileName)
                     is ChatPart.Audio -> Text("音频附件：${part.uri}")
                     is ChatPart.Video -> Text("视频附件：${part.uri}")
                     is ChatPart.Tool -> FunctionToolApprovalCard(
