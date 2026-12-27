@@ -1182,6 +1182,12 @@ private fun MessageCard(
                     enabled = !snapshot.isGenerating,
                     onRegenerate = { parts -> session.editLastUserMessage(parts) },
                 )
+            } else if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) {
+                ChatMessageEditAlternativeAction(
+                    message = message,
+                    enabled = !snapshot.isGenerating && canDelete,
+                    onEdit = { parts -> session.editUserMessageAlternative(message.id, parts) },
+                )
             }
             ChatMessageUsageSummary(message)
         }

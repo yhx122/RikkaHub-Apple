@@ -173,6 +173,47 @@ internal fun ChatMessageEditAction(
     }
 }
 
+/** Android parity for editing an earlier user turn as a new selected message alternative. */
+@Composable
+internal fun ChatMessageEditAlternativeAction(
+    message: ChatMessage,
+    enabled: Boolean,
+    onEdit: (List<me.rerere.rikkahub.shared.core.chat.ChatPart>) -> Unit,
+) {
+    if (message.role != ChatRole.USER || editedUserMessageParts(message, message.textContent()) == null) return
+    var editing by remember(message.id) { mutableStateOf(false) }
+    var editedText by remember(message.id) { mutableStateOf(message.textContent()) }
+    TextButton(enabled = enabled, onClick = { editedText = message.textContent(); editing = true }) {
+        Text("编辑消息")
+    }
+    if (editing) {
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("编辑用户消息") },
+            text = {
+                OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 10,
+                    label = { Text("消息") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled && editedUserMessageParts(message, editedText) != null,
+                    onClick = {
+                        editedUserMessageParts(message, editedText)?.let(onEdit)
+                        editing = false
+                    },
+                ) { Text("保存为新分支") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } },
+        )
+    }
+}
+
 /** Add this only to the final selected assistant message; the callback should call regenerateLastAnswer(). */
 @Composable
 internal fun ChatMessageRegenerateAction(

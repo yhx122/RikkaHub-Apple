@@ -111,6 +111,32 @@ class StreamingChatSession(
         return !mutableSnapshot.value.isGenerating
     }
 
+    /** Creates a selected alternative for an existing user message without generating a reply. */
+    fun editUserMessageAlternative(messageId: String, parts: List<ChatPart>): Boolean {
+        if (parts.isEmpty() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
+        val conversation = mutableSnapshot.value.conversation
+        val node = conversation.nodes.firstOrNull { candidate -> candidate.alternatives.any { it.id == messageId } }
+            ?: return false
+        val original = node.alternatives.firstOrNull { it.id == messageId } ?: return false
+        if (original.role != ChatRole.USER || original.isContextCheckpoint) return false
+        val now = nowMillis()
+        val edited = original.copy(
+            id = newId(),
+            parts = parts,
+            createdAtEpochMillis = now,
+            finishedAtEpochMillis = null,
+            toolCallId = null,
+            usage = null,
+            generationTimeMillis = null,
+        )
+        mutableSnapshot.update { state ->
+            if (state.isGenerating) state else state.copy(
+                conversation = state.conversation.upsert(node.id, edited, now),
+            )
+        }
+        return !mutableSnapshot.value.isGenerating
+    }
+
     /** Removes one message alternative; an empty node is removed and sibling selection is clamped. */
     fun deleteMessage(messageId: String): Boolean {
         if (messageId.isBlank() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false

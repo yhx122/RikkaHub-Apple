@@ -302,6 +302,39 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun editingOlderUserMessageCreatesSelectedAlternativeAndKeepsLaterNodes() = runTest {
+        val original = ChatMessage("old-user", ChatRole.USER, listOf(ChatPart.Text("original")), 1)
+        val priorAlternative = ChatMessage("prior-user", ChatRole.USER, listOf(ChatPart.Text("prior")), 2)
+        val answer = ChatMessage("answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 3)
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                id = "conversation",
+                assistantId = "assistant",
+                nodes = listOf(
+                    MessageNode("user-node", listOf(original, priorAlternative)),
+                    MessageNode("answer-node", listOf(answer)),
+                ),
+                createdAtEpochMillis = 1,
+            ),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+            nowMillis = { 10 },
+            newId = { "edited-user" },
+        )
+        val editedParts = listOf(ChatPart.Text("replacement"), ChatPart.Image("file:///photo.png", "image/png"))
+
+        assertTrue(session.editUserMessageAlternative("old-user", editedParts))
+
+        val updated = session.snapshot.value.conversation
+        val userNode = updated.nodes.first()
+        assertEquals(listOf("old-user", "prior-user", "edited-user"), userNode.alternatives.map { it.id })
+        assertEquals(2, userNode.selectedIndex)
+        assertEquals(editedParts, userNode.selected?.parts)
+        assertEquals("answer-node", updated.nodes.last().id)
+        assertEquals("answer", updated.nodes.last().selected?.textContent())
+    }
+
+    @Test
     fun editLastUserMessageRejectsEmptyPartsInvalidTailAndActiveGeneration() = runTest {
         val user = ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("question")), 1)
         val answer = ChatMessage("answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 2)
