@@ -37,6 +37,9 @@ kotlin {
     }
 
     sourceSets {
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
         commonMain.dependencies {
             api(project(":shared-core"))
             implementation(compose.runtime)

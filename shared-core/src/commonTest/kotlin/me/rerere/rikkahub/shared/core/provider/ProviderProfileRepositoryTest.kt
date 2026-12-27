@@ -55,4 +55,22 @@ class ProviderProfileRepositoryTest {
         assertEquals(false, repository.save(ProviderProfileCatalog(activeProfileId = "missing")))
         assertEquals(0, writes)
     }
+
+    @Test
+    fun rejectsHttpBaseUrlWithoutHost() {
+        val repository = ProviderProfileRepository(object : ProviderProfileStore {
+            override fun read(): String? = null
+
+            override fun write(serializedCatalog: String): Boolean = true
+        })
+
+        assertEquals(
+            false,
+            repository.save(
+                ProviderProfileCatalog(
+                    profiles = listOf(OpenAiCompatibleProfile("missing-host", "Missing host", "https:///v1", "model")),
+                )
+            ),
+        )
+    }
 }

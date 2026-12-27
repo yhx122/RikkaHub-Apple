@@ -99,7 +99,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-kmp-
 
-      - name: Test shared chat core and build iOS ARM64 Compose framework
+      - name: Test shared core and UI and build iOS ARM64 Compose framework
         shell: bash
         run: |
           set -euo pipefail
@@ -113,7 +113,7 @@ jobs:
               *) echo "Expected arm64 in $binary; found: $archs" >&2; return 1 ;;
             esac
           }
-          ./gradlew :shared-core:iosSimulatorArm64Test :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+          ./gradlew :shared-core:iosSimulatorArm64Test :shared-ui:iosSimulatorArm64Test :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
           framework="shared-ui/build/bin/iosArm64/releaseFramework/RikkaHubSharedUI.framework/RikkaHubSharedUI"
           test -f "$framework"
           verify_arm64 "$framework"

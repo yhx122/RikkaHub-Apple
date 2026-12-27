@@ -54,9 +54,16 @@ class ProviderProfileRepository(
         profile.id.isNotBlank() && profile.name.isNotBlank() && profile.modelId.isNotBlank() && isSafeBaseUrl(profile)
 
     private fun isSafeBaseUrl(profile: OpenAiCompatibleProfile): Boolean = runCatching {
-        val url = Url(profile.baseUrl.trim())
+        val baseUrl = profile.baseUrl.trim()
+        val rawAuthority = baseUrl.substringAfter("://", "")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        val url = Url(baseUrl)
+        val host = url.host
         (url.protocol == URLProtocol.HTTPS || url.protocol == URLProtocol.HTTP) &&
-            url.host.isNotBlank() && url.user.isEmpty() && url.password.isEmpty() &&
+            rawAuthority.isNotBlank() && !host.isNullOrBlank() &&
+            url.user.isNullOrEmpty() && url.password.isNullOrEmpty() &&
             url.parameters.isEmpty() && url.fragment.isEmpty()
     }.getOrDefault(false)
 
