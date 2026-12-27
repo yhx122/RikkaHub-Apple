@@ -20,7 +20,11 @@ class OAuthAccessTokenResolver(
     private val credentialStore = OAuthCredentialVaultStore(vault, nowEpochMillis)
 
     /** The process-wide lock prevents parallel callers from rotating one refresh token twice. */
-    suspend fun resolve(providerId: String, config: OAuthClientConfig): String? {
+    suspend fun resolve(
+        providerId: String,
+        config: OAuthClientConfig,
+        rejectedAccessToken: String? = null,
+    ): String? {
         refreshMutex.lock()
         try {
             val accessToken = vault.getSecret(providerId, OAuthCredentialVaultStore.ACCESS_TOKEN)
@@ -29,7 +33,7 @@ class OAuthAccessTokenResolver(
             val expiry = expiryValue?.toLongOrNull()
             val legacyLifetime = vault.getSecret(providerId, OAuthCredentialVaultStore.EXPIRES_IN)?.toLongOrNull()
                 ?.takeIf { it > 0 }
-            val needsRefresh = when {
+            val needsRefresh = accessToken == rejectedAccessToken || when {
                 expiry != null -> expiry <= nowEpochMillis()
                 expiryValue != null -> false // Malformed metadata is unknown; do not discard a usable token.
                 legacyLifetime != null -> true // Older builds stored only a relative lifetime, without issue time.

@@ -38,26 +38,25 @@ class ProfileChatTransport(
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
         val apiKey = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)?.takeIf(String::isNotBlank)
-        val delegate = when (profile.protocol) {
-            ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI ->
-                NativeChatTransport(
-                    client,
-                    vault,
-                    profile,
-                    tools = tools,
-                    reasoningLevel = conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
-                    builtInSearchEnabled = conversation.config?.builtInSearchEnabled == true,
-                    temperature = conversation.config?.temperature,
-                    topP = conversation.config?.topP,
-                    maxTokens = conversation.config?.maxTokens,
-                    oauthAccessToken = oauthToken,
-                    imageResolver = imageResolver,
-                    documentResolver = documentResolver,
-                ).stream(conversation, messages)
+        fun streamWithToken(token: String?): Flow<ChatStreamEvent> = when (profile.protocol) {
+            ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI -> NativeChatTransport(
+                client,
+                vault,
+                profile,
+                tools = tools,
+                reasoningLevel = conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
+                builtInSearchEnabled = conversation.config?.builtInSearchEnabled == true,
+                temperature = conversation.config?.temperature,
+                topP = conversation.config?.topP,
+                maxTokens = conversation.config?.maxTokens,
+                oauthAccessToken = token,
+                imageResolver = imageResolver,
+                documentResolver = documentResolver,
+            ).stream(conversation, messages)
             ProviderProtocol.OPENAI -> openAi.stream(
                 OpenAiCompatibleRequest(
                     baseUrl = profile.baseUrl,
-                    apiKey = oauthToken ?: apiKey,
+                    apiKey = token ?: apiKey,
                     model = profile.modelId,
                     messages = messages,
                     temperature = conversation.config?.temperature,
@@ -72,7 +71,15 @@ class ProfileChatTransport(
                 ),
             )
         }
-        emitAll(delegate)
+        try {
+            emitAll(streamWithToken(oauthToken))
+        } catch (failure: ProviderHttpException) {
+            val oauth = profile.oauth
+            if (failure.statusCode != 401 || oauth == null || oauthToken == null) throw failure
+            val refreshed = oauthTokens.resolve(profile.id, oauth, rejectedAccessToken = oauthToken)
+                ?.takeIf { it != oauthToken } ?: throw failure
+            emitAll(streamWithToken(refreshed))
+        }
     }
 }
 

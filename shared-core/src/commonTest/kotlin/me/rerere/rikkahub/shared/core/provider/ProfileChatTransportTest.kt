@@ -25,6 +25,53 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun rejectedValidOAuthAccessTokenRefreshesAndRetriesOnce() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "oauth-provider",
+            name = "OAuth Provider",
+            baseUrl = "https://api.test/v1",
+            modelId = "model",
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val values = mutableMapOf(
+            (profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN) to "rejected-access",
+            (profile.id to OAuthCredentialVaultStore.EXPIRES_AT) to "9999999999999",
+            (profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-token",
+        )
+        val chatAuthorizations = mutableListOf<String?>()
+        var refreshCalls = 0
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+                values[providerId to credentialName] = value
+                return true
+            }
+            override fun removeSecret(providerId: String, credentialName: String): Boolean {
+                values.remove(providerId to credentialName)
+                return true
+            }
+        }
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                chatAuthorizations.add(request.headers[HttpHeaders.Authorization])
+                if (chatAuthorizations.size == 1) respond("", HttpStatusCode.Unauthorized)
+                else respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+        })
+        try {
+            ProfileChatTransport(client, vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList()).toList()
+
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), chatAuthorizations)
+            assertEquals(1, refreshCalls)
+            assertEquals("fresh-access", values[profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN])
+        } finally { client.close() }
+    }
+
+    @Test
     fun assistantWebSearchFlagOnlyExposesSearchFunctionToolsWhenEnabled() {
         val definitions = listOf(
             OpenAiToolDefinition("search_web", "Search", "{}"),
