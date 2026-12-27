@@ -16,15 +16,23 @@ internal fun markdownImageFallbackText(altText: String): String = altText.takeIf
 internal fun markdownImageSource(content: String, node: ASTNode): GfmImageSource? {
     if (node.startOffset < 0 || node.endOffset < node.startOffset || node.endOffset > content.length) return null
     val imageNode = if (node.type == MarkdownElementTypes.IMAGE) node else {
-        node.children.firstOrNull { it.type == MarkdownElementTypes.IMAGE } ?: node
+        node.descendants().firstOrNull { it.type == MarkdownElementTypes.IMAGE } ?: node
     }
-    val labelNode = imageNode.children.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
-    val destinationNode = imageNode.children.firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
+    val descendants = imageNode.descendants().toList()
+    val labelNode = descendants.firstOrNull { it.type == MarkdownElementTypes.LINK_TEXT }
+    val destinationNode = descendants.firstOrNull { it.type == MarkdownElementTypes.LINK_DESTINATION }
     val altText = labelNode?.let {
-        content.substring(it.startOffset, it.endOffset).removePrefix("![").removeSuffix("]")
+        content.substring(it.startOffset, it.endOffset).removePrefix("!").removePrefix("[").removeSuffix("]")
     }.orEmpty()
     val url = destinationNode?.let {
         content.substring(it.startOffset, it.endOffset).removeSurrounding("<", ">")
     } ?: return null
     return GfmImageSource(url = url, altText = altText)
+}
+
+private fun ASTNode.descendants(): Sequence<ASTNode> = sequence {
+    for (child in children) {
+        yield(child)
+        yieldAll(child.descendants())
+    }
 }

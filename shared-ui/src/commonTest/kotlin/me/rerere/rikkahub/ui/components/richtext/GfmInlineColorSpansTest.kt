@@ -32,7 +32,7 @@ class GfmInlineColorSpansTest {
 
     @Test
     fun decoratesPlainTextColorsButSkipsIssueLikeEntitiesAndCode() {
-        val source = "Colors #112233 and rgba(10,20,30,0.5); issue #123, A#334455, &#AABBCC; code `#FFFFFF` and ```css\n#ABCDEF\n```."
+        val source = "Colors #112233 and rgba(10,20,30,0.5); issue #123, A#334455, &#AABBCC; code `#FFFFFF` and\n\n```css\n#ABCDEF\n```."
 
         val spans = gfmTextColorSpans(source)
 

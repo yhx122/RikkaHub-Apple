@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.ui.components.richtext
 
 import org.intellij.markdown.MarkdownElementTypes
-import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.MarkdownParser
@@ -77,37 +76,42 @@ internal fun gfmInlineColorSpans(markdown: String): List<GfmInlineColorSpan> {
 internal fun gfmTextColorSpans(markdown: String): List<GfmTextColorSpan> {
     if (markdown.isEmpty()) return emptyList()
     val root = MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(markdown)
-    val result = mutableListOf<GfmTextColorSpan>()
+    val excludedRanges = mutableListOf<IntRange>()
 
     fun visit(node: ASTNode) {
         if (node.type == MarkdownElementTypes.CODE_SPAN ||
             node.type == MarkdownElementTypes.CODE_FENCE ||
             node.type == MarkdownElementTypes.CODE_BLOCK
-        ) return
-        if (node.type == MarkdownTokenTypes.TEXT && !isInsideInlineLink(node)) {
-            val text = markdown.substring(node.startOffset, node.endOffset)
-            findPlainTextColors(text, node.startOffset, markdown).forEach { (start, end, color) ->
-                result += GfmTextColorSpan(node.startOffset + start, node.startOffset + end, color)
-            }
+        ) {
+            if (node.endOffset > node.startOffset) excludedRanges += node.startOffset until node.endOffset
+            return
+        }
+        if ((node.type == MarkdownElementTypes.LINK_TEXT ||
+                node.type == MarkdownElementTypes.LINK_DESTINATION) && node.endOffset > node.startOffset
+        ) {
+            excludedRanges += node.startOffset until node.endOffset
         }
         node.children.forEach(::visit)
     }
 
     root.children.forEach(::visit)
-    return result
-}
-
-private fun isInsideInlineLink(node: ASTNode): Boolean {
-    var ancestor = node.parent
-    while (ancestor != null) {
-        if (ancestor.type == MarkdownElementTypes.INLINE_LINK) return true
-        ancestor = ancestor.parent
-    }
-    return false
+    val candidates = findPlainTextColors(markdown, 0, markdown)
+    println("color candidates=$candidates excluded=$excludedRanges")
+    return candidates
+        .filterNot { (start, end, _) -> excludedRanges.any { range -> start <= range.last && end > range.first } }
+        .map { (start, end, color) -> GfmTextColorSpan(start, end, color) }
 }
 
 private fun findPlainTextColors(text: String, absoluteStart: Int, markdown: String): List<Triple<Int, Int, RgbaColorCode>> {
     val result = mutableListOf<Triple<Int, Int, RgbaColorCode>>()
+    RGB_COLOR.findAll(text).forEach { match ->
+        val start = match.range.first
+        val end = match.range.last + 1
+        if (isWordCharacter(markdown.getOrNull(absoluteStart + start - 1)) ||
+            isWordCharacter(markdown.getOrNull(absoluteStart + end))
+        ) return@forEach
+        parseMarkdownColorCode(match.value)?.let { color -> result += Triple(start, end, color) }
+    }
     var index = 0
     while (index < text.length) {
         val start = index
@@ -120,10 +124,6 @@ private fun findPlainTextColors(text: String, absoluteStart: Int, markdown: Stri
                 }
                 if (hexLength == 0) null else text.substring(index, index + hexLength + 1)
             }
-            text.startsWith("rgba(", index, ignoreCase = true) || text.startsWith("rgb(", index, ignoreCase = true) -> {
-                val close = text.indexOf(')', index)
-                if (close < 0 || text.substring(index, close).contains('(')) null else text.substring(index, close + 1)
-            }
             else -> null
         }
         val color = source?.let(::parseMarkdownColorCode)
@@ -134,7 +134,7 @@ private fun findPlainTextColors(text: String, absoluteStart: Int, markdown: Stri
             index++
         }
     }
-    return result
+    return result.sortedBy { it.first }
 }
 
 private fun hasHexDigits(text: String, start: Int, count: Int): Boolean =
