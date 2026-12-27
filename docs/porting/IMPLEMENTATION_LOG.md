@@ -128,4 +128,6 @@
 - Actions #33 经登录浏览器确认为 `0dd9e6e` 上 macos-26 ARM64 成功；其后的本地提交未进入该 run。VPN 全局模式恢复后 `git ls-remote` 成功，Git push 通路已恢复。
 - 当前增量：新增原版 conversation capsule 校验/附件映射/暂存提交协调器，Provider 原生 Anthropic/Gemini Function Calling 和消息复制入口；对本地完整 suite 72 项执行，72/72 通过。新 commits `71bcb5f`、`991fbde`、`31f8a6c`、`07ae686` 尚待统一推送和 #34 ARM64 CI。
 - LaTeX renderer 依赖未添加：本地 Gradle 缓存没有可核验 artifact/module metadata，无法确认当前 Kotlin 2.5.0、Compose Multiplatform 1.13.0 的 iOS variants/API。OAuth PKCE 未实现：当前只有 JVM 专用 Bouncy Castle 依赖，未找到安全 commonMain crypto；不以普通随机数替代。
+- 后续增量：iOS Application Support capsule attachment store（隔离 stage/提交/回滚，并提供安全 batch ID 的 abandoned-stage cleanup API）、Android capsule exporter/importer round-trip、assistant snapshot 类型化 patch 和 CommonMark fence/URI policy 覆盖；JVM 全套最终 80/80 通过。相关 commits `94caea9`, `9a23619`, `1f891ef`, `0b2dee3` 和当前变更待统一推送；#34 已取消，需新的 ARM64 run 验证 Foundation API。
+- 再后续增量：纯文本/Markdown/JSON/XML/YAML importer（MIME allowlist、1 MiB 默认 cap、严格 UTF-8）、“选择并复制”消息 sheet 和更多 Markdown 边界测试；最终 JVM suite 85/85 通过。当前新 commits 至 `7e9583a` 与文档/导入校验改动待推送；#34 已取消，新 ARM64 run 尚未触发。
 - GitHub 公开前置条件仍不满足：BLOCKERS.md 所列内置试用密钥历史、资源授权清单和账户设置复查均未解决；当前环境没有密钥服务方撤销接口。未公开、未改写历史、未触发 Actions。

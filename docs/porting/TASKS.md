@@ -4,21 +4,21 @@
 
 最新验收优先于历史阶段描述。P2–P5 的编译阻塞已在 #32（81fbfd1）解除，26 项模拟器测试全过，聊天切片 IPA 已下载。P7-schema 后续 e040bfa 仅 JVM 验证。下一步关注真实服务、设备、原版导入和渲染接入。
 
-2026-12-27 进度：Actions #33 已确认成功，但基于旧 HEAD `0dd9e6e`。VPN 恢复后已成功查询并推送 Git；最新集成 JVM 72/72 通过。当前本地新增 commits `71bcb5f`、`991fbde`、`31f8a6c`、`07ae686` 尚未推送；随后需 ARM64 Native CI 验证。细节见 HANDOFF.md 和 IMPLEMENTATION_LOG.md 末尾。
+2026-12-27 进度：Actions #33 仅验证旧 HEAD `0dd9e6e`；#34 对 `5a4e6db` 取消（启动后用时约 4 分钟）。远端已推送到 `22994aa`；后续本地提交 `94caea9`、`9a23619`、`1f891ef`、`0b2dee3`、`94c13f5`、`a4bb8aa`、`7e9583a` 及文档/导入校验增量待推送。独立 JVM suite 85/85 通过；iOS file store 仍待 ARM64 Native 编译。细节见 HANDOFF.md 和 IMPLEMENTATION_LOG.md 末尾。
 
 | ID | 任务 | 依赖 | 当前状态 | 完成证据 |
 |---|---|---|---|---|
 | P0 | 导入源码、保留许可证、建立映射和本地 Git | 用户批准 | 完成；仓库级 author 已配置，private remote 已建立并推送 | `BASELINE.md`、`SOURCE_MAP.csv`、`51c578d`、`c1b81ca` |
 | P1 | 决定 Intel Runner/Xcode/Kotlin 工具链路线 | P0 | 完成：方案 A | 用户决定 + 官方兼容矩阵记录 |
-| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路与 #33 均已验证到 `0dd9e6e`；当前 `71bcb5f` 后续代码尚未 Native 编译 | #25 真机启动、#32/#33 云构建；当前 HEAD 待 iOS Simulator、Framework、Xcode 复验 |
-| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、remote/免费额度路径 | 手动 workflow、缓存及 #33 ARM64 IPA/test report 已验证；VPN 恢复后 Git 可达，当前新增 commits 待推送。预算设置未更改，不启用付费 | `BUILD_AND_RUNNERS.md` Run #32/#33 与本轮推送记录 |
-| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | shared-core 已含聊天、多会话库、原版 capsule importer、OpenAI Compatible/Anthropic/Gemini transports、Function Calling 与模型发现；当前 JVM 全套 72/72 通过，iOS Native 编译待验证 | 本轮 JVM 报告；需 iOS Simulator test 和 ARM64 framework link |
+| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路与 #33 已验证到 `0dd9e6e`；#34 已取消；当前 HEAD 未 Native 编译 | #25 真机启动、#32/#33 云构建；当前 HEAD 待 iOS Simulator、Framework、Xcode 复验 |
+| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、remote/免费额度路径 | #33 ARM64 IPA/test report 已验证；#34 取消前使用约 4 分钟 Runner。当前代码批次待推送后只触发一次免费 ARM64 run，不启用付费服务 | `BUILD_AND_RUNNERS.md` Run #32/#33/#34 记录 |
+| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | shared-core 已含多会话库、Android capsule exporter/importer、原生 Provider Function Calling、assistant config snapshot patch 和文档导入校验；独立 JVM 全套 85/85 通过。iOS Foundation file store 未 Native 验证 | 本轮 JVM 报告；需 iOS Simulator test 和 ARM64 framework link |
 | P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | 原版 `CardGroup`、颜色辅助实现已迁入，CMP theme 与 GFM/高亮/选择 renderer 已接入；#32 只证明旧提交真机基础显示。当前 UI 编译与设备交互待验证；视觉资源许可清单仍未完成 | 当前目标编译、原版组件截图对照、资源许可证记录 |
 | P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 部分实现：CMP Markdown 0.43.0 已接入 GFM、语法高亮、选择容器和消息纯文本复制；流式 fenced code 分段有 JVM 覆盖。LaTeX/原版 BetterText 适配、表格交互、增量性能和设备验证待做 | iOS 编译、确认可用 KMP LaTeX renderer、长流和设备测试 |
 | P7 | 完成聊天核心与多轮消息树 | P4、P6 | 部分实现：多会话库 CRUD、标题搜索/重命名/删除确认、会话切换与 JSON 恢复已接入；消息树、分支、草稿和流式状态已有 JVM 覆盖。草稿仅驻内存；真实 API、多轮切换和设备恢复待验收 | Native 模拟器测试、真实 Provider API、多轮和 iPad 真机验收 |
-| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 部分实现：会话库 JSON 持久化、坏快照保护及旧 primary 备份恢复；新增 capsule 校验、附件暂存和持久化失败回滚协调器，JVM 测试通过。未连接 Room 或导入 UI，跨文件/数据库仍需崩溃恢复清理 | 附件 capsule round-trip、repository 集成、失败恢复和设备验收 |
-| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 部分实现：多 Provider profile/Keychain、OpenAI Compatible + Anthropic Messages + Gemini SSE、模型发现、原生分页及 Anthropic/Gemini Function Calling 已接入并由 JVM 测试覆盖。OAuth PKCE 需要经审查的 KMP crypto 或安全平台 actual。真实服务、助手配置 UI 待做 | iOS Native 编译、OAuth、Provider CRUD/错误恢复、真实 API/iPad 测试 |
-| P10 | 附件、文档、图像、搜索、语音和媒体生成 | P2、P4、平台桥接 | 未开始 | 每类输入/输出和权限真机验收 |
+| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 部分实现：会话 JSON 持久化、坏快照保护/旧 primary 恢复；新增 Android capsule exporter/importer，保留所有 message alternatives 与未知 JSON，附件映射/事务 round-trip JVM 通过。iOS store 需要 Native 编译和启动清理调用；尚未连接 Room 或导入 UI | 80/80 JVM suite；需 iOS Native、repository/Room integration、导入 UI 与设备验收 |
+| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 部分实现：多 Provider profile/Keychain、OpenAI Compatible + Anthropic Messages + Gemini SSE、模型发现、分页及原生 Function Calling 已有 JVM 覆盖；assistant/config JSON 保真 snapshot 与类型化 patch 已有 80/80 JVM 验证。OAuth PKCE 缺安全 KMP crypto/平台 actual，真实服务和配置 UI 待做 | iOS Native 编译、OAuth、Provider CRUD/错误恢复、真实 API/iPad 测试 |
+| P10 | 附件、文档、图像、搜索、语音和媒体生成 | P2、P4、平台桥接 | 部分实现：capsule attachment store/export 已有基础；纯文本、Markdown、JSON、XML、YAML importer 具 MIME allowlist、大小上限和严格 UTF-8 校验，JVM 测试通过。其他图片/文档 UI、OCR、联网搜索、语音/TTS、媒体生成未开始 | 本轮 85/85 suite；需 UIKit picker、文件大小/MIME/权限与 iPad 设备验收 |
 | P11 | MCP、Agent、Skills、Workspace、Git、SSH、Terminal、Shell | P4、P7、P9、权限设计 | 未开始 | 每个工具的安全边界、错误恢复和平台替代验收 |
 | P12 | iPad 双栏、多窗口、键盘/触控板、VoiceOver | P2、P5、P7 | 未开始 | 指定设备和窗口尺寸测试记录 |
 | P13 | 全量自动化测试、真实 API/局域网、安装和交付 | P3–P12 | 未开始 | 测试报告、已知问题、ARM64 IPA、Sideloadly 安装记录 |

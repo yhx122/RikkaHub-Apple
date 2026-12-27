@@ -4,9 +4,9 @@
 
 ## 当前接手回合（2026-12-27）
 
-- 本地与远端 `main` 已同步到 `0033448`；本回合工作区含尚未提交的 provider function calling、capsule 导入/事务、聊天复制和文档状态改动。VPN 全局模式下 `git ls-remote` 已成功读取远端。
-- Actions #33 成功（`0dd9e6e`，ARM64 `macos-26`，21m41s），但早于 `003f216`/`0033448` 和当前工作区，不验证当前代码。当前独立 JVM 集成测试已执行 72 项，其中 69 通过、3 失败；三项正在修复，详见 TASKS.md。
-- 当前源码含 CMP GFM/高亮/选择渲染、会话库、原生 Anthropic/Gemini SSE 与模型分页发现、Conversation/MessageNode capsule 导入器和附件暂存/提交协调器。聊天纯文本复制已接入消息 UI；Anthropic/Gemini tool call transport 正在验证。LaTeX/完整 BetterText、OAuth PKCE crypto、真实 API、Room 接入与设备验收仍未完成；详见 FEATURES.md 和 CONVERSATION_IMPORT_CONTRACT.md。
+- VPN 已恢复 Git 通路；已推送到 `22994aa`，当前本地 HEAD 含 capsule iOS file store、assistant snapshot/typed patches、capsule exporter、GFM 边界测试与消息复制 sheet。文档导入校验切片和交接更新待统一推送。
+- Actions #33 成功（`0dd9e6e`，ARM64 `macos-26`，21m41s），不能验证当前 HEAD。#34 对旧提交 `5a4e6db` 排队后启动，取消前使用约 4 分钟 ARM64 Runner，状态为 cancelled。当前独立 JVM 集成套件 85/85 通过；下一次 ARM64 run 待当前批次推送后触发。
+- 当前源码含 CMP GFM/高亮/选择、会话库、OpenAI/Anthropic/Gemini transport、原生 Anthropic/Gemini Function Calling、assistant/config JSON 保真 patch、Android conversation capsule exporter/importer、iOS 附件暂存 store、文本选择复制和 Markdown URI policy；另有纯文本/Markdown/JSON/XML/YAML 文件解码与限额校验。LaTeX/完整 BetterText、OAuth PKCE crypto、真实 API、Room/UI 导入入口与设备验收仍未完成；iOS Foundation adapter 尚待 Native 编译。
 - 未改写或公开远端。已知试用密钥处于历史提交中，当前没有服务方撤销/失效确认入口；61 项图标/视觉资源的来源授权也待确认。按用户指示记录阻塞并继续开发；公开条件未满足前维持 private，不重复全面扫描。
 
 ## 当前开发检查点
