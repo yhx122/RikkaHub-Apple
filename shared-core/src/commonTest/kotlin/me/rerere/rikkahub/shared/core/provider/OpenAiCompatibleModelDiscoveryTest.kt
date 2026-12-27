@@ -39,7 +39,7 @@ class OpenAiCompatibleModelDiscoveryTest {
         assertTrue(requestedUrl.endsWith("/v1/models"))
         assertEquals("Bearer secret-value", authorization)
         assertEquals("tenant-value", customHeader)
-        assertEquals(listOf(DiscoveredModel("model-a"), DiscoveredModel("model-b", "Friendly")), models)
+        assertEquals(listOf(DiscoveredModel("model-a"), DiscoveredModel("model-b")), models)
         client.close()
     }
 
@@ -77,13 +77,13 @@ class OpenAiCompatibleModelDiscoveryTest {
                 "/v1/models" -> {
                     assertEquals("fixture", request.headers["x-api-key"])
                     if (request.url.parameters["after_id"] == "a") respond("""{"data":[{"id":"b"}]}""")
-                    else respond("""{"data":[{"id":"a"}],"has_more":true,"last_id":"a"}""")
+                    else respond("""{"data":[{"id":"a","display_name":{"unexpected":"object"}}],"has_more":true,"last_id":"a"}""")
                 }
                 "/v1beta/models" -> {
                     assertEquals("fixture", request.headers["x-goog-api-key"])
                     assertEquals("100", request.url.parameters["pageSize"])
-                    if (request.url.parameters["pageToken"] == "page two") respond("""{"models":[{"name":"models/b","supportedGenerationMethods":["generateContent"]}]}""")
-                    else respond("""{"models":[{"name":"models/a","supportedGenerationMethods":["generateContent"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]},{"name":"models/unknown"}],"nextPageToken":"page two"}""")
+                    if (request.url.parameters["pageToken"] == "page two") respond("""{"models":[{"name":"models/b","displayName":"Friendly B","supportedGenerationMethods":["generateContent"]}]}""")
+                    else respond("""{"models":[{"name":"models/a","displayName":{"unexpected":"object"},"supportedGenerationMethods":["generateContent"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]},{"name":"models/unknown"}],"nextPageToken":"page two"}""")
                 }
                 else -> error("Unexpected path")
             }
@@ -92,6 +92,7 @@ class OpenAiCompatibleModelDiscoveryTest {
         for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
             val results = discovery.discover(profile().copy(baseUrl = "https://example.test", protocol = protocol))
             assertEquals(listOf("a", "b"), results.map { it.id })
+            assertEquals(if (protocol == ProviderProtocol.GEMINI) listOf("a", "Friendly B") else listOf("a", "b"), results.map { it.displayName })
         }
         client.close()
     }

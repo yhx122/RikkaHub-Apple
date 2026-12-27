@@ -79,12 +79,12 @@ class OpenAiCompatibleModelDiscovery(
                         ?.takeIf(String::isNotBlank) ?: return@forEach
                     val id = if (gemini) raw.removePrefix("models/") else raw.trim()
                     if (id.isBlank()) return@forEach
-                    val label = when (profile.protocol) {
-                        ProviderProtocol.GEMINI -> "displayName"
-                        ProviderProtocol.ANTHROPIC -> "display_name"
-                        ProviderProtocol.OPENAI -> "name"
-                    }
-                    models[id] = DiscoveredModel(id, item[label]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: id)
+                    val displayName = when (profile.protocol) {
+                        ProviderProtocol.OPENAI -> id
+                        ProviderProtocol.ANTHROPIC -> (item["display_name"] as? JsonPrimitive)?.contentOrNull
+                        ProviderProtocol.GEMINI -> (item["displayName"] as? JsonPrimitive)?.contentOrNull
+                    }?.takeIf(String::isNotBlank) ?: id
+                    models[id] = DiscoveredModel(id, displayName)
                 }
                 when (profile.protocol) {
                     ProviderProtocol.GEMINI -> root["nextPageToken"]?.jsonPrimitive?.contentOrNull
