@@ -81,8 +81,8 @@ class OpenAiCompatibleModelDiscoveryTest {
                 }
                 "/v1beta/models" -> {
                     assertEquals("fixture", request.headers["x-goog-api-key"])
-                    if (request.url.parameters["pageToken"] == "page two") respond("""{"models":[{"name":"models/b"}]}""")
-                    else respond("""{"models":[{"name":"models/a"},{"name":"models/embed","supportedGenerationMethods":["embedContent"]}],"nextPageToken":"page two"}""")
+                    if (request.url.parameters["pageToken"] == "page two") respond("""{"models":[{"name":"models/b","supportedGenerationMethods":["generateContent"]}]}""")
+                    else respond("""{"models":[{"name":"models/a","supportedGenerationMethods":["generateContent"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]},{"name":"models/unknown"}],"nextPageToken":"page two"}""")
                 }
                 else -> error("Unexpected path")
             }

@@ -70,9 +70,9 @@ class OpenAiCompatibleModelDiscovery(
                 val gemini = profile.protocol == ProviderProtocol.GEMINI
                 root.getValue(if (gemini) "models" else "data").jsonArray.forEach { entry ->
                     val item = entry.jsonObject
-                    if (gemini && item["supportedGenerationMethods"]?.jsonArray?.none {
+                    if (gemini && item["supportedGenerationMethods"]?.jsonArray?.any {
                             it.jsonPrimitive.content == "generateContent"
-                        } == true) return@forEach
+                        } != true) return@forEach
                     val raw = item.getValue(if (gemini) "name" else "id").jsonPrimitive
                     require(raw.isString && raw.content.isNotBlank())
                     val id = if (gemini) raw.content.removePrefix("models/") else raw.content.trim()
