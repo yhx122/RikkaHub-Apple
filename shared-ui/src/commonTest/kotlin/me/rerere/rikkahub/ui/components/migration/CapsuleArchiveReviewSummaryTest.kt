@@ -61,6 +61,35 @@ class CapsuleArchiveReviewSummaryTest {
     }
 
     @Test
+    fun attachmentPreviewShowsSafeDocumentNamesAndMediaCounts() {
+        val conversation = ChatConversation(
+            id = "c",
+            assistantId = "a",
+            nodes = listOf(
+                MessageNode(
+                    "attachments",
+                    listOf(
+                        ChatMessage(
+                            id = "attachment-message",
+                            role = ChatRole.USER,
+                            parts = listOf(
+                                ChatPart.Document("file:///private/report", "../private/report #1.txt", "text/plain"),
+                                ChatPart.Image("file:///private/image"),
+                                ChatPart.Image("file:///private/second-image"),
+                                ChatPart.Audio("file:///private/audio"),
+                            ),
+                            createdAtEpochMillis = 1,
+                        ),
+                    ),
+                ),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals("文档：report #1.txt · 图片 2 · 音频 1", capsuleConversationAttachmentPreview(conversation))
+    }
+
+    @Test
     fun missingAttachmentFailureExplainsHowToRecover() {
         assertEquals(
             "归档中有消息引用附件，但 ZIP 缺少附件内容。请在 Android 原版重新导出完整会话归档后再试；此次未导入。",

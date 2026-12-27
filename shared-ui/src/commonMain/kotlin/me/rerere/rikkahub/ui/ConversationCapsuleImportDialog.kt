@@ -51,6 +51,7 @@ import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
 import me.rerere.rikkahub.ui.components.migration.capsuleReviewSelectionSummary
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationContentPreview
+import me.rerere.rikkahub.ui.components.migration.capsuleConversationAttachmentPreview
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationReviewCounts
 import me.rerere.rikkahub.ui.components.migration.capsuleImportIssueMessage
 import me.rerere.rikkahub.ui.components.migration.capsuleArchiveImportFailure
@@ -321,6 +322,9 @@ internal fun ConversationCapsuleImportDialog(
                                     Column(Modifier.weight(1f)) {
                                         Text(conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleSmall)
                                         Text("${item.archiveName} · ${counts.messageNodes} 个节点 · ${counts.messages} 条消息（含分支） · ${counts.attachments} 个附件")
+                                        capsuleConversationAttachmentPreview(conversation)?.let { attachments ->
+                                            Text("附件预览：$attachments", style = MaterialTheme.typography.bodySmall)
+                                        }
                                         Text("ID ${conversation.id}", style = MaterialTheme.typography.labelSmall)
                                         capsuleConversationContentPreview(conversation)?.let { preview ->
                                             Text(

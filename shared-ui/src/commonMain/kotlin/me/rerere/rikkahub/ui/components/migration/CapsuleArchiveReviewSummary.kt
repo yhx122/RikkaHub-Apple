@@ -37,6 +37,33 @@ fun capsuleConversationContentPreview(conversation: ChatConversation, maxCharact
     return if (latestText.length <= maxCharacters) latestText else latestText.take(maxCharacters - 1).trimEnd() + "…"
 }
 
+/** Safe attachment hints for archive review; document paths are reduced to display names. */
+fun capsuleConversationAttachmentPreview(conversation: ChatConversation, maxDocumentNames: Int = 3): String? {
+    require(maxDocumentNames > 0)
+    val parts = conversation.nodes.flatMap { node -> node.alternatives.flatMap { it.parts } }
+    val labels = mutableListOf<String>()
+    val documentNames = parts.filterIsInstance<ChatPart.Document>()
+        .map { part ->
+            part.fileName.substringAfterLast('/').substringAfterLast('\\')
+                .filter { it >= ' ' && it != '\u007f' }
+                .trim()
+                .take(64)
+                .ifBlank { "未命名文档" }
+        }
+        .distinct()
+    if (documentNames.isNotEmpty()) {
+        val visibleNames = documentNames.take(maxDocumentNames).joinToString("、")
+        val remainder = documentNames.size - maxDocumentNames
+        labels += if (remainder > 0) "文档：$visibleNames 等 $remainder 个" else "文档：$visibleNames"
+    }
+    listOf(
+        "图片" to parts.count { it is ChatPart.Image },
+        "音频" to parts.count { it is ChatPart.Audio },
+        "视频" to parts.count { it is ChatPart.Video },
+    ).filter { (_, count) -> count > 0 }.forEach { (label, count) -> labels += "$label $count" }
+    return labels.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+}
+
 /** Turns common incomplete-attachment failures into a concrete export-and-retry instruction. */
 fun capsuleImportIssueMessage(issues: List<String>): String = issues.distinct().joinToString("；") { issue ->
     when (issue) {
