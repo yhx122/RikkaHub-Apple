@@ -42,6 +42,7 @@ class AssistantConfigSnapshot private constructor(
             patch.enableMemory.writeBoolean("enableMemory", this)
             patch.useGlobalMemory.writeBoolean("useGlobalMemory", this)
             patch.autoConsolidateMemory.writeBoolean("autoConsolidateMemory", this)
+            patch.enableRecentChatsReference.writeBoolean("enableRecentChatsReference", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
             patch.customHeaders.writeCustomHeaders("customHeaders", this, assistant["customHeaders"])
@@ -97,6 +98,7 @@ data class AssistantPatch(
     val enableMemory: PatchField<Boolean> = PatchField.Unchanged,
     val useGlobalMemory: PatchField<Boolean> = PatchField.Unchanged,
     val autoConsolidateMemory: PatchField<Boolean> = PatchField.Unchanged,
+    val enableRecentChatsReference: PatchField<Boolean> = PatchField.Unchanged,
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
     val customHeaders: PatchField<List<AssistantCustomHeader>> = PatchField.Unchanged,

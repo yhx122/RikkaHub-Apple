@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 class AssistantConfigEditorStateTest {
     @Test
     fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
-        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
+        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"enableRecentChatsReference":true,"temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
         val snapshot = AssistantConfigSnapshot.decode(source)
         val state = AssistantConfigEditorState.from(snapshot)
 
@@ -23,6 +23,7 @@ class AssistantConfigEditorStateTest {
         assertEquals(setOf("mcp-1"), state.mcpServers)
         assertEquals(listOf("X-Tenant"), state.customHeaders.map { it.name })
         assertEquals(true, state.enableWebSearch)
+        assertEquals(true, state.enableRecentChatsReference)
 
         val edited = state.copy(
             chatModelId = "model-3",
@@ -30,12 +31,14 @@ class AssistantConfigEditorStateTest {
             maxTokens = "1200",
             mcpServers = setOf("mcp-2"),
             customHeaders = listOf(state.customHeaders.single().copy(value = "new")),
+            enableRecentChatsReference = false,
         ).applyTo(snapshot)!!
         val result = Json.parseToJsonElement(edited.encode()).jsonObject
         val assistant = result["assistant"]!!.jsonObject
 
         assertEquals("model-3", assistant["chatModelId"]!!.jsonPrimitive.content)
         assertEquals("medium", assistant["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals("false", assistant["enableRecentChatsReference"]!!.jsonPrimitive.content)
         assertEquals("1200", assistant["maxTokens"]!!.jsonPrimitive.content)
         assertEquals("mcp-2", assistant["mcpServers"]!!.jsonArray.single().jsonPrimitive.content)
         val customHeader = assistant["customHeaders"]!!.jsonArray.single().jsonObject
