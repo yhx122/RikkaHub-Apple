@@ -26,7 +26,7 @@ fun checkOAuthRedirectUri(value: String): OAuthRedirectUriCheck {
     }
     val host = parsed.host?.takeIf(String::isNotBlank)
         ?: return OAuthRedirectUriCheck.Invalid("回调 URI 必须包含 host，例如 rikkahub://oauth/callback。")
-    if (parsed.parameters.isNotEmpty() || parsed.fragment.isNotEmpty()) {
+    if (!parsed.parameters.isEmpty() || parsed.fragment.isNotEmpty()) {
         return OAuthRedirectUriCheck.Invalid("回调 URI 不应包含查询参数或 fragment。")
     }
     return OAuthRedirectUriCheck.Valid(parsed.protocol.name, host)
