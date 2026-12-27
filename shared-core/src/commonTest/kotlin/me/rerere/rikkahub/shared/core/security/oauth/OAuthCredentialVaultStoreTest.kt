@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.security.oauth
 
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -8,7 +9,7 @@ import kotlin.test.assertTrue
 
 class OAuthCredentialVaultStoreTest {
     @Test
-    fun storesTokensInVaultAndRemovesStaleOptionalValues() {
+    fun storesTokensInVaultAndRemovesStaleOptionalValues() = runTest {
         val vault = FakeVault()
         val store = OAuthCredentialVaultStore(vault)
         assertTrue(store.save("provider", OAuthTokenResponse("access", refreshToken = "refresh", idToken = "id")))
@@ -23,7 +24,7 @@ class OAuthCredentialVaultStoreTest {
     }
 
     @Test
-    fun restoresPriorValuesWhenAnyWriteFails() {
+    fun restoresPriorValuesWhenAnyWriteFails() = runTest {
         val vault = FakeVault().apply {
             setSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN, "old-access")
             setSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN, "old-refresh")
