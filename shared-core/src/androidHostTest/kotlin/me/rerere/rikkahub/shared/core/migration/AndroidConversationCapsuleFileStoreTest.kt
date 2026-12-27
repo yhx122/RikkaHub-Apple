@@ -4,6 +4,7 @@ import java.io.File
 import java.net.URI
 import java.nio.file.Files
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -80,6 +81,29 @@ class AndroidConversationCapsuleFileStoreTest {
         assertEquals(2, stagingRoot.listFiles().orEmpty().size)
         first.rollback()
         second.rollback()
+    }
+
+    @Test
+    fun persistenceFailureAndCancellationRemoveCommittedAttachmentFiles() = withTempDirectory { filesDir ->
+        val store = AndroidConversationCapsuleFileStore(filesDir)
+        val source = attachment("file:///source/item", "item.bin", byteArrayOf(4, 0, 9))
+        val first = kotlinx.coroutines.runBlocking { store.stageBatch(listOf(source)) }
+        val firstFiles = first.replacementUris.values.map { File(URI(it)) }
+        val failed = kotlinx.coroutines.runBlocking {
+            ConversationCapsuleCommitCoordinator.commit(first) { error("conversation write failed") }
+        }
+        assertEquals(ConversationCapsuleCommitResult.PersistenceFailed(rollbackFailed = false), failed)
+        assertTrue(firstFiles.none(File::exists))
+
+        val second = kotlinx.coroutines.runBlocking { store.stageBatch(listOf(source.copy(sourceUrl = "file:///source/cancelled"))) }
+        val secondFiles = second.replacementUris.values.map { File(URI(it)) }
+        assertFailsWith<CancellationException> {
+            kotlinx.coroutines.runBlocking {
+                ConversationCapsuleCommitCoordinator.commit(second) { throw CancellationException("cancelled") }
+            }
+        }
+        assertTrue(secondFiles.none(File::exists))
+        assertTrue(File(filesDir, "rikkahub/capsule-attachments/.staging").listFiles().orEmpty().isEmpty())
     }
 
     private fun attachment(sourceUrl: String, fileName: String, bytes: ByteArray) =
