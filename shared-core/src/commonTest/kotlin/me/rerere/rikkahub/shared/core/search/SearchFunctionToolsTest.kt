@@ -1,0 +1,96 @@
+package me.rerere.rikkahub.shared.core.search
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.ToolExecutionPlan
+import me.rerere.rikkahub.shared.core.tools.ToolExecutionResult
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class SearchFunctionToolsTest {
+    @Test
+    fun searchAndScrapeFunctionCallsExecuteThroughRegistryAndReturnProviderResults() = runTest {
+        val paths = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            paths += request.url.encodedPath
+            val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            if (request.url.encodedPath.endsWith("/search")) {
+                assertEquals("Kotlin multiplatform", body["query"]?.jsonPrimitive?.content)
+                respond(
+                    """{"output":{"content":"A current answer"},"results":[{"title":"Source","url":"https://example.test/source","text":"Evidence"}]}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            } else {
+                assertEquals("https://example.test/source", body["urls"]?.jsonArray?.single()?.jsonPrimitive?.content)
+                respond(
+                    """{"results":[{"title":"Source","url":"https://example.test/source","text":"Full page"}]}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        })
+        try {
+            val provider = ExaSearchProvider(client, SearchCredentialProvider { "key" })
+            val registry = FunctionToolRegistry(SearchFunctionTools.create(provider, SearchCommonOptions(6)))
+            assertEquals(listOf("search_web", "scrape_web"), registry.definitions.map { it.name })
+
+            val searchCall = ChatPart.Tool("call-search", SearchFunctionTools.SEARCH_WEB, """{"query":"Kotlin multiplatform"}""")
+            assertIs<ToolExecutionPlan.Automatic>(registry.prepare(searchCall))
+            val search = assertIs<ToolExecutionResult.Success>(registry.execute(searchCall))
+            assertEquals("call-search", search.callId)
+            val searchOutput = Json.parseToJsonElement(search.outputJson).jsonObject
+            assertEquals("A current answer", searchOutput["answer"]?.jsonPrimitive?.content)
+            assertEquals(true, searchOutput["retrievedAt"]?.jsonPrimitive?.content?.isNotBlank())
+            assertEquals("1", searchOutput["items"]?.jsonArray?.single()?.jsonObject?.get("index")?.jsonPrimitive?.content)
+            assertEquals(6, searchOutput["items"]?.jsonArray?.single()?.jsonObject?.get("id")?.jsonPrimitive?.content?.length)
+
+            val scrapeCall = ChatPart.Tool("call-scrape", SearchFunctionTools.SCRAPE_WEB, """{"url":"https://example.test/source"}""")
+            val scrape = assertIs<ToolExecutionResult.Success>(registry.execute(scrapeCall))
+            assertEquals("call-scrape", scrape.callId)
+            assertEquals("Full page", Json.parseToJsonElement(scrape.outputJson).jsonObject["urls"]?.jsonArray?.single()?.jsonObject?.get("content")?.jsonPrimitive?.content)
+            assertEquals(listOf("/search", "/contents"), paths)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun malformedSearchArgumentsAreRejectedBeforeProviderCall() = runTest {
+        var calls = 0
+        val provider = object : SearchProviderBoundary {
+            override val name = "test"
+            override val searchParameters = buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject { put("query", buildJsonObject { put("type", "string") }) })
+            }
+            override val scrapeParameters = null
+            override suspend fun search(request: SearchProviderRequest): SearchProviderResult<SearchResult> {
+                calls++
+                return SearchProviderResult.Success(SearchResult(items = emptyList()))
+            }
+            override suspend fun scrape(request: SearchProviderRequest): SearchProviderResult<ScrapedSearchResult> =
+                SearchProviderResult.Failure("unsupported")
+        }
+        val registry = FunctionToolRegistry(SearchFunctionTools.create(provider))
+        assertEquals(
+            me.rerere.rikkahub.shared.core.tools.ToolExecutionResult.Rejected(
+                me.rerere.rikkahub.shared.core.tools.ToolExecutionProblem.INVALID_ARGUMENTS,
+            ),
+            registry.execute(ChatPart.Tool("bad", SearchFunctionTools.SEARCH_WEB, "[]")),
+        )
+        assertEquals(0, calls)
+    }
+}
