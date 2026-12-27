@@ -169,7 +169,7 @@
 - #36 前已提交：`7cfbbba` 修复 capsule 未知 conversation 字段导出污染；`7526090` 接通 Apple `rikkahub://oauth/callback` one-shot 交付；`688c994` 建立结构化文档的真实 parser adapter 边界；`07269db` 校验 Provider custom HTTP header；`6b76b1a` 增加 search/scrape shared protocol boundary。各提交 `git diff --check` 通过。
 - 当前仅确实实现到：文档 parser 抽象和错误边界已实现，PDF/DOCX/PPTX/EPUB 的提取 parser 尚无已验证实现；search/scrape common protocol 已实现，Apple/跨平台真实 SearchService adapter 尚未实现；OAuth URL callback 到 one-shot pending session 已接线，完整 Provider 登录 UI/服务配置仍待接。
 - 本轮 UI 新改动：iPad 宽屏加入常驻会话 rail，支持搜索、切换、置顶、新建，并复用会话库持久化提交。尚未纳入 #36，等待下个构建批次验证。
-- 当前 Windows 环境没有可用 JDK 21；仅发现 JDK 27，而 Gradle 9.6 build script 以 `Unsupported class file major version 71` 失败。wrapper 缓存已复制到仓库可写 `.gradle` 以解决沙箱锁权限，但该 JDK 不能替代所需 JVM lane。以 CI #36 作为 native/CMP 验证，不能把 JVM 测试标成通过。
+- Windows 当前可用 JDK 25（`D:\App\jdk-25.0.2`）；Gradle 9.6.0 在 JDK 25 下可启动，JDK 27 会因 Groovy 不支持 class major 71 失败。wrapper 已复制到仓库 `.gradle` 用户目录，Gradle 只读复用 `C:\Users\jy202\.gradle\caches` 依赖缓存。最近一次 common JVM 集成 run 已编译 commonMain，随后在新增 MCP test 的 `jsonObject` import 失败；该 import 已于 `32497e8` 修复，待整合重跑。141 tests 仍是旧源码结果。
 - 仓库仍保持 private：已知历史试用 key 缺少撤销/服务方确认路径，61 项视觉资源许可/署名仍未核实；无需重复全面审计，解除这两个已知公开阻塞后按授权公开。
 ## #36 结果更正
 
@@ -181,3 +181,7 @@
 - #36 之后又提交：`e9143e4` iPad 常驻会话 sidebar；`77c6d95` 记录 LaTeX renderer 兼容边界；`8ea80d2` 接入 MCP 工具 function registry；`f10a48d` 为 Provider Gemini 路由前内联 MCP 本地 `$ref`/`$defs` schema。共享 schema 只处理 document-local JSON Pointer，不调用远端工具权限旁路。
 - 上述 Android-only search/MCP/Skills/parser adapters 与 sidebar 代码仍需针对性 common tests/Native UI CI；原始 Android room migration、完整 MCP session/OAuth UI 和 LaTeX renderer 未完成。
 - 当前 `git push origin main` 失败为终端 `Could not resolve host: github.com`；远端停留在 `c58a5f1`。不要重试 Actions dispatch；先恢复 GitHub DNS/推送，再汇总一次验证运行。
+## 最新 JVM 集成结果
+
+- JDK 25 / Gradle 9.6.0 / 仓库 wrapper + 只读依赖 cache：shared JVM suite **167/167 tests passed**, 0 failures、0 errors、0 skipped，BUILD SUCCESSFUL；验证范围含 `f2fa051` 多会话导入 rollback assertion。共享 UI Compose、Kotlin/Native、Xcode、平台 file picker 与真机不在该 suite 中。
+- 当前待推送 HEAD 已超过该测试源码；之后只允许在 `tools/apple-shared-tests` 指向共享源码后继续增补。下一次 native run 仍需等待 GitHub DNS 恢复及稳定代码批次。

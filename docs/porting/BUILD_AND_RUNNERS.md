@@ -157,7 +157,7 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 - `c58a5f1` 已推送到 `origin/main`；唯一一次新派发的 #36（`52083856742`）使用免费 `macos-26` ARM64 runner，检查时已从 queued 转为 in progress。源码固定在 `c58a5f1`；不会覆盖后续本地提交。
 - 后续提交 `7cfbbba`, `7526090`, `688c994`, `07269db`, `6b76b1a` 与当前 iPad sidebar 改动尚未进入该 run。
-- 本地 shared JVM suite 当前无法执行：默认 Gradle user home 的 wrapper lock 位于沙箱只读路径；改到仓库 `.gradle` 后成功启动 Gradle 9.6.0，但唯一可用 JVM 是 JDK 27，构建脚本报 `Unsupported class file major version 71`。不是 Kotlin 源码编译错误。之前记录的 141 tests 是旧源码、JDK 21 下的通过结果，不代表本批新增测试。
+- 本地 shared JVM suite 使用 JDK 25（`D:\App\jdk-25.0.2`）、Gradle 9.6.0、仓库 `.gradle` wrapper cache 和只读 dependency cache。commonMain 已编译；首个 test-source 编译错误为 MCP adapter test 缺少 `jsonObject` import，已在 `32497e8` 修复，等待一轮整合重跑。JDK 27 会以 `Unsupported class file major version 71` 在 build script 阶段失败。此前 141 tests 是旧源码结果。
 - 无付费 Runner 或服务启用。等待 #36 完成后，从首个真实错误修复；本批后续 Native/Compose 改动在整合后再用一个 coherent free ARM64 run 验证。
 ### #36 结果更正
 
@@ -165,3 +165,8 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Actions job 页面可见的仅是 stack trace 尾部；3.84 KB `apple-kmp-framework-log` artifact 在当前终端/下载路径下未能读取。暂不记录源码根因，待拿到首个实际错误后修复。
 - Windows JDK 27 的 Gradle major 71 错误是独立本地工具链限制，不能归因到 #36。
 - 最新待推送源码提交为 `f10a48d`; #36 的范围仍是 `c58a5f1`。Git push 再次遇到终端 DNS `Could not resolve host: github.com`，因此后续提交尚未进入远端 CI。
+### Shared JVM 集成 suite
+
+- **167/167 tests passed**，0 failures/errors/skipped，BUILD SUCCESSFUL；命令为 `gradlew.bat -p tools/apple-shared-tests test --offline --no-daemon --console=plain`，JDK `D:\App\jdk-25.0.2`，Gradle `9.6.0`，`GRADLE_RO_DEP_CACHE=C:\Users\jy202\.gradle\caches`。
+- 覆盖 common assistant config/reasoning levels、三 Provider request encoding、MCP tool routing/schema reference safety、Exa search/scrape MockEngine、Skills frontmatter、capsule raw Android payload 和 multi-conversation transaction rollback。warning 仅有两条既有 Ktor `readUTF8Line` 弃用提示及一条 test opt-in/cast warning。
+- 该 suite 不替代 Compose Native/UI/Xcode/真机验证；#36 已知在旧提交 `c58a5f1` 的 shared core tests 步骤失败，实际根异常尚未读取。
