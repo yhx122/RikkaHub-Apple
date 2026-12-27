@@ -36,7 +36,7 @@ class StreamingMarkdownCodeTest {
     fun ignoresShortFenceRunsAndRequiresMatchingClosingMarker() {
         assertEquals(
             listOf(
-                MarkdownStreamSegment.Text("`inline`\n"),
+                MarkdownStreamSegment.Text("`inline`\n``\n"),
                 MarkdownStreamSegment.Code(null, "body\n~~~\n", isComplete = false),
             ),
             segmentStreamingMarkdownCode("`inline`\n``\n```\nbody\n~~~\n"),
