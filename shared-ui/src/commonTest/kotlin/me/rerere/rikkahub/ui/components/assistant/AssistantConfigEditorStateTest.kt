@@ -1,0 +1,52 @@
+package me.rerere.rikkahub.ui.components.assistant
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class AssistantConfigEditorStateTest {
+    @Test
+    fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
+        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
+        val snapshot = AssistantConfigSnapshot.decode(source)
+        val state = AssistantConfigEditorState.from(snapshot)
+
+        assertEquals("A", state.name)
+        assertEquals("model-1", state.chatModelId)
+        assertEquals(ReasoningLevel.HIGH, state.reasoningLevel)
+        assertEquals(setOf("mcp-1"), state.mcpServers)
+        assertEquals(listOf("X-Tenant"), state.customHeaders.map { it.name })
+        assertEquals(true, state.enableWebSearch)
+
+        val edited = state.copy(
+            chatModelId = "model-3",
+            reasoningLevel = ReasoningLevel.MEDIUM,
+            mcpServers = setOf("mcp-2"),
+            customHeaders = listOf(state.customHeaders.single().copy(value = "new")),
+        ).applyTo(snapshot)!!
+        val result = Json.parseToJsonElement(edited.encode()).jsonObject
+        val assistant = result["assistant"]!!.jsonObject
+
+        assertEquals("model-3", assistant["chatModelId"]!!.jsonPrimitive.content)
+        assertEquals("medium", assistant["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals("mcp-2", assistant["mcpServers"]!!.jsonArray.single().jsonPrimitive.content)
+        val customHeader = assistant["customHeaders"]!!.jsonArray.single().jsonObject
+        assertEquals("new", customHeader["value"]!!.jsonPrimitive.content)
+        assertEquals("7", customHeader["futureHeaderField"]!!.jsonPrimitive.content)
+        assertEquals("9", result["conversationConfig"]!!.jsonObject["futureConfig"]!!.jsonPrimitive.content)
+        assertEquals("keep", result["futureEnvelope"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun invalidNumbersCannotProduceASavePatch() {
+        val state = AssistantConfigEditorState(contextMessageLimit = "not a number")
+        assertNull(state.toPatchOrNull())
+        assertNull(state.copy(contextMessageLimit = "0", temperature = "not a float").toPatchOrNull())
+    }
+}

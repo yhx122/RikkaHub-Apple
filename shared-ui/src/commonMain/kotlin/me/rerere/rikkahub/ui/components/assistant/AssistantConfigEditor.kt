@@ -1,0 +1,194 @@
+package me.rerere.rikkahub.ui.components.assistant
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
+import me.rerere.rikkahub.shared.core.assistant.AssistantCustomHeader
+import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
+
+/** Reusable editor for typed Android Assistant settings. Storage remains owned by [onSave]. */
+@Composable
+fun AssistantConfigEditor(
+    snapshot: AssistantConfigSnapshot,
+    availableMcpServers: List<AssistantMcpServerOption>,
+    saving: Boolean = false,
+    onSave: (AssistantConfigSnapshot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var state by remember(snapshot) { mutableStateOf(AssistantConfigEditorState.from(snapshot)) }
+    val patchIsValid = state.toPatchOrNull() != null
+    val options = remember(availableMcpServers, state.mcpServers) {
+        (availableMcpServers + state.mcpServers.filter { selected -> availableMcpServers.none { it.id == selected } }
+            .map { AssistantMcpServerOption(it, it) }).distinctBy(AssistantMcpServerOption::id)
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutlinedTextField(
+            value = state.name,
+            onValueChange = { state = state.copy(name = it) },
+            label = { Text("助手名称") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.systemPrompt,
+            onValueChange = { state = state.copy(systemPrompt = it) },
+            label = { Text("系统提示词") },
+            enabled = !saving,
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.chatModelId,
+            onValueChange = { state = state.copy(chatModelId = it) },
+            label = { Text("模型 ID（留空使用全局默认）") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ReasoningLevelPicker(
+            level = state.reasoningLevel,
+            enabled = !saving,
+            onSelected = { state = state.copy(reasoningLevel = it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.temperature,
+            onValueChange = { state = state.copy(temperature = it) },
+            label = { Text("Temperature（留空使用模型默认）") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.topP,
+            onValueChange = { state = state.copy(topP = it) },
+            label = { Text("Top P（留空使用模型默认）") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = state.contextMessageLimit,
+            onValueChange = { state = state.copy(contextMessageLimit = it) },
+            label = { Text("上下文消息上限（0 表示不限）") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        AssistantSwitchRow("流式输出", state.streamOutput, !saving) { state = state.copy(streamOutput = it) }
+        AssistantSwitchRow("启用记忆", state.enableMemory, !saving) { state = state.copy(enableMemory = it) }
+        AssistantSwitchRow("使用全局记忆", state.useGlobalMemory, !saving) { state = state.copy(useGlobalMemory = it) }
+        AssistantSwitchRow("自动整理记忆", state.autoConsolidateMemory, !saving) { state = state.copy(autoConsolidateMemory = it) }
+        AssistantSwitchRow("启用联网搜索", state.enableWebSearch, !saving) { state = state.copy(enableWebSearch = it) }
+
+        HorizontalDivider()
+        Text("MCP 服务")
+        if (options.isEmpty()) Text("暂无可用 MCP 服务")
+        options.forEach { option ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Checkbox(
+                    checked = option.id in state.mcpServers,
+                    enabled = !saving,
+                    onCheckedChange = { checked ->
+                        state = state.copy(mcpServers = if (checked) state.mcpServers + option.id else state.mcpServers - option.id)
+                    },
+                )
+                Column {
+                    Text(option.name)
+                    if (option.name != option.id) Text(option.id)
+                }
+            }
+        }
+
+        HorizontalDivider()
+        Text("自定义请求头")
+        state.customHeaders.forEachIndexed { index, header ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = header.name,
+                        onValueChange = { value -> state = state.updateHeader(index) { copy(name = value) } },
+                        label = { Text("Header 名称") },
+                        enabled = !saving,
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(enabled = !saving, onClick = {
+                        state = state.copy(customHeaders = state.customHeaders.filterIndexed { current, _ -> current != index })
+                    }) { Text("移除") }
+                }
+                OutlinedTextField(
+                    value = header.value,
+                    onValueChange = { value -> state = state.updateHeader(index) { copy(value = value) } },
+                    label = { Text("Header 值") },
+                    enabled = !saving,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        TextButton(enabled = !saving, onClick = {
+            state = state.copy(customHeaders = state.customHeaders + AssistantCustomHeader("", ""))
+        }) { Text("添加请求头") }
+
+        OutlinedTextField(
+            value = state.enabledSkills.sorted().joinToString(", "),
+            onValueChange = { value -> state = state.copy(enabledSkills = value.split(',').map(String::trim).filter(String::isNotEmpty).toSet()) },
+            label = { Text("启用的 Skills（逗号分隔）") },
+            enabled = !saving,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (!patchIsValid) Text("请填写有效的数字；上下文消息上限必须是非负整数。", color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+        Text("此编辑器未展示的配置字段会继续保留。")
+        Spacer(Modifier.height(2.dp))
+        Button(
+            enabled = !saving && patchIsValid,
+            onClick = { state.applyTo(snapshot)?.let(onSave) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(if (saving) "保存中…" else "保存助手设置") }
+    }
+}
+
+@Composable
+private fun AssistantSwitchRow(label: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label)
+        Spacer(Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+private fun AssistantConfigEditorState.updateHeader(
+    index: Int,
+    update: AssistantCustomHeader.() -> AssistantCustomHeader,
+): AssistantConfigEditorState = copy(
+    customHeaders = customHeaders.toMutableList().also { headers -> headers[index] = headers[index].update() },
+)

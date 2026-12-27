@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.assistant
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,6 +9,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 
@@ -41,7 +43,7 @@ class AssistantConfigSnapshot private constructor(
             patch.autoConsolidateMemory.writeBoolean("autoConsolidateMemory", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
-            patch.customHeaders.writeCustomHeaders("customHeaders", this)
+            patch.customHeaders.writeCustomHeaders("customHeaders", this, assistant["customHeaders"])
             patch.enabledSkills.writeStringSet("enabledSkills", this)
         },
     )
@@ -142,13 +144,20 @@ private fun PatchField<Set<String>>.writeStringSet(key: String, target: kotlinx.
 private fun PatchField<List<AssistantCustomHeader>>.writeCustomHeaders(
     key: String,
     target: kotlinx.serialization.json.JsonObjectBuilder,
+    previousValue: kotlinx.serialization.json.JsonElement?,
 ) {
+    val previousByName = (previousValue as? JsonArray).orEmpty().mapNotNull { value ->
+        val header = value as? JsonObject ?: return@mapNotNull null
+        val name = (header["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        name to header
+    }.toMap()
     if (this is PatchField.Set) target.put(key, buildJsonArray {
         value.forEach { header ->
-            add(buildJsonObject {
+            val fields = buildJsonObject {
                 put("name", header.name)
                 put("value", header.value)
-            })
+            }
+            add(JsonObject((previousByName[header.name] ?: JsonObject(emptyMap())) + fields))
         }
     })
 }

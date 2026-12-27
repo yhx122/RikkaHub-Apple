@@ -59,7 +59,7 @@ class AssistantConfigSnapshotTest {
 
     @Test
     fun typedPatchesUpdateOnlyWhitelistedFieldsAndKeepUnknownValues() {
-        val source = """{"assistant":{"name":"Research","temperature":0.4,"futureAssistantField":{"keep":true}},"conversationConfig":{"reasoningLevel":"high","futureConfigField":"keep"},"futureEnvelope":7}"""
+        val source = """{"assistant":{"name":"Research","temperature":0.4,"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":{"keep":true}}],"futureAssistantField":{"keep":true}},"conversationConfig":{"reasoningLevel":"high","futureConfigField":"keep"},"futureEnvelope":7}"""
         val original = AssistantConfigSnapshot.decode(source)
         val assistantPatched = original.withAssistantPatch(
             AssistantPatch(
@@ -83,6 +83,10 @@ class AssistantConfigSnapshotTest {
         )
         assertEquals("X-Tenant", result["assistant"]!!.jsonObject["customHeaders"]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
         assertEquals("tenant-1", result["assistant"]!!.jsonObject["customHeaders"]!!.jsonArray.single().jsonObject["value"]!!.jsonPrimitive.content)
+        assertEquals(
+            "true",
+            result["assistant"]!!.jsonObject["customHeaders"]!!.jsonArray.single().jsonObject["futureHeaderField"]!!.jsonObject["keep"]!!.jsonPrimitive.content,
+        )
         assertEquals("null", result["assistant"]!!.jsonObject["temperature"].toString())
         assertEquals("true", result["assistant"]!!.jsonObject["futureAssistantField"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
         assertEquals("medium", result["conversationConfig"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)

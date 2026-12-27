@@ -1,0 +1,100 @@
+package me.rerere.rikkahub.ui.components.assistant
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
+import me.rerere.rikkahub.shared.core.assistant.AssistantCustomHeader
+import me.rerere.rikkahub.shared.core.assistant.AssistantPatch
+import me.rerere.rikkahub.shared.core.assistant.PatchField
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
+
+data class AssistantMcpServerOption(val id: String, val name: String)
+
+data class AssistantConfigEditorState(
+    val name: String = "",
+    val systemPrompt: String = "",
+    val chatModelId: String = "",
+    val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
+    val temperature: String = "",
+    val topP: String = "",
+    val contextMessageLimit: String = "0",
+    val streamOutput: Boolean = true,
+    val enableMemory: Boolean = false,
+    val useGlobalMemory: Boolean = false,
+    val autoConsolidateMemory: Boolean = true,
+    val enableWebSearch: Boolean = false,
+    val mcpServers: Set<String> = emptySet(),
+    val customHeaders: List<AssistantCustomHeader> = emptyList(),
+    val enabledSkills: Set<String> = emptySet(),
+) {
+    fun toPatchOrNull(): AssistantPatch? {
+        val parsedTemperature = temperature.trim().takeIf(String::isNotBlank)?.toFloatOrNull()
+        if (temperature.isNotBlank() && parsedTemperature == null) return null
+        val parsedTopP = topP.trim().takeIf(String::isNotBlank)?.toFloatOrNull()
+        if (topP.isNotBlank() && parsedTopP == null) return null
+        val parsedContextLimit = contextMessageLimit.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        return AssistantPatch(
+            name = PatchField.Set(name),
+            systemPrompt = PatchField.Set(systemPrompt),
+            chatModelId = PatchField.Set(chatModelId.trim().ifBlank { null }),
+            reasoningLevel = PatchField.Set(reasoningLevel),
+            temperature = PatchField.Set(parsedTemperature),
+            topP = PatchField.Set(parsedTopP),
+            contextMessageLimit = PatchField.Set(parsedContextLimit),
+            streamOutput = PatchField.Set(streamOutput),
+            enableMemory = PatchField.Set(enableMemory),
+            useGlobalMemory = PatchField.Set(useGlobalMemory),
+            autoConsolidateMemory = PatchField.Set(autoConsolidateMemory),
+            enableWebSearch = PatchField.Set(enableWebSearch),
+            mcpServers = PatchField.Set(mcpServers),
+            customHeaders = PatchField.Set(customHeaders),
+            enabledSkills = PatchField.Set(enabledSkills),
+        )
+    }
+
+    fun applyTo(snapshot: AssistantConfigSnapshot): AssistantConfigSnapshot? =
+        toPatchOrNull()?.let(snapshot::withAssistantPatch)
+
+    companion object {
+        fun from(snapshot: AssistantConfigSnapshot): AssistantConfigEditorState {
+            val assistant = snapshot.assistant
+            return AssistantConfigEditorState(
+                name = assistant.string("name").orEmpty(),
+                systemPrompt = assistant.string("systemPrompt").orEmpty(),
+                chatModelId = assistant.string("chatModelId").orEmpty(),
+                reasoningLevel = assistant.string("reasoningLevel")?.let { value ->
+                    ReasoningLevel.entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: ReasoningLevel.AUTO
+                } ?: ReasoningLevel.AUTO,
+                temperature = assistant.string("temperature").orEmpty(),
+                topP = assistant.string("topP").orEmpty(),
+                contextMessageLimit = assistant.string("contextMessageLimit") ?: "0",
+                streamOutput = assistant.boolean("streamOutput") ?: true,
+                enableMemory = assistant.boolean("enableMemory") ?: false,
+                useGlobalMemory = assistant.boolean("useGlobalMemory") ?: false,
+                autoConsolidateMemory = assistant.boolean("autoConsolidateMemory") ?: true,
+                enableWebSearch = assistant.boolean("enableWebSearch") ?: false,
+                mcpServers = assistant.stringSet("mcpServers"),
+                customHeaders = assistant.customHeaders(),
+                enabledSkills = assistant.stringSet("enabledSkills"),
+            )
+        }
+    }
+}
+
+private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.boolean(name: String): Boolean? = string(name)?.toBooleanStrictOrNull()
+
+private fun JsonObject.stringSet(name: String): Set<String> =
+    (this[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
+
+private fun JsonObject.customHeaders(): List<AssistantCustomHeader> =
+    (this["customHeaders"] as? JsonArray)?.mapNotNull { value ->
+        val header = value as? JsonObject ?: return@mapNotNull null
+        val name = header.string("name") ?: return@mapNotNull null
+        val content = header.string("value") ?: return@mapNotNull null
+        AssistantCustomHeader(name, content)
+    }.orEmpty()
+
