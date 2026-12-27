@@ -12,7 +12,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,31 +34,35 @@ fun ChatImagePreview(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    var retryAttempt by remember(uri) { mutableIntStateOf(0) }
     if (!isSupportedChatImageUri(uri)) {
         ImagePreviewFailure(modifier, "不支持的图片地址")
         return
     }
-    SubcomposeAsyncImage(
-        model = uri,
-        contentDescription = contentDescription,
-        modifier = modifier
-            .fillMaxWidth()
-            .sizeIn(maxWidth = 420.dp, maxHeight = 360.dp)
-            .clip(RoundedCornerShape(12.dp)),
-        contentScale = ContentScale.Fit,
-    ) {
-        when (painter.state) {
-            is coil3.compose.AsyncImagePainter.State.Loading -> Box(
-                modifier = Modifier.size(72.dp),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+    key(retryAttempt) {
+        SubcomposeAsyncImage(
+            model = uri,
+            contentDescription = contentDescription,
+            modifier = modifier
+                .fillMaxWidth()
+                .sizeIn(maxWidth = 420.dp, maxHeight = 360.dp)
+                .clip(RoundedCornerShape(12.dp)),
+            contentScale = ContentScale.Fit,
+        ) {
+            when (painter.state) {
+                is coil3.compose.AsyncImagePainter.State.Loading -> Box(
+                    modifier = Modifier.size(72.dp),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
 
-            is coil3.compose.AsyncImagePainter.State.Error -> ImagePreviewFailure(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
-                message = "图片加载失败",
-            )
+                is coil3.compose.AsyncImagePainter.State.Error -> ImagePreviewFailure(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                    message = "图片加载失败",
+                    onRetry = { retryAttempt++ },
+                )
 
-            else -> SubcomposeAsyncImageContent()
+                else -> SubcomposeAsyncImageContent()
+            }
         }
     }
 }
@@ -63,18 +73,19 @@ internal fun isSupportedChatImageUri(uri: String): Boolean =
         uri.startsWith("https://", ignoreCase = true)
 
 @Composable
-private fun ImagePreviewFailure(modifier: Modifier, message: String) {
+private fun ImagePreviewFailure(modifier: Modifier, message: String, onRetry: (() -> Unit)? = null) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Text(
-            message,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            onRetry?.let { retry -> TextButton(onClick = retry) { Text("重试") } }
+        }
     }
 }
