@@ -7,16 +7,18 @@ import kotlinx.coroutines.test.runTest
 class ConversationCapsuleCommitCoordinatorTest {
     @Test
     fun noAttachmentsPersistsAndReturnsCommitted() = runTest {
-        var persisted = false
-        val result = ConversationCapsuleCommitCoordinator.commit(capsule(null)) { persisted = true }
-        assertEquals(true, persisted)
+        val events = mutableListOf<String>()
+        val result = ConversationCapsuleCommitCoordinator.commit(capsule(null)) { events += "persist" }
+        assertEquals(listOf("persist"), events)
         assertEquals(ConversationCapsuleCommitResult.Committed, result)
     }
 
     @Test
-    fun saveSuccessCommitsStagedFiles() = runTest {
-        val staged = RecordingStagedFiles()
-        val result = ConversationCapsuleCommitCoordinator.commit(capsule(staged)) {}
+    fun commitsAttachmentsBeforePersistingReferences() = runTest {
+        val events = mutableListOf<String>()
+        val staged = RecordingStagedFiles(events)
+        val result = ConversationCapsuleCommitCoordinator.commit(capsule(staged)) { events += "persist" }
+        assertEquals(listOf("commit", "persist"), events)
         assertEquals(1, staged.commits)
         assertEquals(0, staged.rollbacks)
         assertEquals(ConversationCapsuleCommitResult.Committed, result)
@@ -26,7 +28,7 @@ class ConversationCapsuleCommitCoordinatorTest {
     fun saveFailureRollsBackAndReportsRollbackFailureSafely() = runTest {
         val staged = RecordingStagedFiles(failRollback = true)
         val result = ConversationCapsuleCommitCoordinator.commit(capsule(staged)) { error("save failed") }
-        assertEquals(0, staged.commits)
+        assertEquals(1, staged.commits)
         assertEquals(1, staged.rollbacks)
         assertEquals(ConversationCapsuleCommitResult.PersistenceFailed(rollbackFailed = true), result)
     }
@@ -61,6 +63,7 @@ class ConversationCapsuleCommitCoordinatorTest {
     )
 
     private class RecordingStagedFiles(
+        private val events: MutableList<String> = mutableListOf(),
         private val failCommit: Boolean = false,
         private val failRollback: Boolean = false,
     ) : ConversationCapsuleStagedFiles {
@@ -69,10 +72,12 @@ class ConversationCapsuleCommitCoordinatorTest {
         var rollbacks = 0
         override suspend fun commit() {
             commits++
+            events += "commit"
             if (failCommit) error("commit failed")
         }
         override suspend fun rollback() {
             rollbacks++
+            events += "rollback"
             if (failRollback) error("rollback failed")
         }
     }

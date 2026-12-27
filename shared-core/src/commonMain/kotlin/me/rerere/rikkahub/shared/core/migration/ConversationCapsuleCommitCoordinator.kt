@@ -15,15 +15,6 @@ object ConversationCapsuleCommitCoordinator {
         persist: suspend (ImportedOriginalConversation) -> Unit,
     ): ConversationCapsuleCommitResult {
         try {
-            persist(capsule.conversation)
-        } catch (cancelled: CancellationException) {
-            rollback(capsule.stagedFiles)
-            throw cancelled
-        } catch (_: Exception) {
-            return ConversationCapsuleCommitResult.PersistenceFailed(rollback(capsule.stagedFiles))
-        }
-
-        try {
             capsule.stagedFiles?.commit()
         } catch (cancelled: CancellationException) {
             rollback(capsule.stagedFiles)
@@ -31,6 +22,15 @@ object ConversationCapsuleCommitCoordinator {
         } catch (_: Exception) {
             rollback(capsule.stagedFiles)
             return ConversationCapsuleCommitResult.AttachmentCommitFailed
+        }
+
+        try {
+            persist(capsule.conversation)
+        } catch (cancelled: CancellationException) {
+            rollback(capsule.stagedFiles)
+            throw cancelled
+        } catch (_: Exception) {
+            return ConversationCapsuleCommitResult.PersistenceFailed(rollback(capsule.stagedFiles))
         }
         return ConversationCapsuleCommitResult.Committed
     }
