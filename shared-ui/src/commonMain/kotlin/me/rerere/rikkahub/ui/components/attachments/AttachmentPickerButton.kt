@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 @Composable
 expect fun AttachmentPickerButton(
     onAttachmentPicked: (PickedAttachment) -> Unit,
+    onError: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 )

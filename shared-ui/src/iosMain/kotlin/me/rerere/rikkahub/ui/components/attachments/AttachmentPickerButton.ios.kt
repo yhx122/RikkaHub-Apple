@@ -27,10 +27,12 @@ import platform.darwin.NSObject
 @Composable
 actual fun AttachmentPickerButton(
     onAttachmentPicked: (PickedAttachment) -> Unit,
+    onError: (String) -> Unit,
     modifier: Modifier,
     enabled: Boolean,
 ) {
     val callback by rememberUpdatedState(onAttachmentPicked)
+    val errorCallback by rememberUpdatedState(onError)
     var activeDelegate by remember { mutableStateOf<PickerDelegate?>(null) }
     Button(
         enabled = enabled,
@@ -43,7 +45,18 @@ actual fun AttachmentPickerButton(
             picker.allowsMultipleSelection = true
             val delegate = PickerDelegate(
                 onPicked = { urls ->
-                    urls.forEach { url -> copyIntoPrivateStorage(url)?.let(callback) }
+                    var copiedCount = 0
+                    var failedCount = 0
+                    urls.forEach { url ->
+                        val copied = copyIntoPrivateStorage(url)
+                        if (copied == null) {
+                            failedCount++
+                        } else {
+                            copiedCount++
+                            callback(copied)
+                        }
+                    }
+                    if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
                 },
                 clear = { activeDelegate = null },
             )
@@ -100,14 +113,19 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
             .takeIf { it.isNotBlank() && it.length <= 16 && it.all(Char::isLetterOrDigit) }
         val storedName = NSUUID().UUIDString.lowercase() + extension?.let { ".$it" }.orEmpty()
         val destination = "$folder/$storedName"
-        check(manager.copyItemAtPath(sourcePath, toPath = destination, error = null)) {
-            "Could not copy selected document into app storage"
+        try {
+            check(manager.copyItemAtPath(sourcePath, toPath = destination, error = null)) {
+                "Could not copy selected document into app storage"
+            }
+            PickedAttachment(
+                uri = NSURL.fileURLWithPath(destination).absoluteString.orEmpty(),
+                fileName = fileName,
+                mimeType = mimeTypeForExtension(extension),
+            )
+        } catch (failure: Exception) {
+            if (manager.fileExistsAtPath(destination)) manager.removeItemAtPath(destination, error = null)
+            throw failure
         }
-        PickedAttachment(
-            uri = NSURL.fileURLWithPath(destination).absoluteString.orEmpty(),
-            fileName = fileName,
-            mimeType = mimeTypeForExtension(extension),
-        )
     } finally {
         if (startedAccess) source.stopAccessingSecurityScopedResource()
     }
@@ -132,3 +150,10 @@ private fun mimeTypeForExtension(extension: String?): String = when (extension?.
     "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else -> "application/octet-stream"
 }
+
+private fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
+    if (copiedCount == 0) {
+        "所选附件未能读取或复制到应用存储。请检查文件访问权限和设备空间后重试。"
+    } else {
+        "$failedCount 个附件未能读取或复制；已添加的附件已保留。请检查设备空间或重新选择失败文件。"
+    }

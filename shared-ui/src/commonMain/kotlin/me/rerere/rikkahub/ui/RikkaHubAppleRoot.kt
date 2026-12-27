@@ -968,6 +968,7 @@ private fun ChatPanel(
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
     var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
+    var attachmentPickerError by remember(chatId) { mutableStateOf<String?>(null) }
     val cleanupStagedAttachment = rememberStagedAttachmentCleaner()
     val pendingOwner = remember(chatId) { ComposerStagedAttachmentOwner() }
     SideEffect { pendingOwner.pending = pendingAttachments }
@@ -1072,6 +1073,7 @@ private fun ChatPanel(
                 }
             }
         }
+        attachmentPickerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
@@ -1080,8 +1082,10 @@ private fun ChatPanel(
             AttachmentPickerButton(
                 enabled = !snapshot.isGenerating && !conversationLoadFailed,
                 onAttachmentPicked = { attachment ->
+                    attachmentPickerError = null
                     pendingAttachments = pendingAttachments + attachment
                 },
+                onError = { attachmentPickerError = it },
             )
             SpeechInputButton(
                 baseText = draft,
