@@ -74,9 +74,9 @@ fun AssistantProfilesPanel(
             return
         }
         saving = true
-        val success = if (creatingId != null) {
-            val created = repository.create(normalized)
-            if (created) repository.select(creatingId!!) else false
+        val creating = creatingId
+        val success = if (creating != null) {
+            repository.create(normalized)
         } else {
             val id = catalog?.currentAssistantId
             val patch = AssistantConfigEditorState.from(normalized).toPatchOrNull()?.let { value ->
@@ -89,8 +89,10 @@ fun AssistantProfilesPanel(
             status = if (creatingId != null) "无法创建助手；ID 可能重复或存储失败。" else "助手未保存；请检查设置或设备存储。"
             return
         }
+        val selected = creating == null || repository.select(creating)
         creatingId = null
         refreshAfterWrite()
+        if (!selected) status = "助手已创建，但当前选择未能切换。"
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
