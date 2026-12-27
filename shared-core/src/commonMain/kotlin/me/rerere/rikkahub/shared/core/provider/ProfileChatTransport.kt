@@ -6,6 +6,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 
 /** Resolve the conversation's provider before looking up any credentials. */
 class ProfileChatTransport(
@@ -28,6 +29,8 @@ class ProfileChatTransport(
         val profile = profiles.profiles.singleOrNull { it.id == id }
             ?: error("Conversation provider is unavailable")
         val tools = toolDefinitions(conversation, messages)
+        val oauthToken = if (profile.oauth != null) vault.getSecret(profile.id, OAuthCredentialVaultStore.ACCESS_TOKEN)?.takeIf(String::isNotBlank) else null
+        val apiKey = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)?.takeIf(String::isNotBlank)
         return when (profile.protocol) {
             ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI ->
                 NativeChatTransport(
@@ -40,13 +43,14 @@ class ProfileChatTransport(
                     temperature = conversation.config?.temperature,
                     topP = conversation.config?.topP,
                     maxTokens = conversation.config?.maxTokens,
+                    oauthAccessToken = oauthToken,
                     imageResolver = imageResolver,
                     documentResolver = documentResolver,
                 ).stream(conversation, messages)
             ProviderProtocol.OPENAI -> openAi.stream(
                 OpenAiCompatibleRequest(
                     baseUrl = profile.baseUrl,
-                    apiKey = vault.getSecret(profile.id, "apiKey"),
+                    apiKey = oauthToken ?: apiKey,
                     model = profile.modelId,
                     messages = messages,
                     temperature = conversation.config?.temperature,

@@ -8,6 +8,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -66,6 +67,25 @@ class OpenAiCompatibleModelDiscoveryTest {
         }
         assertEquals(ModelDiscoveryProblem.NETWORK_UNAVAILABLE, error.problem)
         assertFalse(error.message.orEmpty().contains(privateDetail))
+        client.close()
+    }
+
+    @Test
+    fun oauthProfileUsesBearerTokenInsteadOfApiKey() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer oauth-access", request.headers[HttpHeaders.Authorization])
+            assertEquals(null, request.headers["x-api-key"])
+            respond("""{"data":[{"id":"model"}]}""")
+        })
+        val profile = profile().copy(
+            baseUrl = "https://example.test",
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val vault = FakeVault(mapOf(
+            "apiKey" to "api-secret",
+            me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.ACCESS_TOKEN to "oauth-access",
+        ))
+        assertEquals("model", OpenAiCompatibleModelDiscovery(client, vault).discover(profile).single().id)
         client.close()
     }
 

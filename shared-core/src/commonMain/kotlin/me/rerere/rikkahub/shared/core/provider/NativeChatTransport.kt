@@ -30,6 +30,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 
 /** Anthropic Messages and Gemini generateContent SSE adapter for profiles using native APIs. */
 class NativeChatTransport(
@@ -45,11 +46,15 @@ class NativeChatTransport(
     private val temperature: Double? = null,
     private val topP: Double? = null,
     private val maxTokens: Int? = null,
+    private val oauthAccessToken: String? = null,
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
         if (profile.modelId.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
         val key = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)
+        val bearerToken = oauthAccessToken ?: if (profile.oauth != null) {
+            vault.getSecret(profile.id, OAuthCredentialVaultStore.ACCESS_TOKEN)?.takeIf(String::isNotBlank)
+        } else null
         val base = profile.baseUrl.trim().trimEnd('/')
         require(base.startsWith("https://") || base.startsWith("http://")) { "Base URL must use HTTP or HTTPS" }
         val anthropic = profile.protocol == ProviderProtocol.ANTHROPIC
@@ -69,7 +74,8 @@ class NativeChatTransport(
         client.preparePost(endpoint) {
             contentType(ContentType.Application.Json)
             if (anthropic) {
-                key?.takeIf(String::isNotBlank)?.let { header("x-api-key", it) }
+                if (bearerToken != null) header(HttpHeaders.Authorization, "Bearer $bearerToken")
+                else key?.takeIf(String::isNotBlank)?.let { header("x-api-key", it) }
                 header("anthropic-version", "2023-06-01")
             } else {
                 key?.takeIf(String::isNotBlank)?.let { header("x-goog-api-key", it) }
