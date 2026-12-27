@@ -58,6 +58,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
 import me.rerere.rikkahub.shared.core.provider.ProfileChatTransport
 import me.rerere.rikkahub.shared.core.chat.ConversationSnapshotStore
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
+import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
@@ -73,6 +74,8 @@ import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalImageRe
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalDocumentResolver
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
+import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
+import me.rerere.rikkahub.ui.components.ai.withReasoningLevel
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -102,6 +105,7 @@ fun RikkaHubAppleRoot(
         mutableStateOf(initialConversation.config?.providerId ?: catalog.activeProfileId)
     }
     val profile = catalog.profiles.firstOrNull { it.id == activeProfileId }
+    var saving by remember { mutableStateOf(false) }
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
     val scope = rememberCoroutineScope()
@@ -117,7 +121,10 @@ fun RikkaHubAppleRoot(
     }
     val session = remember(initialConversation.id, transport) { StreamingChatSession(initialConversation, scope, transport) }
     LaunchedEffect(session, profile) {
-        session.updateConfig(profile?.toConversationConfig() ?: initialConversation.config)
+        val currentLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel
+            ?: initialConversation.config?.effectiveReasoningLevel
+            ?: ReasoningLevel.AUTO
+        session.updateConfig(profile?.toConversationConfig(currentLevel) ?: initialConversation.config)
     }
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
     val selectProfile: (String?) -> Boolean = { id ->
@@ -126,7 +133,8 @@ fun RikkaHubAppleRoot(
             if (profileRepository.save(next)) {
                 catalog = next
                 activeProfileId = id
-                session.updateConfig(next.profiles.firstOrNull { it.id == id }?.toConversationConfig() ?: initialConversation.config)
+                val reasoningLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO
+                session.updateConfig(next.profiles.firstOrNull { it.id == id }?.toConversationConfig(reasoningLevel) ?: initialConversation.config)
                 true
             } else false
         } else false
@@ -134,14 +142,23 @@ fun RikkaHubAppleRoot(
     val saveCatalog: (ProviderProfileCatalog) -> Unit = { next ->
         catalog = next
         activeProfileId = next.activeProfileId
-        session.updateConfig(next.profiles.firstOrNull { it.id == next.activeProfileId }?.toConversationConfig() ?: initialConversation.config)
+        val reasoningLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO
+        session.updateConfig(next.profiles.firstOrNull { it.id == next.activeProfileId }?.toConversationConfig(reasoningLevel) ?: initialConversation.config)
+    }
+    val updateReasoningLevel: (ReasoningLevel) -> Unit = { level ->
+        val state = session.snapshot.value
+        if (!saving && !state.isGenerating && !conversationLoad.isFailure) {
+            val currentConfig = state.conversation.config
+                ?: profile?.toConversationConfig()
+                ?: ConversationConfig(providerId = activeProfileId)
+            session.updateConfig(currentConfig.withReasoningLevel(level))
+        }
     }
 
     val writer = remember(conversationRepository) { Mutex() }
     val latestLibrary = rememberUpdatedState(library)
     var persistenceFailed by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
         runCatching { conversationRepository.save(next) }.getOrDefault(false)
@@ -243,7 +260,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, updateDraft) { historyOpen = true }
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, updateDraft, updateReasoningLevel) { historyOpen = true }
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -259,7 +276,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, updateDraft) { historyOpen = true }
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, updateDraft, updateReasoningLevel) { historyOpen = true }
                     }
                 }
             }
@@ -279,8 +296,8 @@ private fun ProviderProtocol.defaultEndpoint() = when (this) {
     ProviderProtocol.GEMINI -> "https://generativelanguage.googleapis.com"
 }
 
-private fun OpenAiCompatibleProfile.toConversationConfig() =
-    ConversationConfig(providerId = id, modelId = modelId, modelNameSnapshot = modelId)
+private fun OpenAiCompatibleProfile.toConversationConfig(reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO) =
+    ConversationConfig(providerId = id, modelId = modelId, modelNameSnapshot = modelId, reasoningLevel = reasoningLevel)
 
 @Composable
 private fun Header(darkTheme: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -428,7 +445,9 @@ private fun ChatPanel(
     draft: String,
     conversationLoadFailed: Boolean,
     persistenceFailed: Boolean,
+    saving: Boolean,
     onDraftChange: (String, String) -> Unit,
+    onReasoningLevelChange: (ReasoningLevel) -> Unit,
     onHistory: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
@@ -447,6 +466,11 @@ private fun ChatPanel(
                 TextButton(enabled = profile != null && !conversationLoadFailed, onClick = { session.regenerateLastAnswer() }) { Text("重新生成") }
             }
         }
+        ReasoningLevelPicker(
+            level = snapshot.conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
+            enabled = !snapshot.isGenerating && !saving && !conversationLoadFailed,
+            onSelected = onReasoningLevelChange,
+        )
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (snapshot.conversation.selectedMessages.isEmpty()) {
                 item { Text("通过已配置的模型提供方发送真实 API 请求。", modifier = Modifier.padding(16.dp)) }
