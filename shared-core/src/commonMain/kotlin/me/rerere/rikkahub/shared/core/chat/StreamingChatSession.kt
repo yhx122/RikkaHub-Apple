@@ -124,6 +124,33 @@ class StreamingChatSession(
         }
     }
 
+    /**
+     * Edits the selected final user message as a new alternative and streams a new answer at the
+     * existing following assistant node. Earlier nodes and both prior alternatives remain intact.
+     */
+    fun editLastUserMessage(parts: List<ChatPart>): Job? {
+        if (parts.isEmpty() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return null
+        val current = mutableSnapshot.value.conversation
+        if (current.nodes.size < 2) return null
+        val userNode = current.nodes[current.nodes.lastIndex - 1]
+        val answerNode = current.nodes.last()
+        if (userNode.selected?.role != ChatRole.USER || answerNode.selected?.role != ChatRole.ASSISTANT) return null
+        if (!generationMutex.tryLock()) return null
+        return launchGeneration {
+            val now = nowMillis()
+            val editedUser = ChatMessage(role = ChatRole.USER, parts = parts, createdAtEpochMillis = now)
+            val updatedUser = current.upsert(userNode.id, editedUser, now)
+            val assistant = newAssistantMessage(updatedUser, now)
+            val updated = updatedUser.upsert(answerNode.id, assistant, now)
+            PreparedGeneration(
+                updated,
+                answerNode.id,
+                assistant,
+                withSystemPrompt(updated, updated.selectedMessages.dropLast(1), now),
+            )
+        }
+    }
+
     /** Cancels the active request; the partial answer is kept in conversation history. */
     fun stop() {
         activeGeneration?.cancel()

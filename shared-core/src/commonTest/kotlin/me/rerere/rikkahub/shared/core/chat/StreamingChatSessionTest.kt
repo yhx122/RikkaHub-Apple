@@ -164,6 +164,93 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun editLastUserMessagePreservesBranchesAndStreamsWithEditedContext() = runTest {
+        val contextReply = ChatMessage("context", ChatRole.ASSISTANT, listOf(ChatPart.Text("earlier context")), 1)
+        val oldUser = ChatMessage("old-user", ChatRole.USER, listOf(ChatPart.Text("old question")), 2)
+        val userAlternative = ChatMessage("other-user", ChatRole.USER, listOf(ChatPart.Text("other question")), 3)
+        val oldAnswer = ChatMessage("old-answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("old answer")), 4)
+        val answerAlternative = ChatMessage("other-answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("other answer")), 5)
+        val conversation = ChatConversation(
+            id = "conversation",
+            assistantId = "assistant",
+            nodes = listOf(
+                MessageNode("context-node", listOf(contextReply)),
+                MessageNode("user-node", listOf(oldUser, userAlternative), selectedIndex = 0),
+                MessageNode("answer-node", listOf(oldAnswer, answerAlternative), selectedIndex = 0),
+            ),
+            createdAtEpochMillis = 1,
+        )
+        var contextSeen: List<ChatMessage>? = null
+        var nextId = 0
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                contextSeen = messages
+                flow { emit(ChatStreamEvent.TextDelta("new answer")) }
+            },
+            nowMillis = { 10 },
+            newId = { "edited-${nextId++}" },
+        )
+
+        session.editLastUserMessage(listOf(ChatPart.Text("edited prompt")))!!.join()
+
+        val updated = session.snapshot.value.conversation
+        val userNode = updated.nodes[1]
+        val answerNode = updated.nodes[2]
+        assertEquals(listOf("earlier context", "edited prompt"), contextSeen?.map(ChatMessage::textContent))
+        assertEquals(3, updated.nodes.size)
+        assertEquals(3, userNode.alternatives.size)
+        assertEquals(2, userNode.selectedIndex)
+        assertEquals("edited prompt", userNode.selected?.textContent())
+        assertEquals("old question", userNode.alternatives.first().textContent())
+        assertEquals(3, answerNode.alternatives.size)
+        assertEquals(2, answerNode.selectedIndex)
+        assertEquals("new answer", answerNode.selected?.textContent())
+        assertEquals("old answer", answerNode.alternatives.first().textContent())
+    }
+
+    @Test
+    fun editLastUserMessageRejectsEmptyPartsInvalidTailAndActiveGeneration() = runTest {
+        val user = ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("question")), 1)
+        val answer = ChatMessage("answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 2)
+        fun session(conversation: ChatConversation, transport: ChatStreamTransport = ChatStreamTransport { _, _ -> flow { } }) =
+            StreamingChatSession(conversation, backgroundScope, transport)
+
+        val valid = session(
+            ChatConversation(
+                id = "valid",
+                assistantId = "assistant",
+                nodes = listOf(MessageNode("user-node", listOf(user)), MessageNode("answer-node", listOf(answer))),
+                createdAtEpochMillis = 1,
+            ),
+        )
+        assertNull(valid.editLastUserMessage(emptyList()))
+
+        val invalidTail = session(
+            ChatConversation(
+                id = "invalid-tail",
+                assistantId = "assistant",
+                nodes = listOf(MessageNode("answer-node", listOf(answer)), MessageNode("user-node", listOf(user))),
+                createdAtEpochMillis = 1,
+            ),
+        )
+        assertNull(invalidTail.editLastUserMessage(listOf(ChatPart.Text("edited"))))
+
+        val busy = session(
+            ChatConversation("busy", "assistant", createdAtEpochMillis = 1),
+            ChatStreamTransport { _, _ -> flow { awaitCancellation() } },
+        )
+        val generation = busy.send(listOf(ChatPart.Text("question")))
+        runCurrent()
+        val activeGeneration = assertNotNull(generation)
+        assertTrue(busy.snapshot.value.isGenerating)
+        assertNull(busy.editLastUserMessage(listOf(ChatPart.Text("edited"))))
+        busy.stop()
+        activeGeneration.join()
+    }
+
+    @Test
     fun stopKeepsThePartialAnswerAndClearsGeneratingState() = runTest {
         val transport = ChatStreamTransport { _, _ ->
             flow {
