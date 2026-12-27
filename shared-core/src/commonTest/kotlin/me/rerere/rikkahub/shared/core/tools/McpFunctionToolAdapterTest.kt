@@ -21,7 +21,12 @@ class McpFunctionToolAdapterTest {
             session = object : McpSessionBoundary {
                 override suspend fun listTools(serverId: String) = listOf(
                     McpRemoteTool("disabled", inputSchemaJson = "{}", enabled = false),
-                    McpRemoteTool("search", "Search records", """{"type":"object","properties":{"query":{"type":"string"}}}""", requiresApproval = true),
+                    McpRemoteTool(
+                        "search",
+                        "Search records",
+                        """{"type":"object","properties":{"query":{"${'$'}ref":"#/${'$'}defs/Query"}},"required":["query"],"${'$'}defs":{"Query":{"type":"string","minLength":1}}}""",
+                        requiresApproval = true,
+                    ),
                 )
 
                 override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
@@ -39,6 +44,10 @@ class McpFunctionToolAdapterTest {
 
         val registry = adapter.createRegistry(listOf("server-a"))
         assertEquals(listOf("mcp_0"), registry.definitions.map { it.name })
+        val schema = registry.definitions.single().parametersJson
+        assertFalse(schema.contains("\$ref"))
+        assertFalse(schema.contains("\$defs"))
+        assertTrue(schema.contains("minLength"))
         val result = registry.execute(ChatPart.Tool("call-1", "mcp_0", """{"query":"hello"}"""))
         assertTrue(result is ToolExecutionResult.Success)
         assertEquals("server-a", routedServer)

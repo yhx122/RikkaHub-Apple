@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -48,8 +51,9 @@ class McpFunctionToolAdapter(
             require(serverId.isNotBlank()) { "MCP server ID is required" }
             session.listTools(serverId).filter(McpRemoteTool::enabled).forEach { remote ->
                 require(remote.name.isNotBlank()) { "MCP tool name is required" }
-                val schema = runCatching { json.parseToJsonElement(remote.inputSchemaJson).jsonObject }
+                val sourceSchema = runCatching { json.parseToJsonElement(remote.inputSchemaJson).jsonObject }
                     .getOrElse { throw IllegalArgumentException("MCP tool schema is invalid") }
+                val schema = inlineMcpSchema(sourceSchema)
                 val alias = "mcp_${registered.size}"
                 registered += RegisteredFunctionTool(
                     definition = OpenAiToolDefinition(alias, remote.description, json.encodeToString(JsonObject.serializer(), schema)),
@@ -79,5 +83,57 @@ class McpFunctionToolAdapter(
             }
         }
         return FunctionToolRegistry(registered, json)
+    }
+}
+
+private const val MCP_SCHEMA_REF = "\$ref"
+
+private val MCP_SCHEMA_CHILD_KEYS = setOf(
+    "items", "prefixItems", "additionalItems", "unevaluatedItems", "contains",
+    "additionalProperties", "unevaluatedProperties", "propertyNames", "allOf", "anyOf", "oneOf", "not",
+    "if", "then", "else", "contentSchema",
+)
+
+private val MCP_SCHEMA_MAP_KEYS = setOf("properties", "patternProperties", "dependentSchemas", "\$defs", "definitions")
+
+/** Expands local JSON Pointer refs like Android `McpToolSchema.toSchema()` before provider routing. */
+private fun inlineMcpSchema(root: JsonObject): JsonObject {
+    val expanded = inlineMcpSchemaObject(root, root, emptySet())
+    return JsonObject(expanded.filterKeys { it != "\$defs" && it != "definitions" })
+}
+
+private fun inlineMcpSchemaObject(schema: JsonObject, root: JsonObject, resolving: Set<String>): JsonObject {
+    val ref = (schema[MCP_SCHEMA_REF] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    val siblings = (if (ref != null) schema - MCP_SCHEMA_REF else schema).mapValues { (key, value) ->
+        when {
+            key in MCP_SCHEMA_CHILD_KEYS && value is JsonArray -> JsonArray(value.map { inlineMcpSchemaElement(it, root, resolving) })
+            key in MCP_SCHEMA_CHILD_KEYS -> inlineMcpSchemaElement(value, root, resolving)
+            key in MCP_SCHEMA_MAP_KEYS && value is JsonObject -> JsonObject(value.mapValues { (_, nested) -> inlineMcpSchemaElement(nested, root, resolving) })
+            else -> value
+        }
+    }
+    if (ref == null) return JsonObject(siblings)
+    val target = resolveMcpPointer(root, ref) as? JsonObject
+    val targetFields = when {
+        target == null -> emptyMap()
+        ref in resolving -> target.filterKeys { it == "type" }
+        else -> inlineMcpSchemaObject(target, root, resolving + ref)
+    }
+    return JsonObject(targetFields + siblings)
+}
+
+private fun inlineMcpSchemaElement(element: JsonElement, root: JsonObject, resolving: Set<String>): JsonElement =
+    if (element is JsonObject) inlineMcpSchemaObject(element, root, resolving) else element
+
+private fun resolveMcpPointer(root: JsonObject, ref: String): JsonElement? {
+    if (!ref.startsWith("#")) return null
+    val tokens = ref.removePrefix("#").split("/").drop(1)
+        .map { it.replace("~1", "/").replace("~0", "~") }
+    return tokens.fold<JsonElement, JsonElement?>(root) { current, token ->
+        when (current) {
+            is JsonObject -> current[token]
+            is JsonArray -> token.toIntOrNull()?.let(current::getOrNull)
+            else -> null
+        }
     }
 }
