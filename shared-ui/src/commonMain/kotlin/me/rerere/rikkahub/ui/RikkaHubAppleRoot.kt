@@ -581,7 +581,9 @@ private fun ProviderPanel(
                             label = { Text("Header 值") },
                             supportingText = {
                                 Text(
-                                    if (header.hasStoredValue && header.originalName.equals(header.name.trim(), ignoreCase = true)) {
+                                    if (header.hasStoredValue &&
+                                        header.originalName?.equals(header.name.trim(), ignoreCase = true) == true
+                                    ) {
                                         "已保存到 Keychain；留空保留现有值"
                                     } else {
                                         "值只保存到 Keychain"

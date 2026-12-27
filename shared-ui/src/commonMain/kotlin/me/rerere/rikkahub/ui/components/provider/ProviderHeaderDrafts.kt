@@ -32,9 +32,10 @@ fun validateProviderHeaderDrafts(drafts: List<ProviderHeaderDraft>): ProviderHea
         if (draft.value.any { it == '\r' || it == '\n' || it == '\u0000' }) {
             return ProviderHeaderValidation.Invalid("Header 值包含不允许的控制字符。")
         }
-        val persistedName = if (draft.value.isBlank() && draft.hasStoredValue &&
-            draft.originalName?.equals(trimmedName, ignoreCase = true) == true
-        ) draft.originalName else trimmedName
+        val originalName = draft.originalName
+        val preservesStoredValue = draft.value.isBlank() && draft.hasStoredValue &&
+            originalName?.equals(trimmedName, ignoreCase = true) == true
+        val persistedName = if (preservesStoredValue) originalName!! else trimmedName
         if (!normalizedNames.add(persistedName.lowercase())) {
             return ProviderHeaderValidation.Invalid("Header 名称不能重复。")
         }
