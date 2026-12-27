@@ -37,7 +37,7 @@ class ConversationHistoryListTest {
         val sections = conversationHistorySections(conversations, nowEpochMillis = 1_704_240_000_000L, timeZone = TimeZone.UTC)
 
         assertEquals(listOf("pin-new", "pin-old"), sections[0].conversations.map { it.id })
-        assertEquals(listOf("1月2日", "1月1日"), sections.drop(1).map { it.label })
+        assertEquals(listOf("昨天", "1月1日"), sections.drop(1).map { it.label })
         assertEquals("day-new", sections[1].conversations.single().id)
     }
 
