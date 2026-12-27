@@ -7,3 +7,18 @@ internal fun isLocalAttachmentFileUri(uri: String): Boolean =
 /** Media playback accepts only plain local file URLs, without URL decorations. */
 internal fun isSupportedLocalMediaUri(uri: String): Boolean =
     isLocalAttachmentFileUri(uri) && '?' !in uri && '#' !in uri && !uri.contains("\\")
+
+internal enum class DocumentAttachmentActionFailure {
+    FileUnavailable,
+    NoCompatibleViewer,
+    ShareInterfaceUnavailable,
+}
+
+internal fun documentAttachmentActionFailureMessage(failure: DocumentAttachmentActionFailure): String = when (failure) {
+    DocumentAttachmentActionFailure.FileUnavailable ->
+        "附件文件不可用或已超出应用存储范围，请重新添加或导入附件后重试。"
+    DocumentAttachmentActionFailure.NoCompatibleViewer ->
+        "设备没有可打开此附件的应用，请安装兼容应用后重试。"
+    DocumentAttachmentActionFailure.ShareInterfaceUnavailable ->
+        "系统分享面板暂不可用，请关闭其他弹窗后重试。"
+}

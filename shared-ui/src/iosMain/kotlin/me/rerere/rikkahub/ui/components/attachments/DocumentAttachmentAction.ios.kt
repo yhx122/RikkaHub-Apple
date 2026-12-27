@@ -22,9 +22,10 @@ import platform.CoreGraphics.CGRectMake
 
 @Composable
 actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Modifier) {
-    var failed by remember(uri) { mutableStateOf(false) }
+    var failure by remember(uri) { mutableStateOf<DocumentAttachmentActionFailure?>(null) }
     TextButton(onClick = {
-        failed = runCatching {
+        var validatedAttachment = false
+        failure = try {
             require(isLocalAttachmentFileUri(uri))
             val url = NSURL.URLWithString(uri) ?: error("Invalid attachment URI")
             require(url.isFileURL())
@@ -33,6 +34,7 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
                 .firstOrNull() as? String ?: error("Application Support unavailable")
             val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
             require(roots.any { path.startsWith("$it/") } && NSFileManager.defaultManager.fileExistsAtPath(path))
+            validatedAttachment = true
             val presenter = topPresenter() ?: error("No view controller available")
             val activity = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
             activity.popoverPresentationController()?.let { popover ->
@@ -40,11 +42,17 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
                 popover.sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
             }
             presenter.presentViewController(activity, animated = true, completion = null)
-        }.isFailure
+            null
+        } catch (_: Exception) {
+            if (validatedAttachment) DocumentAttachmentActionFailure.ShareInterfaceUnavailable
+            else DocumentAttachmentActionFailure.FileUnavailable
+        }
     }, modifier = modifier) { Text("分享：$fileName") }
-    if (failed) androidx.compose.material3.AlertDialog(onDismissRequest = { failed = false },
-        title = { Text("无法分享附件") }, text = { Text("附件不存在，或不在应用附件目录中。") },
-        confirmButton = { TextButton(onClick = { failed = false }) { Text("关闭") } })
+    failure?.let { reason ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { failure = null },
+            title = { Text("无法分享附件") }, text = { Text(documentAttachmentActionFailureMessage(reason)) },
+            confirmButton = { TextButton(onClick = { failure = null }) { Text("关闭") } })
+    }
 }
 
 private fun topPresenter(): UIViewController? {

@@ -21,4 +21,20 @@ class AttachmentOpenPolicyTest {
         assertFalse(isSupportedLocalMediaUri("file:///private/app/Attachments/clip.mp4?token=x"))
         assertFalse(isSupportedLocalMediaUri("file:///private/app/Attachments/clip.mp4#fragment"))
     }
+
+    @Test
+    fun documentActionFailureMessagesDistinguishMissingViewerFromUnavailableFile() {
+        assertTrue(
+            documentAttachmentActionFailureMessage(DocumentAttachmentActionFailure.NoCompatibleViewer)
+                .contains("安装兼容应用"),
+        )
+        assertTrue(
+            documentAttachmentActionFailureMessage(DocumentAttachmentActionFailure.ShareInterfaceUnavailable)
+                .contains("关闭其他弹窗"),
+        )
+        assertTrue(
+            documentAttachmentActionFailureMessage(DocumentAttachmentActionFailure.FileUnavailable)
+                .contains("重新添加或导入附件"),
+        )
+    }
 }
