@@ -88,7 +88,6 @@ object OriginalConversationCapsuleExporter {
                 folderId = conversation.folderId,
                 configJson = conversation.configJson,
                 preview = conversation.preview,
-                unknownFields = conversation.unknownFields,
             ),
             nodes = nodes.sortedBy { it.nodeIndex }.map {
                 NodeRowManifest(it.id, it.conversationId, it.nodeIndex, it.messagesJson, it.selectIndex)
@@ -156,7 +155,6 @@ object OriginalConversationCapsuleExporter {
         val folderId: String,
         val configJson: String,
         val preview: String,
-        val unknownFields: JsonObject = JsonObject(emptyMap()),
     )
 
     @Serializable

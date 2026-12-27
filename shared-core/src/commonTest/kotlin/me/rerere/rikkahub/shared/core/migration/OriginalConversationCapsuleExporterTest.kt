@@ -2,6 +2,7 @@ package me.rerere.rikkahub.shared.core.migration
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.put
 
 class OriginalConversationCapsuleExporterTest {
@@ -32,6 +34,10 @@ class OriginalConversationCapsuleExporterTest {
                 unknownManifestFields,
             ),
         ).capsule
+
+        val exportedConversationFields = Json.parseToJsonElement(exported.manifestJson)
+            .jsonObject.getValue("conversation").jsonObject
+        assertFalse(exportedConversationFields.containsKey("unknownFields"))
 
         val payloadPath = exported.archiveEntries.keys.single()
         assertTrue(payloadPath.startsWith("attachments/"))
@@ -70,7 +76,7 @@ class OriginalConversationCapsuleExporterTest {
         assertEquals(originalRow.folderId, conversation.folderId)
         assertEquals(originalRow.configJson, conversation.configJson)
         assertEquals(originalRow.preview, conversation.preview)
-        assertEquals(true, conversation.unknownFields["futureColumn"]!!.jsonObject["retained"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(originalRow.unknownFields, conversation.unknownFields)
         assertEquals(3, imported.unknownManifestFields["futureManifestField"]!!.jsonObject["revision"]!!.jsonPrimitive.content.toInt())
         assertEquals(1, conversation.nodes.single().selectIndex)
         assertEquals(2, conversation.nodes.single().messages.size)
