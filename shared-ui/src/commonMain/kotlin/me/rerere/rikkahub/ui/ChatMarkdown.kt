@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -37,6 +38,8 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
@@ -57,6 +60,7 @@ import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
+import coil3.compose.AsyncImage
 import org.intellij.markdown.MarkdownElementTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
@@ -74,6 +78,9 @@ import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownCodeBlockLanguage
 import me.rerere.rikkahub.ui.components.richtext.gfmInlineColorSpans
+import me.rerere.rikkahub.ui.components.richtext.markdownImageSource
+import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownImageUri
+import me.rerere.rikkahub.ui.components.richtext.markdownImageFallbackText
 import me.rerere.rikkahub.ui.components.richtext.CitationDecoration
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import ru.wertik.orcex.layout.MathLayoutEngine
@@ -267,6 +274,8 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         )
                     }
                 },
+                image = { model -> ChatMarkdownImage(model.content, model.node) },
+                inlineImage = { model -> ChatMarkdownImage(model.content, model.node) },
                 table = { model ->
                     val clipboard = LocalClipboardManager.current
                     val tableSource = remember(model.content, model.node) { markdownTableSource(model.content, model.node) }
@@ -372,4 +381,22 @@ private fun CopyableMarkdownCode(content: String, language: String?, renderedCod
         }
         renderedCode()
     }
+}
+
+@Composable
+private fun ChatMarkdownImage(content: String, node: org.intellij.markdown.ast.ASTNode) {
+    val source = markdownImageSource(content, node)
+    if (source == null || !isSafeMarkdownImageUri(source.url)) {
+        Text(
+            markdownImageFallbackText(source?.altText.orEmpty()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    AsyncImage(
+        model = source.url,
+        contentDescription = source.altText.takeIf(String::isNotBlank) ?: "Markdown 图片",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).clip(RoundedCornerShape(12.dp)),
+    )
 }
