@@ -64,7 +64,7 @@ class IosSpeechCapture(
         try {
             val audioSession = AVAudioSession.sharedInstance()
             audioSession.setCategory(AVAudioSessionCategoryRecord, mode = AVAudioSessionModeMeasurement, options = 0uL, error = null)
-            audioSession.setActive(true, error = null)
+            audioSession.setActive(active = true, error = null)
             val speechRequest = SFSpeechAudioBufferRecognitionRequest()
             speechRequest.shouldReportPartialResults = true
             request = speechRequest
@@ -79,7 +79,7 @@ class IosSpeechCapture(
                 if (result != null) {
                     val text = result.bestTranscription.formattedString
                     dispatch_async(dispatch_get_main_queue()) {
-                        if (result.isFinal) finishWithText(text) else if (!stopped) onPartial(text)
+                        if (result.isFinal()) finishWithText(text) else if (!stopped) onPartial(text)
                     }
                 }
                 if (error != null && !stopped) fail(error.localizedDescription)
@@ -127,6 +127,6 @@ class IosSpeechCapture(
         task?.cancel()
         task = null
         request = null
-        AVAudioSession.sharedInstance().setActive(false, error = null)
+        AVAudioSession.sharedInstance().setActive(active = false, error = null)
     }
 }

@@ -17,6 +17,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.dataWithContentsOfFile
 
 @Composable
 actual fun rememberPlatformCapsuleAttachmentByteReader(): CapsuleAttachmentByteReader {

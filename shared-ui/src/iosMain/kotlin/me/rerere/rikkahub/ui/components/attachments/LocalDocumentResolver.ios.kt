@@ -15,6 +15,7 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.dataWithContentsOfFile
 
 private const val MAX_DOCUMENT_BYTES = 1024 * 1024
 

@@ -26,6 +26,7 @@ import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
 import platform.UniformTypeIdentifiers.UTTypeItem
+import platform.Foundation.dataWithContentsOfFile
 import platform.darwin.NSObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

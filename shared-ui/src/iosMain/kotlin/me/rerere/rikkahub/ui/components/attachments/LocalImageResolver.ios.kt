@@ -16,6 +16,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.dataWithContentsOfFile
 
 private const val MAX_IMAGE_BYTES = 24 * 1024 * 1024
 
