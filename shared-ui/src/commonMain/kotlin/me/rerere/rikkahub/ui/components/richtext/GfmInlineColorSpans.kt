@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.richtext
 
 import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.MarkdownParser
@@ -16,6 +17,14 @@ internal data class GfmInlineColorSpan(
     val color: RgbaColorCode,
 ) {
     val inlineContentId: String get() = "rikkahub-inline-color-$startOffset-$endOffset"
+}
+
+internal data class GfmTextColorSpan(
+    val startOffset: Int,
+    val endOffset: Int,
+    val color: RgbaColorCode,
+) {
+    val inlineContentId: String get() = "rikkahub-text-color-$startOffset-$endOffset"
 }
 
 internal fun parseMarkdownColorCode(source: String): RgbaColorCode? {
@@ -63,6 +72,78 @@ internal fun gfmInlineColorSpans(markdown: String): List<GfmInlineColorSpan> {
     root.children.forEach(::visit)
     return result
 }
+
+/** Mirrors BetterText text decorations while excluding code spans and fenced code. */
+internal fun gfmTextColorSpans(markdown: String): List<GfmTextColorSpan> {
+    if (markdown.isEmpty()) return emptyList()
+    val root = MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString(markdown)
+    val result = mutableListOf<GfmTextColorSpan>()
+
+    fun visit(node: ASTNode) {
+        if (node.type == MarkdownElementTypes.CODE_SPAN ||
+            node.type == MarkdownElementTypes.CODE_FENCE ||
+            node.type == MarkdownElementTypes.CODE_BLOCK
+        ) return
+        if (node.type == MarkdownTokenTypes.TEXT && !isInsideInlineLink(node)) {
+            val text = markdown.substring(node.startOffset, node.endOffset)
+            findPlainTextColors(text, node.startOffset, markdown).forEach { (start, end, color) ->
+                result += GfmTextColorSpan(node.startOffset + start, node.startOffset + end, color)
+            }
+        }
+        node.children.forEach(::visit)
+    }
+
+    root.children.forEach(::visit)
+    return result
+}
+
+private fun isInsideInlineLink(node: ASTNode): Boolean {
+    var ancestor = node.parent
+    while (ancestor != null) {
+        if (ancestor.type == MarkdownElementTypes.INLINE_LINK) return true
+        ancestor = ancestor.parent
+    }
+    return false
+}
+
+private fun findPlainTextColors(text: String, absoluteStart: Int, markdown: String): List<Triple<Int, Int, RgbaColorCode>> {
+    val result = mutableListOf<Triple<Int, Int, RgbaColorCode>>()
+    var index = 0
+    while (index < text.length) {
+        val start = index
+        val source = when {
+            text[index] == '#' && !isWordOrAmpersand(markdown.getOrNull(absoluteStart + index - 1)) -> {
+                val hexLength = when {
+                    hasHexDigits(text, index + 1, 8) && !isWordCharacter(markdown.getOrNull(absoluteStart + index + 9)) -> 8
+                    hasHexDigits(text, index + 1, 6) && !isWordCharacter(markdown.getOrNull(absoluteStart + index + 7)) -> 6
+                    else -> 0
+                }
+                if (hexLength == 0) null else text.substring(index, index + hexLength + 1)
+            }
+            text.startsWith("rgba(", index, ignoreCase = true) || text.startsWith("rgb(", index, ignoreCase = true) -> {
+                val close = text.indexOf(')', index)
+                if (close < 0 || text.substring(index, close).contains('(')) null else text.substring(index, close + 1)
+            }
+            else -> null
+        }
+        val color = source?.let(::parseMarkdownColorCode)
+        if (source != null && color != null) {
+            result += Triple(start, start + source.length, color)
+            index += source.length
+        } else {
+            index++
+        }
+    }
+    return result
+}
+
+private fun hasHexDigits(text: String, start: Int, count: Int): Boolean =
+    start + count <= text.length && (start until start + count).all { text[it].digitToIntOrNull(16) != null }
+
+private fun isWordOrAmpersand(character: Char?): Boolean = isWordCharacter(character) || character == '&'
+
+private fun isWordCharacter(character: Char?): Boolean = character != null &&
+    (character.isLetterOrDigit() || character == '_')
 
 private val HEX_COLOR = Regex("#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 private val RGB_COLOR = Regex("rgba?\\(\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*,\\s*(\\d{1,3})\\s*(?:,\\s*(\\d*\\.?\\d+)\\s*)?\\)")

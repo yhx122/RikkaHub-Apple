@@ -62,6 +62,7 @@ import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
 import coil3.compose.AsyncImage
 import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
@@ -78,6 +79,7 @@ import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownCodeBlockLanguage
 import me.rerere.rikkahub.ui.components.richtext.gfmInlineColorSpans
+import me.rerere.rikkahub.ui.components.richtext.gfmTextColorSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownImageSource
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownImageUri
 import me.rerere.rikkahub.ui.components.richtext.markdownImageFallbackText
@@ -95,6 +97,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val allMathSpans = remember(content) { gfmMathSpans(content) }
     val citationSpans = remember(content) { gfmCitationSpans(content) }
     val colorCodeSpans = remember(content) { gfmInlineColorSpans(content) }
+    val textColorSpans = remember(content) { gfmTextColorSpans(content) }
     val colorCodesByRange = remember(colorCodeSpans) {
         colorCodeSpans.associateBy { it.startOffset to it.endOffset }
     }
@@ -170,15 +173,17 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val swatchSizeSp = (textFontSize.takeOrElse { 16.sp }.value * 0.85f).sp
     val swatchSizeDp = with(density) { swatchSizeSp.toDp() }
     val swatchMarginDp = swatchSizeDp * 0.15f
-    val colorCodeInlineContent = colorCodeSpans.associate { span ->
+    val swatchesById = colorCodeSpans.associate { it.inlineContentId to it.color } +
+        textColorSpans.associate { it.inlineContentId to it.color }
+    val colorCodeInlineContent = swatchesById.mapValues { (inlineContentId, colorCode) ->
         val color = Color(
-            red = span.color.red / 255f,
-            green = span.color.green / 255f,
-            blue = span.color.blue / 255f,
-            alpha = span.color.alpha / 255f,
+            red = colorCode.red / 255f,
+            green = colorCode.green / 255f,
+            blue = colorCode.blue / 255f,
+            alpha = colorCode.alpha / 255f,
         )
         val placeholderWidth = with(density) { (swatchSizeDp + swatchMarginDp * 2).toSp() }
-        span.inlineContentId to InlineTextContent(
+        InlineTextContent(
             Placeholder(placeholderWidth, swatchSizeSp, PlaceholderVerticalAlign.TextCenter),
         ) {
             Box(
@@ -187,7 +192,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     .size(swatchSizeDp)
                     .background(color, RoundedCornerShape(3.dp))
                     .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
-                    .semantics { contentDescription = span.color.accessibleLabel },
+                    .semantics { contentDescription = colorCode.accessibleLabel },
             )
         }
     }
@@ -220,6 +225,23 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         appendInlineContent(color.inlineContentId, color.color.accessibleLabel)
                     }
                     false
+                } else if (child.type == MarkdownTokenTypes.TEXT) {
+                    val spans = textColorSpans.filter {
+                        it.startOffset >= child.startOffset && it.endOffset <= child.endOffset
+                    }
+                    if (spans.isEmpty()) {
+                        false
+                    } else {
+                        var cursor = child.startOffset
+                        spans.forEach { span ->
+                            append(source.substring(cursor, span.startOffset))
+                            appendInlineContent(span.inlineContentId, span.color.accessibleLabel)
+                            append(source.substring(span.startOffset, span.endOffset))
+                            cursor = span.endOffset
+                        }
+                        append(source.substring(cursor, child.endOffset))
+                        true
+                    }
                 } else {
                     val citation = citationsByRange[child.startOffset to child.endOffset] ?: return@markdownAnnotator false
                     when (val decoration = citation.decoration) {

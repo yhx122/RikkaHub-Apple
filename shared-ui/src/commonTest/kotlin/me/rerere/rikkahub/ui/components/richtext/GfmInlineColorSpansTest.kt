@@ -29,4 +29,14 @@ class GfmInlineColorSpansTest {
         assertEquals(source.indexOf("`#F80`"), spans.single().startOffset)
         assertEquals(RgbaColorCode(255, 136, 0, 255), spans.single().color)
     }
+
+    @Test
+    fun decoratesPlainTextColorsButSkipsIssueLikeEntitiesAndCode() {
+        val source = "Colors #112233 and rgba(10,20,30,0.5); issue #123, A#334455, &#AABBCC; code `#FFFFFF` and ```css\n#ABCDEF\n```."
+
+        val spans = gfmTextColorSpans(source)
+
+        assertEquals(listOf("#112233", "rgba(10,20,30,0.5)"), spans.map { source.substring(it.startOffset, it.endOffset) })
+        assertEquals(listOf(RgbaColorCode(17, 34, 51, 255), RgbaColorCode(10, 20, 30, 128)), spans.map { it.color })
+    }
 }
