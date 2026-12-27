@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -43,7 +44,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
         val client = HttpClient(MockEngine { request ->
             capturedUrl = request.url.toString()
             capturedKey = request.headers["x-api-key"]
-            capturedBody = request.body.toString()
+            capturedBody = (request.body as TextContent).text
             respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
         })
         try {
@@ -99,7 +100,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
 """.trimIndent().replace("\n", "\r\n")
         var capturedBody = ""
         val client = HttpClient(MockEngine { request ->
-            capturedBody = request.body.toString()
+            capturedBody = (request.body as TextContent).text
             respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
         })
         try {
@@ -140,7 +141,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
         val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"id\":\"call-new\",\"name\":\"lookup\",\"args\":{\"city\":\"Paris\"}}}]},\"finishReason\":\"STOP\"}]}\n\n"
         var capturedBody = ""
         val client = HttpClient(MockEngine { request ->
-            capturedBody = request.body.toString()
+            capturedBody = (request.body as TextContent).text
             respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
         })
         try {
