@@ -36,7 +36,7 @@ class OriginalConversationCapsuleZipImporterTest {
     @Test
     fun rejectsTraversalDuplicateMissingManifestAndInflatedByteOverflowWithoutStaging() = runTest {
         val exported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
-            OriginalConversationCapsuleExporter.export(conversation(), listOf(OriginalMessageNodeRow(nodeId, conversationId, 0, "[]", 0)), emptyList()),
+            OriginalConversationCapsuleExporter.export(conversation(), listOf(validEmptyMessageNode()), emptyList()),
         ).capsule
         val validManifest = exported.manifestJson.encodeToByteArray()
         var storeCalled = false
@@ -66,7 +66,7 @@ class OriginalConversationCapsuleZipImporterTest {
     @Test
     fun rejectsArchiveInputAndManifestLimitsWithSanitizedIssues() = runTest {
         val exported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
-            OriginalConversationCapsuleExporter.export(conversation(), listOf(OriginalMessageNodeRow(nodeId, conversationId, 0, "[]", 0)), emptyList()),
+            OriginalConversationCapsuleExporter.export(conversation(), listOf(validEmptyMessageNode()), emptyList()),
         ).capsule
         val bytes = zipOf(mapOf("manifest.json" to exported.manifestJson.encodeToByteArray()))
         val archiveTooLarge = assertIs<OriginalConversationCapsuleImportResult.Invalid>(
@@ -110,6 +110,14 @@ class OriginalConversationCapsuleZipImporterTest {
         folderId = "",
         configJson = "{}",
         preview = "",
+    )
+
+    private fun validEmptyMessageNode() = OriginalMessageNodeRow(
+        id = nodeId,
+        conversationId = conversationId,
+        nodeIndex = 0,
+        messagesJson = """[{"id":"$messageId","role":"user","parts":[]}]""",
+        selectIndex = 0,
     )
 
     private fun stagedFiles(uris: Map<String, String>) = object : ConversationCapsuleStagedFiles {
