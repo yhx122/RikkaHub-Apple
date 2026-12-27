@@ -42,7 +42,11 @@ actual fun CapsuleArchivePickerButton(
             }
         }
     }
-    Button(enabled = enabled, onClick = { picker.launch(arrayOf("*/*")) }, modifier = modifier) {
+    Button(
+        enabled = enabled,
+        onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
+        modifier = modifier,
+    ) {
         Text("选择会话 ZIP")
     }
 }

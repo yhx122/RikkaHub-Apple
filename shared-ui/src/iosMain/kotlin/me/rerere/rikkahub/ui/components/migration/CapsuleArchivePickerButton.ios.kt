@@ -25,7 +25,7 @@ import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
-import platform.UniformTypeIdentifiers.UTTypeItem
+import platform.UniformTypeIdentifiers.UTTypeZipArchive
 import platform.Foundation.dataWithContentsOfFile
 import platform.darwin.NSObject
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +51,7 @@ actual fun CapsuleArchivePickerButton(
                 errorCallback("无法打开系统文件选择器")
                 return@Button
             }
-            val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
+            val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeZipArchive), asCopy = true)
             picker.allowsMultipleSelection = true
             val delegate = CapsulePickerDelegate(
                 onPicked = { urls ->
