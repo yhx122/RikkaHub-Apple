@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui
 
-import androidx.compose.foundation.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -133,7 +133,10 @@ fun RikkaHubAppleRoot(
                             Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Header(darkThemeOverride ?: isSystemInDarkTheme()) { darkThemeOverride = it }
+                            Header(
+                                darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
+                                onToggle = { darkThemeOverride = it },
+                            )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
