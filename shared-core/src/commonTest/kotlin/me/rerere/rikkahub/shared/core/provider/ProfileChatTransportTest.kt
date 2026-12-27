@@ -25,6 +25,52 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun expiredOAuthTokenRefreshesBeforeChatRequest() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "oauth-provider",
+            name = "OAuth Provider",
+            baseUrl = "https://api.test/v1",
+            modelId = "model",
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val values = mutableMapOf(
+            (profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN) to "expired-access",
+            (profile.id to OAuthCredentialVaultStore.EXPIRES_AT) to "1",
+            (profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-token",
+        )
+        var chatAuthorization: String? = null
+        var refreshCalls = 0
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+                values[providerId to credentialName] = value
+                return true
+            }
+            override fun removeSecret(providerId: String, credentialName: String): Boolean {
+                values.remove(providerId to credentialName)
+                return true
+            }
+        }
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                chatAuthorization = request.headers[HttpHeaders.Authorization]
+                respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+        })
+        try {
+            ProfileChatTransport(client, vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList()).toList()
+
+            assertEquals(1, refreshCalls)
+            assertEquals("Bearer fresh-access", chatAuthorization)
+            assertEquals("rotated-refresh", values[profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN])
+        } finally { client.close() }
+    }
+
+    @Test
     fun oauthBearerWinsForOpenAiAndAnthropicWhileApiKeyFallbackRemains() = runTest {
         for (protocol in listOf(ProviderProtocol.OPENAI, ProviderProtocol.ANTHROPIC)) {
             for (hasOAuth in listOf(true, false)) {

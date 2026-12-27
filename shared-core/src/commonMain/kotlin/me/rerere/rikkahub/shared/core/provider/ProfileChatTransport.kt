@@ -1,12 +1,14 @@
 package me.rerere.rikkahub.shared.core.provider
 
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
-import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 
 /** Resolve the conversation's provider before looking up any credentials. */
 class ProfileChatTransport(
@@ -17,21 +19,25 @@ class ProfileChatTransport(
     private val toolDefinitions: (ChatConversation, List<ChatMessage>) -> List<OpenAiToolDefinition> = { _, _ -> emptyList() },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
+    private val oauthTokens = OAuthAccessTokenResolver(client, vault)
+
     private val openAi = OpenAiCompatibleStreamingProvider(
         client,
         imageResolver = imageResolver,
         documentResolver = documentResolver,
     )
 
-    override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> {
+    override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = flow {
         val profiles = catalog()
         val id = conversation.config?.providerId ?: profiles.activeProfileId
         val profile = profiles.profiles.singleOrNull { it.id == id }
             ?: error("Conversation provider is unavailable")
         val tools = toolDefinitions(conversation, messages)
-        val oauthToken = if (profile.oauth != null) vault.getSecret(profile.id, OAuthCredentialVaultStore.ACCESS_TOKEN)?.takeIf(String::isNotBlank) else null
+        val oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
+            oauthTokens.resolve(profile.id, profile.oauth)
+        } else null
         val apiKey = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)?.takeIf(String::isNotBlank)
-        return when (profile.protocol) {
+        val delegate = when (profile.protocol) {
             ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI ->
                 NativeChatTransport(
                     client,
@@ -65,5 +71,6 @@ class ProfileChatTransport(
                 ),
             )
         }
+        emitAll(delegate)
     }
 }

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.CancellationException
 import me.rerere.rikkahub.shared.core.security.CredentialVault
-import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 
 data class DiscoveredModel(val id: String, val displayName: String = id)
 
@@ -36,6 +36,8 @@ class OpenAiCompatibleModelDiscovery(
     private val vault: CredentialVault,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
+    private val oauthTokens = OAuthAccessTokenResolver(client, vault)
+
     suspend fun discover(profile: OpenAiCompatibleProfile): List<DiscoveredModel> {
         val base = profile.baseUrl.trim().trimEnd('/')
         require(base.startsWith("https://") || base.startsWith("http://")) { "Base URL must use HTTP or HTTPS" }
@@ -45,7 +47,9 @@ class OpenAiCompatibleModelDiscovery(
             ProviderProtocol.GEMINI -> base.removeSuffix("/v1beta") + "/v1beta/models"
         }
         val apiKey = vault.getSecret(profile.id, API_KEY_CREDENTIAL)
-        val oauthToken = if (profile.oauth != null) vault.getSecret(profile.id, OAuthCredentialVaultStore.ACCESS_TOKEN)?.takeIf(String::isNotBlank) else null
+        val oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
+            oauthTokens.resolve(profile.id, profile.oauth)
+        } else null
         val models = linkedMapOf<String, DiscoveredModel>()
         val seen = mutableSetOf<String>()
         var cursor: String? = null

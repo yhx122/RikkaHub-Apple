@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
@@ -16,6 +17,48 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenAiCompatibleModelDiscoveryTest {
+    @Test
+    fun expiredOAuthTokenRefreshesBeforeModelDiscovery() = runTest {
+        val profile = profile().copy(
+            baseUrl = "https://example.test/v1",
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val values = mutableMapOf(
+            (profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.ACCESS_TOKEN) to "expired",
+            (profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.EXPIRES_AT) to "1",
+            (profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-old",
+        )
+        var requests = 0
+        var discoveryAuthorization: String? = null
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+                values[providerId to credentialName] = value
+                return true
+            }
+            override fun removeSecret(providerId: String, credentialName: String): Boolean {
+                values.remove(providerId to credentialName)
+                return true
+            }
+        }
+        val client = HttpClient(MockEngine { request ->
+            requests++
+            if (request.url.encodedPath == "/token") {
+                assertTrue((request.body as TextContent).text.contains("refresh_token=refresh-old"))
+                respond("""{"access_token":"fresh","refresh_token":"refresh-new","expires_in":3600}""")
+            } else {
+                discoveryAuthorization = request.headers[HttpHeaders.Authorization]
+                respond("""{"data":[{"id":"model"}]}""")
+            }
+        })
+        try {
+            assertEquals("model", OpenAiCompatibleModelDiscovery(client, vault).discover(profile).single().id)
+            assertEquals(2, requests)
+            assertEquals("Bearer fresh", discoveryAuthorization)
+            assertEquals("refresh-new", values[profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.REFRESH_TOKEN])
+        } finally { client.close() }
+    }
+
     @Test
     fun discoversModelsAndUsesVaultCredentialWithoutLeakingIt() = runTest {
         var requestedUrl = ""

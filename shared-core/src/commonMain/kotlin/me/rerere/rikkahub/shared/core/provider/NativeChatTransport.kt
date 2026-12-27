@@ -30,7 +30,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
-import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 
 /** Anthropic Messages and Gemini generateContent SSE adapter for profiles using native APIs. */
 class NativeChatTransport(
@@ -48,12 +48,14 @@ class NativeChatTransport(
     private val maxTokens: Int? = null,
     private val oauthAccessToken: String? = null,
 ) : ChatStreamTransport {
+    private val oauthTokens = OAuthAccessTokenResolver(client, vault)
+
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
         if (profile.modelId.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
         val key = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)
-        val bearerToken = oauthAccessToken ?: if (profile.oauth != null) {
-            vault.getSecret(profile.id, OAuthCredentialVaultStore.ACCESS_TOKEN)?.takeIf(String::isNotBlank)
+        val bearerToken = oauthAccessToken ?: if (profile.protocol == ProviderProtocol.ANTHROPIC && profile.oauth != null) {
+            oauthTokens.resolve(profile.id, profile.oauth)
         } else null
         val base = profile.baseUrl.trim().trimEnd('/')
         require(base.startsWith("https://") || base.startsWith("http://")) { "Base URL must use HTTP or HTTPS" }
