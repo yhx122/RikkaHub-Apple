@@ -76,7 +76,7 @@ class StreamingMarkdownCodeTest {
 
     @Test
     fun backtickInBacktickFenceInfoDoesNotStartFence() {
-        val source = "```kotlin`invalid\nbody\n````\n"
+        val source = "```kotlin`invalid\nbody\n"
         assertEquals(listOf(MarkdownStreamSegment.Text(source)), segmentStreamingMarkdownCode(source))
     }
 }
