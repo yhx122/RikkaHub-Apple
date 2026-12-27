@@ -186,4 +186,4 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 ### ARM64 run #41
 
-- Run `52105356856` was accepted with runner label `macos-26` on `main` at `62650ac`. This is a free hosted ARM64 workflow request; later commits for picker multi-select, Markdown, OAuth validation, and chat edit UI are outside its source snapshot. The run was queued at the last check; verify all steps before reporting a build result.
+- Run `52105356856` was accepted with runner label `macos-26` on `main` at `62650ac`. It failed after obtaining the hosted ARM64 runner: `:shared-core:compileKotlinIosSimulatorArm64` reported missing `NSData.dataWithBytes` import and Kotlin/Native opt-in/type errors in PKCE. No shared UI tests, framework, or IPA were produced. Fixes are being applied on current `main`; run one fresh ARM64 build after they are pushed.
