@@ -12,18 +12,21 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.coroutines.CancellationException
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 
 data class DiscoveredModel(val id: String, val displayName: String = id)
 
-enum class ModelDiscoveryProblem { INVALID_RESPONSE }
+enum class ModelDiscoveryProblem { INVALID_RESPONSE, NETWORK_UNAVAILABLE }
 
 /** Content-free error: response bodies, credentials, and provider URLs are never included. */
 class ModelDiscoveryException(
     val statusCode: Int? = null,
     val problem: ModelDiscoveryProblem? = null,
 ) : Exception(
-    statusCode?.let { "Model discovery failed (HTTP $it)" } ?: "Provider returned an invalid model list",
+    statusCode?.let { "Model discovery failed (HTTP $it)" }
+        ?: if (problem == ModelDiscoveryProblem.NETWORK_UNAVAILABLE) "Provider connection failed"
+        else "Provider returned an invalid model list",
 )
 
 /** Discovers chat models using the profile's native authentication and pagination rules. */
@@ -45,25 +48,31 @@ class OpenAiCompatibleModelDiscovery(
         val seen = mutableSetOf<String>()
         var cursor: String? = null
         do {
-            val response = client.get(endpoint) {
-                when (profile.protocol) {
-                    ProviderProtocol.OPENAI -> apiKey?.takeIf(String::isNotBlank)?.let {
-                        header(HttpHeaders.Authorization, "Bearer $it")
+            val response = try {
+                client.get(endpoint) {
+                    when (profile.protocol) {
+                        ProviderProtocol.OPENAI -> apiKey?.takeIf(String::isNotBlank)?.let {
+                            header(HttpHeaders.Authorization, "Bearer $it")
+                        }
+                        ProviderProtocol.ANTHROPIC -> {
+                            header("anthropic-version", "2023-06-01")
+                            apiKey?.let { header("x-api-key", it) }
+                            cursor?.let { parameter("after_id", it) }
+                        }
+                        ProviderProtocol.GEMINI -> {
+                            apiKey?.let { header("x-goog-api-key", it) }
+                            parameter("pageSize", "100")
+                            cursor?.let { parameter("pageToken", it) }
+                        }
                     }
-                    ProviderProtocol.ANTHROPIC -> {
-                        header("anthropic-version", "2023-06-01")
-                        apiKey?.let { header("x-api-key", it) }
-                        cursor?.let { parameter("after_id", it) }
-                    }
-                    ProviderProtocol.GEMINI -> {
-                        apiKey?.let { header("x-goog-api-key", it) }
-                        parameter("pageSize", "100")
-                        cursor?.let { parameter("pageToken", it) }
+                    profile.customHeaderNames.forEach { name ->
+                        vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
                     }
                 }
-                profile.customHeaderNames.forEach { name ->
-                    vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
-                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw ModelDiscoveryException(problem = ModelDiscoveryProblem.NETWORK_UNAVAILABLE)
             }
             if (response.status.value !in 200..299) throw ModelDiscoveryException(statusCode = response.status.value)
             val body = response.bodyAsText()

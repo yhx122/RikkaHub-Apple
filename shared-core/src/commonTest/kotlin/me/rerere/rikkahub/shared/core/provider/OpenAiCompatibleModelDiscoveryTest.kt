@@ -58,6 +58,18 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
+    fun wrapsNetworkFailureWithoutExposingUnderlyingDetails() = runTest {
+        val privateDetail = "private-host-token-value"
+        val client = HttpClient(MockEngine { throw IllegalStateException(privateDetail) })
+        val error = assertFailsWith<ModelDiscoveryException> {
+            OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(profile())
+        }
+        assertEquals(ModelDiscoveryProblem.NETWORK_UNAVAILABLE, error.problem)
+        assertFalse(error.message.orEmpty().contains(privateDetail))
+        client.close()
+    }
+
+    @Test
     fun malformedJsonReturnsContentFreeError() = runTest {
         val secret = "private response detail"
         val client = HttpClient(MockEngine { respond("not json: $secret") })

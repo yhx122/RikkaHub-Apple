@@ -56,8 +56,12 @@ fun ProviderModelDiscoveryPanel(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: ModelDiscoveryException) {
-                            errorMessage = failure.statusCode?.let { "模型发现失败（HTTP $it）" }
-                                ?: "Provider 返回的模型列表格式无效。"
+                            errorMessage = when {
+                                failure.statusCode != null -> "模型发现失败（HTTP ${failure.statusCode}）；检查凭据后可重试。"
+                                failure.problem == me.rerere.rikkahub.shared.core.provider.ModelDiscoveryProblem.NETWORK_UNAVAILABLE ->
+                                    "无法连接 Provider；检查地址或网络后可重试。"
+                                else -> "Provider 返回的模型列表格式无效；修正配置后可重试。"
+                            }
                         } catch (_: Exception) {
                             errorMessage = "无法连接 Provider。请检查地址、凭据和网络后重试。"
                         } finally {
