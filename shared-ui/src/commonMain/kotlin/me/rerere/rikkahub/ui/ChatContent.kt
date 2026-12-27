@@ -208,3 +208,61 @@ internal fun ChatMessageUsageSummary(message: ChatMessage) {
     val summary = message.usageSummaryText() ?: return
     Text(summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+/** Android parity for the compressed-context checkpoint: reveal the saved summary on demand. */
+@Composable
+internal fun ChatMessageCheckpointDisclosure(
+    message: ChatMessage,
+    enabled: Boolean,
+    onEdit: (List<me.rerere.rikkahub.shared.core.chat.ChatPart>) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var expanded by remember(message.id) { mutableStateOf(false) }
+    var editing by remember(message.id) { mutableStateOf(false) }
+    var editedText by remember(message.id) { mutableStateOf(message.textContent()) }
+    Column(Modifier.fillMaxWidth()) {
+        TextButton(
+            enabled = enabled,
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics {
+                contentDescription = "上下文压缩检查点"
+                stateDescription = if (expanded) "摘要已展开" else "摘要已折叠"
+            },
+        ) { Text(if (expanded) "收起上下文摘要" else "展开上下文摘要") }
+        if (expanded) {
+            SelectionContainer { StreamingMessageText(message.textContent()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled = enabled, onClick = { editedText = message.textContent(); editing = true }) {
+                    Text("编辑摘要")
+                }
+                TextButton(enabled = enabled, onClick = onDelete) { Text("删除检查点") }
+            }
+        }
+    }
+    if (editing) {
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("编辑上下文摘要") },
+            text = {
+                OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                    maxLines = 10,
+                    label = { Text("摘要") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled && editedText.isNotBlank(),
+                    onClick = {
+                        onEdit(listOf(me.rerere.rikkahub.shared.core.chat.ChatPart.Text(editedText)))
+                        editing = false
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } },
+        )
+    }
+}

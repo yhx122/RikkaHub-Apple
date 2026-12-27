@@ -211,6 +211,74 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun editsContextCheckpointInPlaceAndPreservesItsIdentity() = runTest {
+        val checkpoint = ChatMessage(
+            id = "checkpoint",
+            role = ChatRole.ASSISTANT,
+            parts = listOf(ChatPart.Text("old summary")),
+            createdAtEpochMillis = 3,
+            isContextCheckpoint = true,
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                id = "conversation",
+                assistantId = "assistant",
+                nodes = listOf(MessageNode("checkpoint-node", listOf(checkpoint))),
+                createdAtEpochMillis = 1,
+            ),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+            nowMillis = { 10 },
+        )
+
+        assertTrue(session.editContextCheckpoint("checkpoint", listOf(ChatPart.Text("edited summary"))))
+
+        val updated = session.snapshot.value.conversation
+        val edited = updated.nodes.single().selected
+        assertEquals(1, updated.nodes.size)
+        assertEquals("checkpoint", edited?.id)
+        assertEquals("edited summary", edited?.textContent())
+        assertTrue(edited?.isContextCheckpoint == true)
+        assertEquals(10, updated.updatedAtEpochMillis)
+    }
+
+    @Test
+    fun deletesContextCheckpointNodeAndPreservesSiblingAlternatives() = runTest {
+        val checkpoint = ChatMessage(
+            id = "checkpoint",
+            role = ChatRole.ASSISTANT,
+            parts = listOf(ChatPart.Text("summary")),
+            createdAtEpochMillis = 3,
+            isContextCheckpoint = true,
+        )
+        val sibling = ChatMessage("sibling", ChatRole.ASSISTANT, listOf(ChatPart.Text("sibling")), 4)
+        val trailing = ChatMessage("trailing", ChatRole.USER, listOf(ChatPart.Text("next")), 5)
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                id = "conversation",
+                assistantId = "assistant",
+                nodes = listOf(
+                    MessageNode("checkpoint-node", listOf(checkpoint)),
+                    MessageNode("branch-node", listOf(checkpoint.copy(id = "other"), sibling), selectedIndex = 1),
+                    MessageNode("trailing-node", listOf(trailing)),
+                ),
+                createdAtEpochMillis = 1,
+            ),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+        )
+
+        assertTrue(session.deleteMessage("checkpoint"))
+        assertTrue(session.deleteMessage("sibling"))
+
+        val nodes = session.snapshot.value.conversation.nodes
+        assertEquals(listOf("branch-node", "trailing-node"), nodes.map { it.id })
+        assertEquals(listOf("other"), nodes.first().alternatives.map { it.id })
+        assertEquals(0, nodes.first().selectedIndex)
+        assertFalse(session.deleteMessage("missing"))
+    }
+
+    @Test
     fun editLastUserMessageRejectsEmptyPartsInvalidTailAndActiveGeneration() = runTest {
         val user = ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("question")), 1)
         val answer = ChatMessage("answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 2)

@@ -84,6 +84,57 @@ class StreamingChatSession(
         }.getOrDefault(false)
     }
 
+    /** Replaces a context checkpoint summary in place, preserving its message identity and marker. */
+    fun editContextCheckpoint(messageId: String, parts: List<ChatPart>): Boolean {
+        if (parts.isEmpty() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
+        val conversation = mutableSnapshot.value.conversation
+        val nodeIndex = conversation.nodes.indexOfFirst { node ->
+            node.alternatives.any { it.id == messageId && it.isContextCheckpoint }
+        }
+        if (nodeIndex < 0) return false
+        val node = conversation.nodes[nodeIndex]
+        val messageIndex = node.alternatives.indexOfFirst { it.id == messageId && it.isContextCheckpoint }
+        if (messageIndex < 0) return false
+        val alternatives = node.alternatives.toMutableList().also { messages ->
+            messages[messageIndex] = messages[messageIndex].copy(parts = parts)
+        }
+        mutableSnapshot.update { state ->
+            if (state.isGenerating) state else state.copy(
+                conversation = state.conversation.copy(
+                    nodes = state.conversation.nodes.toMutableList().also { nodes ->
+                        nodes[nodeIndex] = node.copy(alternatives = alternatives)
+                    },
+                    updatedAtEpochMillis = nowMillis(),
+                ),
+            )
+        }
+        return !mutableSnapshot.value.isGenerating
+    }
+
+    /** Removes one message alternative; an empty node is removed and sibling selection is clamped. */
+    fun deleteMessage(messageId: String): Boolean {
+        if (messageId.isBlank() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
+        val conversation = mutableSnapshot.value.conversation
+        val nodeIndex = conversation.nodes.indexOfFirst { node -> node.alternatives.any { it.id == messageId } }
+        if (nodeIndex < 0) return false
+        mutableSnapshot.update { state ->
+            if (state.isGenerating) state else {
+                val nodes = state.conversation.nodes.toMutableList()
+                val node = nodes[nodeIndex]
+                val remaining = node.alternatives.filterNot { it.id == messageId }
+                if (remaining.isEmpty()) nodes.removeAt(nodeIndex)
+                else nodes[nodeIndex] = node.copy(
+                    alternatives = remaining,
+                    selectedIndex = node.selectedIndex.coerceAtMost(remaining.lastIndex),
+                )
+                state.copy(
+                    conversation = state.conversation.copy(nodes = nodes, updatedAtEpochMillis = nowMillis()),
+                )
+            }
+        }
+        return !mutableSnapshot.value.isGenerating
+    }
+
     /** Returns null when the input is empty or another generation already owns the session. */
     fun send(parts: List<ChatPart>): Job? {
         if (parts.isEmpty() || mutableSnapshot.value.isGenerating || pendingToolBatch != null || !generationMutex.tryLock()) return null

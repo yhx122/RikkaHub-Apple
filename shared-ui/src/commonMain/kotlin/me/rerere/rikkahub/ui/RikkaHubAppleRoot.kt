@@ -1118,6 +1118,15 @@ private fun MessageCard(
     session: StreamingChatSession,
     canEdit: Boolean,
 ) {
+    if (message.isContextCheckpoint) {
+        ChatMessageCheckpointDisclosure(
+            message = message,
+            enabled = !snapshot.isGenerating,
+            onEdit = { parts -> session.editContextCheckpoint(message.id, parts) },
+            onDelete = { session.deleteMessage(message.id) },
+        )
+        return
+    }
     Surface(
         color = if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) {
             MaterialTheme.colorScheme.secondaryContainer
