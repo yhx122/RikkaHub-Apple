@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.provider
 
 import io.ktor.http.Url
+import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
 
 sealed interface OAuthRedirectUriCheck {
     data object Empty : OAuthRedirectUriCheck
@@ -44,4 +45,28 @@ fun OAuthRedirectUriCheck.setupMessage(): String? = when (this) {
     OAuthRedirectUriCheck.Empty -> "请填写 OAuth 回调 URI。"
     is OAuthRedirectUriCheck.Invalid -> message
     is OAuthRedirectUriCheck.Valid -> "回调目标：$scheme://$host。请确保该 URI 与 OAuth 应用注册值完全一致。"
+}
+
+/** OAuth launch always uses the saved profile; do not start from stale or concurrently pending UI state. */
+internal fun canStartProviderOAuth(
+    savedConfig: OAuthClientConfig?,
+    authorizationEndpoint: String,
+    tokenEndpoint: String,
+    clientId: String,
+    redirectUri: String,
+    scope: String,
+    resources: String,
+    redirectUriValid: Boolean,
+    interactionEnabled: Boolean,
+    loadFailed: Boolean,
+    pending: Boolean,
+): Boolean {
+    if (!interactionEnabled || loadFailed || pending || !redirectUriValid || savedConfig == null) return false
+    val draftResources = resources.split(',').map(String::trim).filter(String::isNotEmpty)
+    return savedConfig.authorizationEndpoint == authorizationEndpoint.trim() &&
+        savedConfig.tokenEndpoint == tokenEndpoint.trim() &&
+        savedConfig.clientId == clientId.trim() &&
+        savedConfig.redirectUri == redirectUri.trim() &&
+        savedConfig.scope == scope.trim().takeIf(String::isNotEmpty) &&
+        savedConfig.resources == draftResources
 }

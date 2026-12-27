@@ -114,6 +114,7 @@ import me.rerere.rikkahub.ui.components.provider.ProviderHeaderValidation
 import me.rerere.rikkahub.ui.components.provider.validateProviderHeaderDrafts
 import me.rerere.rikkahub.ui.components.provider.OAuthRedirectUriCheck
 import me.rerere.rikkahub.ui.components.provider.checkOAuthRedirectUri
+import me.rerere.rikkahub.ui.components.provider.canStartProviderOAuth
 import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.speech.SpeechCaptureError
@@ -813,9 +814,19 @@ private fun ProviderPanel(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        enabled = interactionEnabled && !loadFailed && selected?.oauth != null &&
-                            redirectUriCheck is OAuthRedirectUriCheck.Valid &&
-                            selected?.oauth?.redirectUri == oauthRedirectUri.trim(),
+                        enabled = canStartProviderOAuth(
+                            savedConfig = selected?.oauth,
+                            authorizationEndpoint = authorizationEndpoint,
+                            tokenEndpoint = tokenEndpoint,
+                            clientId = oauthClientId,
+                            redirectUri = oauthRedirectUri,
+                            scope = oauthScope,
+                            resources = oauthResources,
+                            redirectUriValid = redirectUriCheck is OAuthRedirectUriCheck.Valid,
+                            interactionEnabled = interactionEnabled,
+                            loadFailed = loadFailed,
+                            pending = oauthPending,
+                        ),
                         onClick = {
                             val profile = selected ?: return@Button
                             val oauth = profile.oauth ?: return@Button
@@ -848,6 +859,19 @@ private fun ProviderPanel(
                             }
                         },
                     ) { Text("开始 OAuth 授权") }
+                    if (selected?.oauth != null && !oauthPending &&
+                        (authorizationEndpoint.trim() != selected.oauth.authorizationEndpoint ||
+                            tokenEndpoint.trim() != selected.oauth.tokenEndpoint ||
+                            oauthClientId.trim() != selected.oauth.clientId ||
+                            oauthRedirectUri.trim() != selected.oauth.redirectUri ||
+                            oauthScope.trim().takeIf(String::isNotEmpty) != selected.oauth.scope ||
+                            oauthResources.split(',').map(String::trim).filter(String::isNotEmpty) != selected.oauth.resources)
+                    ) {
+                        Text("OAuth 配置有未保存更改；先点击“保存并使用”再开始授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (oauthPending) {
+                        Text("授权进行中；请完成或取消当前授权后再重新开始。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (oauthPending) {
                         TextButton(
                             enabled = interactionEnabled,
