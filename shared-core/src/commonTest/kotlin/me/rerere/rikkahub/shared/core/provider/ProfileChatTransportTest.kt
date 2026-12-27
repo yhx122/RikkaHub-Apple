@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
@@ -52,7 +53,7 @@ class ProfileChatTransportTest {
         val client = HttpClient(MockEngine { request ->
             requestedUrl = request.url.toString()
             requestKey = request.headers["x-api-key"]
-            requestBody = request.body.toString()
+            requestBody = (request.body as TextContent).text
             respond(
                 ByteReadChannel(transcript.encodeToByteArray()),
                 HttpStatusCode.OK,
