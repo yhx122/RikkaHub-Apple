@@ -10,6 +10,7 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 class ProfileChatTransport(
     private val client: HttpClient,
     private val vault: CredentialVault,
+    private val toolDefinitions: (ChatConversation, List<ChatMessage>) -> List<OpenAiToolDefinition> = { _, _ -> emptyList() },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
     private val openAi = OpenAiCompatibleStreamingProvider(client)
@@ -19,9 +20,10 @@ class ProfileChatTransport(
         val id = conversation.config?.providerId ?: profiles.activeProfileId
         val profile = profiles.profiles.singleOrNull { it.id == id }
             ?: error("Conversation provider is unavailable")
+        val tools = toolDefinitions(conversation, messages)
         return when (profile.protocol) {
             ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI ->
-                NativeChatTransport(client, vault, profile).stream(conversation, messages)
+                NativeChatTransport(client, vault, profile, tools = tools).stream(conversation, messages)
             ProviderProtocol.OPENAI -> openAi.stream(
                 OpenAiCompatibleRequest(
                     baseUrl = profile.baseUrl,
@@ -29,6 +31,7 @@ class ProfileChatTransport(
                     model = profile.modelId,
                     messages = messages,
                     includeUsage = true,
+                    tools = tools,
                     headers = profile.customHeaderNames.mapNotNull { name ->
                         vault.getSecret(profile.id, "header:$name")?.let { name to it }
                     }.toMap(),

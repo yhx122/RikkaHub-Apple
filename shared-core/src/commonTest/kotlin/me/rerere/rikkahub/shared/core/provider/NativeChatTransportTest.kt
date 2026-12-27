@@ -9,6 +9,10 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
@@ -18,6 +22,7 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class NativeChatTransportTest {
     @Test
@@ -75,6 +80,121 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
     }
 
     @Test
+    fun anthropicSendsToolSchemaAndPriorCallResultAndStreamsToolArgumentDeltas() = runTest {
+        val sse = """event: content_block_start
+data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"call-new","name":"lookup","input":{}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"city\":"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"\"Paris\"}"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":2}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
+
+""".trimIndent().replace("\n", "\r\n")
+        var capturedBody = ""
+        val client = HttpClient(MockEngine { request ->
+            capturedBody = request.body.toString()
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val events = NativeChatTransport(
+                client,
+                Vault,
+                profile(ProviderProtocol.ANTHROPIC, "https://api.anthropic.test"),
+                tools = listOf(OpenAiToolDefinition("lookup", "Look up", "{\"type\":\"object\"}")),
+            ).stream(conversation(), completedToolHistory()).toList()
+
+            val body = Json.parseToJsonElement(capturedBody).jsonObject
+            val schema = body["tools"]!!.jsonArray.single().jsonObject
+            assertEquals("lookup", schema["name"]!!.jsonPrimitive.content)
+            assertEquals("object", schema["input_schema"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+            val assistantParts = body["messages"]!!.jsonArray[1].jsonObject["content"]!!.jsonArray
+            val toolUse = assistantParts.single().jsonObject
+            assertEquals("tool_use", toolUse["type"]!!.jsonPrimitive.content)
+            assertEquals("call-old", toolUse["id"]!!.jsonPrimitive.content)
+            assertEquals("Rome", toolUse["input"]!!.jsonObject["city"]!!.jsonPrimitive.content)
+            val toolResult = body["messages"]!!.jsonArray[2].jsonObject["content"]!!.jsonArray.single().jsonObject
+            assertEquals("tool_result", toolResult["type"]!!.jsonPrimitive.content)
+            assertEquals("call-old", toolResult["tool_use_id"]!!.jsonPrimitive.content)
+            assertEquals("Found it", toolResult["content"]!!.jsonPrimitive.content)
+            assertEquals(
+                listOf(
+                    ChatStreamEvent.ToolCallDelta(2, "call-new", "lookup", ""),
+                    ChatStreamEvent.ToolCallDelta(2, null, null, "{\"city\":"),
+                    ChatStreamEvent.ToolCallDelta(2, null, null, "\"Paris\"}"),
+                    ChatStreamEvent.Finished("tool_use"),
+                ),
+                events,
+            )
+        } finally { client.close() }
+    }
+
+    @Test
+    fun geminiSendsToolSchemaAndPriorCallResultAndStreamsFunctionCall() = runTest {
+        val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"id\":\"call-new\",\"name\":\"lookup\",\"args\":{\"city\":\"Paris\"}}}]},\"finishReason\":\"STOP\"}]}\n\n"
+        var capturedBody = ""
+        val client = HttpClient(MockEngine { request ->
+            capturedBody = request.body.toString()
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val events = NativeChatTransport(
+                client,
+                Vault,
+                profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com"),
+                tools = listOf(OpenAiToolDefinition("lookup", "Look up", "{\"type\":\"object\"}")),
+            ).stream(conversation(), completedToolHistory()).toList()
+
+            val body = Json.parseToJsonElement(capturedBody).jsonObject
+            val declaration = body["tools"]!!.jsonArray.single().jsonObject["functionDeclarations"]!!.jsonArray.single().jsonObject
+            assertEquals("lookup", declaration["name"]!!.jsonPrimitive.content)
+            assertEquals("Look up", declaration["description"]!!.jsonPrimitive.content)
+            assertEquals("object", declaration["parameters"]!!.jsonObject["type"]!!.jsonPrimitive.content)
+            assertEquals(null, body["generationConfig"])
+            val functionCall = body["contents"]!!.jsonArray[1].jsonObject["parts"]!!.jsonArray.single().jsonObject["functionCall"]!!.jsonObject
+            assertEquals("call-old", functionCall["id"]!!.jsonPrimitive.content)
+            assertEquals("Rome", functionCall["args"]!!.jsonObject["city"]!!.jsonPrimitive.content)
+            val functionResponse = body["contents"]!!.jsonArray[2].jsonObject["parts"]!!.jsonArray.single().jsonObject["functionResponse"]!!.jsonObject
+            assertEquals("call-old", functionResponse["id"]!!.jsonPrimitive.content)
+            assertEquals("Found it", functionResponse["response"]!!.jsonObject["result"]!!.jsonPrimitive.content)
+            assertEquals(
+                listOf(ChatStreamEvent.ToolCallDelta(0, "call-new", "lookup", "{\"city\":\"Paris\"}"), ChatStreamEvent.Finished("STOP")),
+                events,
+            )
+        } finally { client.close() }
+    }
+
+    @Test
+    fun invalidToolSchemaFailsBeforeSendingRequestWithoutEchoingSchema() = runTest {
+        var requestCount = 0
+        val secretSchemaText = "private schema detail"
+        val client = HttpClient(MockEngine {
+            requestCount++
+            respond("unexpected", HttpStatusCode.OK)
+        })
+        try {
+            val error = assertFailsWith<ProviderRequestException> {
+                NativeChatTransport(
+                    client,
+                    Vault,
+                    profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com"),
+                    tools = listOf(OpenAiToolDefinition("lookup", "Look up", secretSchemaText)),
+                ).stream(conversation(), messages()).toList()
+            }
+            assertEquals(ProviderRequestProblem.INVALID_TOOL_SCHEMA, error.problem)
+            assertTrue(error.message.orEmpty().contains("invalid JSON parameters"))
+            assertTrue(!error.message.orEmpty().contains(secretSchemaText))
+            assertEquals(0, requestCount)
+        } finally { client.close() }
+    }
+
+    @Test
     fun nonSuccessResponseExposesOnlyStatus() = runTest {
         val client = HttpClient(MockEngine { respond("secret body", HttpStatusCode.Unauthorized) })
         try {
@@ -89,6 +209,20 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
     private fun profile(protocol: ProviderProtocol, baseUrl: String) = OpenAiCompatibleProfile("native", "Native", baseUrl, "claude-test", protocol = protocol)
     private fun conversation() = ChatConversation("c", "a", createdAtEpochMillis = 0)
     private fun messages() = listOf(ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("hello")), createdAtEpochMillis = 0))
+    private fun completedToolHistory() = listOf(
+        ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("Look up Rome")), createdAtEpochMillis = 1),
+        ChatMessage(
+            role = ChatRole.ASSISTANT,
+            parts = listOf(ChatPart.Tool(callId = "call-old", name = "lookup", inputJson = "{\"city\":\"Rome\"}", output = "Found it")),
+            createdAtEpochMillis = 2,
+        ),
+        ChatMessage(
+            role = ChatRole.TOOL,
+            parts = listOf(ChatPart.Text("Found it")),
+            createdAtEpochMillis = 3,
+            toolCallId = "call-old",
+        ),
+    )
     private object Vault : CredentialVault {
         override fun getSecret(providerId: String, credentialName: String) = if (credentialName == "apiKey") "secret" else null
         override fun setSecret(providerId: String, credentialName: String, value: String) = true

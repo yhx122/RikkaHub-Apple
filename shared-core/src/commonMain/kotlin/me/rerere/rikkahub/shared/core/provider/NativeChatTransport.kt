@@ -36,6 +36,7 @@ class NativeChatTransport(
     private val vault: CredentialVault,
     private val profile: OpenAiCompatibleProfile,
     private val json: Json = Json { ignoreUnknownKeys = true },
+    private val tools: List<OpenAiToolDefinition> = emptyList(),
 ) : ChatStreamTransport {
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = channelFlow {
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
@@ -78,6 +79,8 @@ class NativeChatTransport(
             var inputTokens = 0
             var outputTokens = 0
             var cachedInputTokens = 0
+            val anthropicToolIndices = mutableSetOf<Int>()
+            val anthropicToolArgumentIndices = mutableSetOf<Int>()
             suspend fun decode(data: String, eventName: String? = null) {
                 if (data == "[DONE]") {
                     if (!finished) send(ChatStreamEvent.Finished(null))
@@ -93,6 +96,32 @@ class NativeChatTransport(
                             when (delta.str("type")) {
                                 "text_delta" -> delta.str("text")?.takeIf(String::isNotEmpty)?.let { send(ChatStreamEvent.TextDelta(it)) }
                                 "thinking_delta" -> delta.str("thinking")?.takeIf(String::isNotEmpty)?.let { send(ChatStreamEvent.ReasoningDelta(it)) }
+                                "input_json_delta" -> delta.str("partial_json")?.takeIf(String::isNotEmpty)?.let {
+                                    val index = root.num("index")
+                                    if (index !in anthropicToolIndices) throw ProviderStreamException()
+                                    anthropicToolArgumentIndices += index
+                                    send(ChatStreamEvent.ToolCallDelta(index = index, callId = null, name = null, arguments = it))
+                                }
+                            }
+                        }
+                        "content_block_start" -> root["content_block"]?.jsonObject?.let { block ->
+                            if (block.str("type") == "tool_use") {
+                                val index = root.num("index")
+                                val callId = block.str("id")?.takeIf(String::isNotBlank) ?: throw ProviderStreamException()
+                                val name = block.str("name")?.takeIf(String::isNotBlank) ?: throw ProviderStreamException()
+                                anthropicToolIndices += index
+                                send(ChatStreamEvent.ToolCallDelta(
+                                    index = index,
+                                    callId = callId,
+                                    name = name,
+                                    arguments = "",
+                                ))
+                            }
+                        }
+                        "content_block_stop" -> {
+                            val index = root.num("index")
+                            if (index in anthropicToolIndices && index !in anthropicToolArgumentIndices) {
+                                send(ChatStreamEvent.ToolCallDelta(index = index, callId = null, name = null, arguments = "{}"))
                             }
                         }
                         "message_start" -> root["message"]?.jsonObject?.get("usage")?.jsonObject?.let { usage ->
@@ -114,7 +143,7 @@ class NativeChatTransport(
                     }
                 } else {
                     root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.let { candidate ->
-                        candidate["content"]?.jsonObject?.get("parts")?.jsonArray?.forEach { raw ->
+                        candidate["content"]?.jsonObject?.get("parts")?.jsonArray?.forEachIndexed { index, raw ->
                             val part = raw.jsonObject
                             part.str("text")?.takeIf(String::isNotEmpty)?.let { text ->
                                 if (part["thought"]?.jsonPrimitive?.contentOrNull == "true") {
@@ -122,6 +151,19 @@ class NativeChatTransport(
                                 } else {
                                     send(ChatStreamEvent.TextDelta(text))
                                 }
+                            }
+                            part["functionCall"]?.jsonObject?.let { function ->
+                                val name = function.str("name")
+                                if (name.isNullOrBlank()) throw ProviderStreamException()
+                                val arguments = function["args"]?.let { args ->
+                                    runCatching { args.jsonObject.toString() }.getOrElse { throw ProviderStreamException() }
+                                } ?: "{}"
+                                send(ChatStreamEvent.ToolCallDelta(
+                                    index = index,
+                                    callId = function.str("id"),
+                                    name = name,
+                                    arguments = arguments,
+                                ))
                             }
                         }
                         candidate.str("finishReason")?.let { send(ChatStreamEvent.Finished(it)); finished = true }
@@ -151,21 +193,36 @@ class NativeChatTransport(
         put("model", profile.modelId)
         put("max_tokens", 4096)
         put("stream", true)
+        if (tools.isNotEmpty()) {
+            put("tools", buildJsonArray {
+                tools.forEach { tool ->
+                    add(buildJsonObject {
+                        put("name", tool.name)
+                        put("description", tool.description)
+                        put("input_schema", tool.parametersObject(json))
+                    })
+                }
+            })
+        }
         val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
         if (system.isNotBlank()) put("system", system)
         put("messages", buildJsonArray {
                 messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
-                    if (message.role == ChatRole.TOOL) throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "tool")
                 val role = if (message.role == ChatRole.ASSISTANT) "assistant" else "user"
                 add(buildJsonObject {
                     put("role", role)
                     put("content", buildJsonArray {
-                        message.parts.forEach { part -> when (part) {
-                            is ChatPart.Text -> add(buildJsonObject { put("type", "text"); put("text", part.text) })
-                            is ChatPart.Image -> add(anthropicImage(part.uri))
-                            is ChatPart.Reasoning -> Unit
-                            else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
-                        } }
+                        if (message.role == ChatRole.TOOL) {
+                            add(anthropicToolResult(message))
+                        } else {
+                            message.parts.forEach { part -> when (part) {
+                                is ChatPart.Text -> add(buildJsonObject { put("type", "text"); put("text", part.text) })
+                                is ChatPart.Image -> add(anthropicImage(part.uri))
+                                is ChatPart.Reasoning -> Unit
+                                is ChatPart.Tool -> add(anthropicToolUse(part))
+                                else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
+                            } }
+                        }
                     })
                 })
             }
@@ -173,26 +230,107 @@ class NativeChatTransport(
     }
 
     private fun geminiBody(messages: List<ChatMessage>) = buildJsonObject {
+        val toolNames = messages.asSequence()
+            .filter { it.role == ChatRole.ASSISTANT }
+            .flatMap { it.parts.asSequence() }
+            .filterIsInstance<ChatPart.Tool>()
+            .associate { it.callId to it.name }
         val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
         if (system.isNotBlank()) put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) }) })
         put("contents", buildJsonArray {
                 messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
-                    if (message.role == ChatRole.TOOL) throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "tool")
                 add(buildJsonObject {
                     put("role", if (message.role == ChatRole.ASSISTANT) "model" else "user")
                     put("parts", buildJsonArray {
-                        message.parts.forEach { part -> when (part) {
-                            is ChatPart.Text -> add(buildJsonObject { put("text", part.text) })
-                            is ChatPart.Image -> add(geminiImage(part.uri))
-                            is ChatPart.Reasoning -> Unit
-                            else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
-                        } }
+                        if (message.role == ChatRole.TOOL) {
+                            add(geminiToolResult(message, toolNames))
+                        } else {
+                            message.parts.forEach { part -> when (part) {
+                                is ChatPart.Text -> add(buildJsonObject { put("text", part.text) })
+                                is ChatPart.Image -> add(geminiImage(part.uri))
+                                is ChatPart.Reasoning -> Unit
+                                is ChatPart.Tool -> add(geminiToolUse(part))
+                                else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
+                            } }
+                        }
                     })
                 })
             }
         })
-        put("generationConfig", buildJsonObject { put("responseMimeType", "text/plain") })
+        if (tools.isNotEmpty()) {
+            put("tools", buildJsonArray {
+                add(buildJsonObject {
+                    put("functionDeclarations", buildJsonArray {
+                        tools.forEach { tool ->
+                            add(buildJsonObject {
+                                put("name", tool.name)
+                                put("description", tool.description)
+                                put("parameters", tool.parametersObject(json))
+                            })
+                        }
+                    })
+                })
+            })
+        }
+        if (tools.isEmpty()) {
+            put("generationConfig", buildJsonObject { put("responseMimeType", "text/plain") })
+        }
     }
+
+    private fun anthropicToolUse(tool: ChatPart.Tool) = buildJsonObject {
+        if (tool.output == null) throw ProviderRequestException(ProviderRequestProblem.UNFINISHED_TOOL_CALL)
+        if (tool.callId.isBlank()) throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+        if (tool.name.isBlank()) throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS)
+        put("type", "tool_use")
+        put("id", tool.callId)
+        put("name", tool.name)
+        put("input", tool.inputObject())
+    }
+
+    private fun anthropicToolResult(message: ChatMessage) = buildJsonObject {
+        val callId = message.toolCallId?.takeIf(String::isNotBlank)
+            ?: throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+        put("type", "tool_result")
+        put("tool_use_id", callId)
+        put("content", message.toolResultText())
+    }
+
+    private fun geminiToolUse(tool: ChatPart.Tool) = buildJsonObject {
+        if (tool.output == null) throw ProviderRequestException(ProviderRequestProblem.UNFINISHED_TOOL_CALL)
+        if (tool.callId.isBlank()) throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+        if (tool.name.isBlank()) throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS)
+        put("functionCall", buildJsonObject {
+            put("id", tool.callId)
+            put("name", tool.name)
+            put("args", tool.inputObject())
+        })
+    }
+
+    private fun geminiToolResult(message: ChatMessage, toolNames: Map<String, String>) = buildJsonObject {
+        val callId = message.toolCallId?.takeIf(String::isNotBlank)
+            ?: throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+        val name = toolNames[callId]
+            ?: throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS)
+        put("functionResponse", buildJsonObject {
+            put("id", callId)
+            put("name", name)
+            put("response", buildJsonObject {
+                put("result", message.toolResultText())
+            })
+        })
+    }
+
+    private fun ChatMessage.toolResultText(): String {
+        val unsupported = parts.firstOrNull { it !is ChatPart.Text }
+        if (unsupported != null) {
+            throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, unsupported::class.simpleName)
+        }
+        return parts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }
+    }
+
+    private fun ChatPart.Tool.inputObject() = runCatching {
+        json.parseToJsonElement(inputJson.ifBlank { "{}" }).jsonObject
+    }.getOrElse { throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS) }
 
     private fun anthropicImage(uri: String) = buildJsonObject {
         put("type", "image")

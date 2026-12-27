@@ -87,6 +87,10 @@ data class OpenAiToolDefinition(
     val parametersJson: String,
 )
 
+internal fun OpenAiToolDefinition.parametersObject(json: Json): JsonObject =
+    runCatching { json.parseToJsonElement(parametersJson).jsonObject }
+        .getOrElse { throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_SCHEMA) }
+
 data class OpenAiCompatibleRequest(
     val baseUrl: String,
     val apiKey: String?,
@@ -168,8 +172,7 @@ class OpenAiCompatibleStreamingProvider(
         if (request.tools.isNotEmpty()) {
             put("tools", buildJsonArray {
                 request.tools.forEach { tool ->
-                    val parameters = runCatching { json.parseToJsonElement(tool.parametersJson).jsonObject }
-                        .getOrElse { throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_SCHEMA) }
+                    val parameters = tool.parametersObject(json)
                     add(buildJsonObject {
                         put("type", "function")
                         put("function", buildJsonObject {
