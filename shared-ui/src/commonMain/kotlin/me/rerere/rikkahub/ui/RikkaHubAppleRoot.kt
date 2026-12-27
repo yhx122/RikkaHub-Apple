@@ -516,6 +516,7 @@ private fun ProviderPanel(
     var oauthResources by remember(selected?.id) { mutableStateOf(selected?.oauth?.resources?.joinToString(", ").orEmpty()) }
     var oauthClientSecret by remember(selected?.id) { mutableStateOf("") }
     var oauthPending by remember(selected?.id) { mutableStateOf(false) }
+    val oauthSessionPending = oauthPending || oauthRegistry.hasPendingSession
     var confirmDisconnectOAuth by remember(selected?.id) { mutableStateOf(false) }
     var configuredOAuthSecret by remember(selected?.id) {
         mutableStateOf(selected?.let { vault.getSecret(it.id, "oauthClientSecret") != null } == true)
@@ -825,7 +826,7 @@ private fun ProviderPanel(
                             redirectUriValid = redirectUriCheck is OAuthRedirectUriCheck.Valid,
                             interactionEnabled = interactionEnabled,
                             loadFailed = loadFailed,
-                            pending = oauthPending,
+                            pending = oauthSessionPending,
                         ),
                         onClick = {
                             val profile = selected ?: return@Button
@@ -859,7 +860,7 @@ private fun ProviderPanel(
                             }
                         },
                     ) { Text("开始 OAuth 授权") }
-                    if (selected?.oauth != null && !oauthPending &&
+                    if (selected?.oauth != null && !oauthSessionPending &&
                         (authorizationEndpoint.trim() != selected.oauth.authorizationEndpoint ||
                             tokenEndpoint.trim() != selected.oauth.tokenEndpoint ||
                             oauthClientId.trim() != selected.oauth.clientId ||
@@ -869,10 +870,10 @@ private fun ProviderPanel(
                     ) {
                         Text("OAuth 配置有未保存更改；先点击“保存并使用”再开始授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (oauthPending) {
+                    if (oauthSessionPending) {
                         Text("授权进行中；请完成或取消当前授权后再重新开始。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (oauthPending) {
+                    if (oauthSessionPending) {
                         TextButton(
                             enabled = interactionEnabled,
                             onClick = { oauthRegistry.cancel() },
@@ -891,7 +892,7 @@ private fun ProviderPanel(
                     }
                     if (selected?.oauth != null) {
                         TextButton(
-                            enabled = interactionEnabled && !oauthPending,
+                            enabled = interactionEnabled && !oauthSessionPending,
                             onClick = { confirmDisconnectOAuth = true },
                         ) { Text("断开 OAuth 授权") }
                     }

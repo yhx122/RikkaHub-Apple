@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Holds at most one in-flight platform browser transaction and consumes it once. */
 class OAuthPendingSessionRegistry {
     private var pending: OAuthFlowSession? = null
+    val hasPendingSession: Boolean get() = pending != null
     private val mutableLastResult = MutableStateFlow<OAuthFlowResult?>(null)
     val lastResult: StateFlow<OAuthFlowResult?> = mutableLastResult.asStateFlow()
 

@@ -25,9 +25,11 @@ class OAuthFlowCoordinatorTest {
             val registry = OAuthPendingSessionRegistry()
             val session = coordinator(client) { _, _ -> saves++; true }.begin(request())
             registry.register(session)
+            assertTrue(registry.hasPendingSession)
             val state = Url(session.authorizationUrl).parameters["state"]!!
 
             assertTrue(registry.cancel())
+            assertFalse(registry.hasPendingSession)
             assertEquals(OAuthFlowResult.Cancelled, registry.lastResult.value)
             assertFalse(registry.cancel())
             assertEquals(OAuthFlowResult.Cancelled, registry.lastResult.value)
@@ -55,6 +57,7 @@ class OAuthFlowCoordinatorTest {
 
             val session = coordinator(client) { _, _ -> saves++; true }.begin(request())
             registry.register(session)
+            assertTrue(registry.hasPendingSession)
             val state = Url(session.authorizationUrl).parameters["state"]!!
             assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("not a uri"))
             assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("app://callback/path?code=auth-code&state=$state"))
@@ -65,6 +68,7 @@ class OAuthFlowCoordinatorTest {
             registry.register(nextSession)
             val nextState = Url(nextSession.authorizationUrl).parameters["state"]!!
             assertEquals(OAuthFlowResult.Stored, registry.deliver("app://callback/path?code=auth-code&state=$nextState"))
+            assertFalse(registry.hasPendingSession)
             assertEquals(OAuthFlowResult.InvalidCallback, registry.deliver("app://callback/path?code=auth-code&state=$nextState"))
             assertEquals(1, requests)
             assertEquals(1, saves)
