@@ -159,15 +159,6 @@ fun AssistantProfilesPanel(
     }
 }
 
-/** Normalizes the editable name and rejects invalid numeric editor state before repository writes. */
-internal fun normalizeAssistantProfileForSave(snapshot: AssistantConfigSnapshot): AssistantConfigSnapshot? {
-    val state = AssistantConfigEditorState.from(snapshot)
-    val name = state.name.trim()
-    if (name.isEmpty()) return null
-    val patch = state.toPatchOrNull() ?: return null
-    return snapshot.withAssistantPatch(patch.copy(name = PatchField.Set(name)))
-}
-
 private fun newAssistantProfileSnapshot(id: String): AssistantConfigSnapshot = AssistantConfigSnapshot.decode(
     """{"assistant":{"id":"$id","name":"新助手","systemPrompt":"","streamOutput":true,"autoConsolidateMemory":true,"contextMessageLimit":0},"conversationConfig":{}}""",
 )
