@@ -55,6 +55,7 @@ import kotlinx.serialization.json.contentOrNull
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.ui.components.speech.AssistantMessageSpeechAction
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
@@ -1091,6 +1092,10 @@ private fun MessageCard(
                         onDecision = session::resolveToolApproval,
                     )
                 }
+            }
+            if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT) {
+                val speechText = message.parts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }.trim()
+                if (speechText.isNotEmpty()) AssistantMessageSpeechAction(speechText)
             }
             ChatMessageCopyAction(message)
             if (canEdit) {
