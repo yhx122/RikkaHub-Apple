@@ -8,29 +8,39 @@ sealed interface ConversationCapsuleCommitResult {
     data object AttachmentCommitFailed : ConversationCapsuleCommitResult
 }
 
-/** Coordinates repository persistence with the attachment transaction returned by capsule import. */
+/**
+ * Commits attachments before persistence so a persisted URI is never intentionally published before
+ * its file exists. Persistence failure or cancellation rolls back committed files. The stores cannot
+ * share a transaction: process death between file commit and persistence can leave an orphan file,
+ * which the platform store must reconcile separately.
+ */
 object ConversationCapsuleCommitCoordinator {
     suspend fun commit(
         capsule: ImportedOriginalConversationCapsule,
         persist: suspend (ImportedOriginalConversation) -> Unit,
+    ): ConversationCapsuleCommitResult = commit(capsule.stagedFiles) { persist(capsule.conversation) }
+
+    suspend fun commit(
+        stagedFiles: ConversationCapsuleStagedFiles?,
+        persist: suspend () -> Unit,
     ): ConversationCapsuleCommitResult {
         try {
-            capsule.stagedFiles?.commit()
+            stagedFiles?.commit()
         } catch (cancelled: CancellationException) {
-            rollback(capsule.stagedFiles)
+            rollback(stagedFiles)
             throw cancelled
         } catch (_: Exception) {
-            rollback(capsule.stagedFiles)
+            rollback(stagedFiles)
             return ConversationCapsuleCommitResult.AttachmentCommitFailed
         }
 
         try {
-            persist(capsule.conversation)
+            persist()
         } catch (cancelled: CancellationException) {
-            rollback(capsule.stagedFiles)
+            rollback(stagedFiles)
             throw cancelled
         } catch (_: Exception) {
-            return ConversationCapsuleCommitResult.PersistenceFailed(rollback(capsule.stagedFiles))
+            return ConversationCapsuleCommitResult.PersistenceFailed(rollback(stagedFiles))
         }
         return ConversationCapsuleCommitResult.Committed
     }
