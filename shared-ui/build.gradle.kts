@@ -36,6 +36,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            implementation(project(":shared-core"))
             implementation(compose.runtime)
             implementation(compose.animation)
             implementation(compose.foundation)

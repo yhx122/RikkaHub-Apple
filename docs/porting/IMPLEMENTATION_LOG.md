@@ -77,3 +77,10 @@
 - 用户提供的 iPadOS 27.2.1 crash report 为启动后约 0.1 秒发生的 `EXC_CRASH / SIGABRT`。`lastExceptionBacktrace` 指向 Compose `androidx.compose.ui.uikit.PlistSanityCheck`，随后栈进入 `ComposeContainer.initializeComposeScene`、`CMPViewController` 和 SwiftUI 的 hosting view；这是 CMP 场景初始化阶段抛出 Kotlin 异常后 abort，不是 arm64 或签名加载失败。
 - 检查 `iosApp/Info.plist` 发现缺少 Compose Multiplatform 要求的 `CADisableMinimumFrameDurationOnPhone`。[JetBrains UIKit integration docs](https://kotlinlang.org/docs/multiplatform/compose-uikit-integration.html) 说明该属性应加入 Info.plist，缺失时 app 会在运行时崩溃。已添加 `<key>CADisableMinimumFrameDurationOnPhone</key><true/>`，并验证 plist XML 和布尔值。
 - 修复提交 `a51bdcf` 已推送到现有 private remote。手动构建 run [`51961253854`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51961253854) 使用 `macos-26`，排队 4m22s 后在没有 Runner step 的情况下取消；这不是构建失败，也没有新 IPA artifact。待 Runner 可分配后再手动重试，届时仍需在 iPad 上安装新 IPA 验证启动。
+
+## 2026-12-26 — Run #25 真机验收与完整产品开发启动
+
+- GitHub Actions [Run #25](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51963353123) 基于 `7931501`，`xcode-27` ARM64 job 成功（8m57s；run 总耗时 9m03s），生成 8.48 MB 未签名 ARM64 IPA artifact [`17918491479`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/51963353123/artifacts/17918491479)，SHA-256 `98423c428a873fd4f5fcdef1fa26b3ca4ea2dc674e3eb6f9052377a37112c138`。用户确认该 IPA 经 Sideloadly 签名安装后，在 iPad15,7 / iPadOS 27.2.1 正常启动；CMP、Sakura 配色、Material 组件和中文渲染正常，之前的启动崩溃不再出现。此验收证明基础安装和启动链路，不证明聊天/API等产品功能完成。
+- 新增 `:shared-core`，按原版 `Conversation`、`UIMessage`、`UIMessagePart` 和 OpenAI Chat Completions/SSE 实现做 KMP 适配：可序列化消息树与分支、流式文本/推理更新、SSE parser、OpenAI Compatible 请求和流事件；加入 OkHttp/Darwin 平台 HTTP client adapter，保持 TLS 默认校验。
+- 当前 Provider 适配只覆盖通用 Chat Completions 起步面；图片仅接受已物化的 HTTP(S)/data URL，文档/音频/视频需要后续平台 adapter，未连接 UI、Keychain、会话数据库或真实 API，也没有宣称 DeepSeek/Ollama 等通过验收。
+- 增加分支、JSON round-trip、SSE、请求编码和 MockEngine 流式测试；Apple 手动 workflow 将先运行 `:shared-core:iosSimulatorArm64Test`，再链接 Release ARM64 Framework 并构建 App/IPA。该新链路尚待 CI 验证。

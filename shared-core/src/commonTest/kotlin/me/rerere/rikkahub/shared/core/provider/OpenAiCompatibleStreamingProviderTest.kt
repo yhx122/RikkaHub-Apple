@@ -1,0 +1,102 @@
+package me.rerere.rikkahub.shared.core.provider
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.flow.toList
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class OpenAiCompatibleStreamingProviderTest {
+    @Test
+    fun requestEncodingPreservesImagesAndOrderedToolResults() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            val body = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "test-model",
+                    messages = listOf(
+                        ChatMessage(
+                            id = "user",
+                            role = ChatRole.USER,
+                            parts = listOf(ChatPart.Text("look"), ChatPart.Image("https://images.example.test/a.png")),
+                            createdAtEpochMillis = 1,
+                        ),
+                        ChatMessage(
+                            id = "assistant",
+                            role = ChatRole.ASSISTANT,
+                            parts = listOf(
+                                ChatPart.Text("checking"),
+                                ChatPart.Tool("call-1", "lookup", "{\"query\":\"weather\"}", output = "sunny"),
+                                ChatPart.Text("It is sunny."),
+                            ),
+                            createdAtEpochMillis = 2,
+                        ),
+                    ),
+                    tools = listOf(OpenAiToolDefinition("lookup", "Look something up", "{\"type\":\"object\"}")),
+                )
+            )
+
+            val messages = body.getValue("messages").jsonArray
+            assertEquals(listOf("user", "assistant", "tool", "assistant"), messages.map {
+                it.jsonObject.getValue("role").jsonPrimitive.content
+            })
+            assertEquals(2, messages[0].jsonObject.getValue("content").jsonArray.size)
+            assertEquals(
+                "call-1",
+                messages[1].jsonObject.getValue("tool_calls").jsonArray.single()
+                    .jsonObject.getValue("id").jsonPrimitive.content,
+            )
+            assertEquals("call-1", messages[2].jsonObject.getValue("tool_call_id").jsonPrimitive.content)
+            assertEquals("It is sunny.", messages[3].jsonObject.getValue("content").jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun streamDecodesTextAndEmitsOnlyOneFinishEvent() {
+        val eventStream = buildString {
+            append("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n")
+            append("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n")
+            append("data: [DONE]\n\n")
+        }
+        val client = HttpClient(MockEngine {
+            respond(
+                content = ByteReadChannel(eventStream.encodeToByteArray()),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        })
+        try {
+            val events = OpenAiCompatibleStreamingProvider(client).stream(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "test-model",
+                    messages = emptyList(),
+                )
+            ).toList()
+
+            assertEquals(
+                listOf(ChatStreamEvent.TextDelta("hello"), ChatStreamEvent.Finished("stop")),
+                events,
+            )
+        } finally {
+            client.close()
+        }
+    }
+}

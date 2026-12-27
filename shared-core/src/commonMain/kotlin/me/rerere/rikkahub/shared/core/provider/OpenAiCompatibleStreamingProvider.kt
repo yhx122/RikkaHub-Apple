@@ -1,0 +1,375 @@
+package me.rerere.rikkahub.shared.core.provider
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.header
+import io.ktor.client.request.preparePost
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.SseEvent
+import me.rerere.rikkahub.shared.core.chat.SseParser
+
+/** Stream events emitted by OpenAI-compatible chat completion endpoints. */
+sealed interface ChatStreamEvent {
+    data class TextDelta(val text: String) : ChatStreamEvent
+    data class ReasoningDelta(val text: String) : ChatStreamEvent
+    data class ToolCallDelta(
+        val index: Int,
+        val callId: String?,
+        val name: String?,
+        val arguments: String,
+    ) : ChatStreamEvent
+    data class Usage(val usage: ChatUsage) : ChatStreamEvent
+    data class Finished(val reason: String?) : ChatStreamEvent
+}
+
+enum class ProviderRequestProblem {
+    EMPTY_MODEL,
+    UNSUPPORTED_PART,
+    INVALID_IMAGE_URI,
+    INVALID_TOOL_SCHEMA,
+    INVALID_TOOL_ARGUMENTS,
+    UNFINISHED_TOOL_CALL,
+    MISSING_TOOL_CALL_ID,
+}
+
+/** Safe, content-free request error. It never includes a key, URL, prompt, or attachment path. */
+class ProviderRequestException(
+    val problem: ProviderRequestProblem,
+    val partType: String? = null,
+) : Exception(
+    when (problem) {
+        ProviderRequestProblem.EMPTY_MODEL -> "A model ID is required"
+        ProviderRequestProblem.UNSUPPORTED_PART -> "A message contains an unsupported part${partType?.let { " ($it)" }.orEmpty()}"
+        ProviderRequestProblem.INVALID_IMAGE_URI -> "An image must be an HTTP(S) URL or a data URL before it is sent"
+        ProviderRequestProblem.INVALID_TOOL_SCHEMA -> "A tool definition contains invalid JSON parameters"
+        ProviderRequestProblem.INVALID_TOOL_ARGUMENTS -> "A completed tool call contains invalid JSON arguments"
+        ProviderRequestProblem.UNFINISHED_TOOL_CALL -> "A message contains a tool call without a completed result"
+        ProviderRequestProblem.MISSING_TOOL_CALL_ID -> "A tool result is missing its call ID"
+    }
+)
+
+class ProviderHttpException(val statusCode: Int) : Exception("Provider request failed (HTTP $statusCode)")
+
+class ProviderStreamException : Exception("Provider returned an invalid streaming response")
+
+data class OpenAiToolDefinition(
+    val name: String,
+    val description: String,
+    /** JSON object text, validated before it is sent. */
+    val parametersJson: String,
+)
+
+data class OpenAiCompatibleRequest(
+    val baseUrl: String,
+    val apiKey: String?,
+    val model: String,
+    val messages: List<ChatMessage>,
+    val temperature: Double? = null,
+    val maxTokens: Int? = null,
+    val includeHistoryReasoning: Boolean = true,
+    val includeUsage: Boolean = false,
+    val tools: List<OpenAiToolDefinition> = emptyList(),
+    val toolChoice: String? = null,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+/**
+ * OpenAI Chat Completions transport shared by OpenAI-compatible providers such as DeepSeek and
+ * local compatible servers. Credentials are passed per request and are never included in error
+ * text. The caller supplies a platform-configured Ktor client; TLS verification remains enabled.
+ *
+ * File URLs must be materialized by the Apple file adapter before calling this provider. This
+ * transport accepts remote and data URLs for images and reports other attachment kinds explicitly.
+ */
+class OpenAiCompatibleStreamingProvider(
+    private val client: HttpClient,
+    private val json: Json = Json { ignoreUnknownKeys = true },
+) {
+    fun stream(request: OpenAiCompatibleRequest): Flow<ChatStreamEvent> = flow {
+        if (request.model.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
+        require(request.baseUrl.startsWith("https://") || request.baseUrl.startsWith("http://")) {
+            "Base URL must use HTTP or HTTPS"
+        }
+        val body = encodeRequestBody(request)
+
+        client.preparePost(request.endpointUrl()) {
+            contentType(ContentType.Application.Json)
+            request.apiKey?.takeIf(String::isNotBlank)?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+            request.headers.forEach { (name, value) -> header(name, value) }
+            setBody(json.encodeToString(JsonObject.serializer(), body))
+            timeout { requestTimeoutMillis = 120_000 }
+        }.execute { response ->
+            if (response.status.value !in 200..299) throw ProviderHttpException(response.status.value)
+            val parser = SseParser()
+            val channel = response.bodyAsChannel()
+            var finished = false
+            while (true) {
+                val line = channel.readUTF8Line() ?: break
+                parser.acceptLine(line)?.let { event ->
+                    if (event.data == "[DONE]") {
+                        if (!finished) emit(ChatStreamEvent.Finished(null))
+                        return@execute
+                    }
+                    decodeEvents(event).forEach {
+                        if (it is ChatStreamEvent.Finished) finished = true
+                        emit(it)
+                    }
+                }
+            }
+            parser.finish()?.let { event ->
+                if (event.data == "[DONE]") {
+                    if (!finished) emit(ChatStreamEvent.Finished(null))
+                } else {
+                    decodeEvents(event).forEach {
+                        if (it is ChatStreamEvent.Finished) finished = true
+                        emit(it)
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun encodeRequestBody(request: OpenAiCompatibleRequest): JsonObject = buildJsonObject {
+        put("model", request.model)
+        put("stream", true)
+        if (request.includeUsage) {
+            put("stream_options", buildJsonObject { put("include_usage", true) })
+        }
+        request.temperature?.let { put("temperature", it) }
+        request.maxTokens?.let { put("max_tokens", it) }
+        if (request.tools.isNotEmpty()) {
+            put("tools", buildJsonArray {
+                request.tools.forEach { tool ->
+                    val parameters = runCatching { json.parseToJsonElement(tool.parametersJson).jsonObject }
+                        .getOrElse { throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_SCHEMA) }
+                    add(buildJsonObject {
+                        put("type", "function")
+                        put("function", buildJsonObject {
+                            put("name", tool.name)
+                            put("description", tool.description)
+                            put("parameters", parameters)
+                        })
+                    })
+                }
+            })
+            request.toolChoice?.let { put("tool_choice", it) }
+        }
+        put("messages", buildJsonArray {
+            request.messages.forEach { message ->
+                if (message.role == ChatRole.ASSISTANT) {
+                    addAssistantMessages(message, request.includeHistoryReasoning)
+                } else {
+                    addNonAssistantMessage(message)
+                }
+            }
+        })
+    }
+
+    private fun kotlinx.serialization.json.JsonArrayBuilder.addNonAssistantMessage(message: ChatMessage) {
+        val contentParts = message.parts.mapNotNull { part ->
+            when (part) {
+                is ChatPart.Text -> textPart(part.text)
+                is ChatPart.Image -> imagePart(part.uri)
+                is ChatPart.Reasoning -> null
+                is ChatPart.Tool -> throw ProviderRequestException(
+                    ProviderRequestProblem.UNSUPPORTED_PART,
+                    "tool",
+                )
+                is ChatPart.Document -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "document")
+                is ChatPart.Audio -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "audio")
+                is ChatPart.Video -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "video")
+            }
+        }
+        if (message.role == ChatRole.TOOL && message.toolCallId.isNullOrBlank()) {
+            throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+        }
+        if (contentParts.isEmpty() && message.role != ChatRole.TOOL) return
+        add(buildJsonObject {
+            put("role", message.role.wireValue)
+            if (message.role == ChatRole.TOOL) put("tool_call_id", message.toolCallId.orEmpty())
+            if (contentParts.size == 1 && contentParts.single()["type"]?.jsonPrimitive?.contentOrNull == "text") {
+                put("content", contentParts.single()["text"] ?: JsonPrimitive(""))
+            } else {
+                put("content", contentParts.asContent())
+            }
+        })
+    }
+
+    private fun kotlinx.serialization.json.JsonArrayBuilder.addAssistantMessages(
+        message: ChatMessage,
+        includeReasoning: Boolean,
+    ) {
+        val contentParts = mutableListOf<kotlinx.serialization.json.JsonObject>()
+        var reasoning: String? = null
+        val tools = mutableListOf<ChatPart.Tool>()
+
+        fun flushGroup() {
+            val usableReasoning = reasoning?.takeIf { includeReasoning && it.isNotBlank() }
+            if (contentParts.isEmpty() && usableReasoning == null && tools.isEmpty()) return
+            add(buildJsonObject {
+                put("role", "assistant")
+                if (usableReasoning != null) put("reasoning_content", usableReasoning)
+                if (contentParts.isEmpty()) {
+                    put("content", "")
+                } else if (contentParts.size == 1 && contentParts.single()["type"]?.jsonPrimitive?.contentOrNull == "text" &&
+                    usableReasoning == null && tools.isEmpty()) {
+                    put("content", contentParts.single()["text"] ?: JsonPrimitive(""))
+                } else {
+                    put("content", contentParts.asContent())
+                }
+                if (tools.isNotEmpty()) {
+                    put("tool_calls", buildJsonArray {
+                        tools.forEach { tool ->
+                            if (tool.output == null) {
+                                throw ProviderRequestException(ProviderRequestProblem.UNFINISHED_TOOL_CALL)
+                            }
+                            val arguments = runCatching { json.parseToJsonElement(tool.inputJson).jsonObject.toString() }
+                                .getOrElse { throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS) }
+                            add(buildJsonObject {
+                                put("id", tool.callId)
+                                put("type", "function")
+                                put("function", buildJsonObject {
+                                    put("name", tool.name)
+                                    put("arguments", arguments)
+                                })
+                            })
+                        }
+                    })
+                }
+            })
+            tools.forEach { tool ->
+                add(buildJsonObject {
+                    put("role", "tool")
+                    put("tool_call_id", tool.callId)
+                    put("content", tool.output.orEmpty())
+                })
+            }
+            contentParts.clear()
+            tools.clear()
+            reasoning = null
+        }
+
+        message.parts.forEach { part ->
+            when (part) {
+                is ChatPart.Text -> {
+                    if (tools.isNotEmpty()) flushGroup()
+                    contentParts += textPart(part.text)
+                }
+                is ChatPart.Image -> {
+                    if (tools.isNotEmpty()) flushGroup()
+                    contentParts += imagePart(part.uri)
+                }
+                is ChatPart.Reasoning -> {
+                    if (tools.isNotEmpty()) flushGroup()
+                    reasoning = part.text
+                }
+                is ChatPart.Tool -> {
+                    if (part.output == null) {
+                        throw ProviderRequestException(ProviderRequestProblem.UNFINISHED_TOOL_CALL)
+                    }
+                    tools += part
+                }
+                is ChatPart.Document -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "document")
+                is ChatPart.Audio -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "audio")
+                is ChatPart.Video -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, "video")
+            }
+        }
+        flushGroup()
+    }
+
+    private fun List<kotlinx.serialization.json.JsonObject>.asContent() = buildJsonArray {
+        forEach { add(it) }
+    }
+
+    private fun textPart(text: String) = buildJsonObject {
+        put("type", "text")
+        put("text", text)
+    }
+
+    private fun imagePart(uri: String) = buildJsonObject {
+        if (!uri.startsWith("https://") && !uri.startsWith("http://") && !uri.startsWith("data:")) {
+            throw ProviderRequestException(ProviderRequestProblem.INVALID_IMAGE_URI)
+        }
+        put("type", "image_url")
+        put("image_url", buildJsonObject { put("url", uri) })
+    }
+
+    private fun decodeEvents(event: SseEvent): List<ChatStreamEvent> {
+        val root = runCatching { json.parseToJsonElement(event.data).jsonObject }.getOrNull()
+            ?: throw ProviderStreamException()
+        root["error"]?.let { throw ProviderStreamException() }
+        root["usage"]?.jsonObject?.let { usage ->
+            return listOf(
+                ChatStreamEvent.Usage(
+                    ChatUsage(
+                        promptTokens = usage.intOrZero("prompt_tokens"),
+                        completionTokens = usage.intOrZero("completion_tokens"),
+                        cachedTokens = usage["prompt_tokens_details"]?.jsonObject?.intOrZero("cached_tokens") ?: 0,
+                        totalTokens = usage.intOrZero("total_tokens"),
+                    )
+                )
+            )
+        }
+
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return emptyList()
+        val events = mutableListOf<ChatStreamEvent>()
+        val delta = choice["delta"]?.jsonObject
+        if (delta != null) {
+            delta.string("content")?.takeIf(String::isNotEmpty)?.let { events += ChatStreamEvent.TextDelta(it) }
+            (delta.string("reasoning_content") ?: delta.string("reasoning"))
+                ?.takeIf(String::isNotEmpty)?.let { events += ChatStreamEvent.ReasoningDelta(it) }
+            delta["tool_calls"]?.jsonArray?.forEach { rawTool ->
+                val tool = rawTool.jsonObject
+                val function = tool["function"]?.jsonObject
+                events += ChatStreamEvent.ToolCallDelta(
+                    index = tool["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                    callId = tool.string("id"),
+                    name = function?.string("name"),
+                    arguments = function?.string("arguments").orEmpty(),
+                )
+            }
+        }
+        choice.string("finish_reason")?.let { events += ChatStreamEvent.Finished(it) }
+        return events
+    }
+
+    private fun JsonObject.string(name: String): String? = this[name]?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.intOrZero(name: String): Int =
+        this[name]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+
+    private val ChatRole.wireValue: String
+        get() = when (this) {
+            ChatRole.SYSTEM -> "system"
+            ChatRole.USER -> "user"
+            ChatRole.ASSISTANT -> "assistant"
+            ChatRole.TOOL -> "tool"
+        }
+}
+
+private fun OpenAiCompatibleRequest.endpointUrl(): String {
+    val base = baseUrl.trimEnd('/')
+    return if (base.endsWith("/chat/completions")) base else "$base/chat/completions"
+}

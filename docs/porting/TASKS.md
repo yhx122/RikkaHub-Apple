@@ -6,12 +6,12 @@
 |---|---|---|---|---|
 | P0 | 导入源码、保留许可证、建立映射和本地 Git | 用户批准 | 完成；仓库级 author 已配置，private remote 已建立并推送 | `BASELINE.md`、`SOURCE_MAP.csv`、`51c578d`、`c1b81ca` |
 | P1 | 决定 Intel Runner/Xcode/Kotlin 工具链路线 | P0 | 完成：方案 A | 用户决定 + 官方兼容矩阵记录 |
-| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | `:shared-ui` 已配置 Android、iOS ARM64/Simulator ARM64 targets；ARM64/Xcode27 runner 检查通过过一次，但 Gradle 尚未启动，Native link/app shell 待验证 | Gradle 配置成功，`iosArm64` 编译、Xcode archive 日志 |
-| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、私有 remote/免费额度路径 | 完成初始配置；4 次手动 run 中 1 次在 runner 上命中 wrapper 权限错误、3 次未分配 runner 后取消；最新 `97849ad` run 排队 7m11；没有框架构建成功，实付 `$0` | `BUILD_AND_RUNNERS.md` 中运行记录与账单快照；不得发生超额收费 |
-| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | 未开始 | 模块迁移清单和各 target 编译结果 |
+| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路通过：KMP/CMP framework、Xcode ARM64 App、IPA 均已构建；用户确认 Run #25 IPA 在 iPad15,7 / iPadOS 27.2.1 安装并启动，CMP/Sakura/Material/中文显示正常 | Run #25 构建记录及用户真机验收；本次 shared-core 改动仍需新一轮 CI 编译 |
+| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、私有 remote/免费额度路径 | 手动工作流、ARM64 IPA artifact、日志留存已验证；保持 `$0` 预算保护和不签名构建；最新验证以 Run #25 为准 | `BUILD_AND_RUNNERS.md` 与 Actions run/artifact；不得发生超额收费 |
+| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | 进行中：新增 `:shared-core`，配置 Android、iOS ARM64 和 Simulator ARM64；commonMain 共享模型/HTTP，Android 用 Ktor OkHttp，Apple 用 Darwin；TLS 校验采用系统默认 | shared-core simulator tests 与 ARM64 framework build |
 | P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | `CardGroup` 与纯 Compose Material 3 Expressive color helpers 已迁入 commonMain；其余页面/资源待迁移与许可核验 | 原版页面截图对照、资源许可证记录 |
 | P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 未开始 | Markdown/GFM、LaTeX、高亮、选择和长流测试 |
-| P7 | 完成聊天核心与多轮消息树 | P4、P6 | 未开始 | 多 Provider 请求、SSE、分支、停止、重试和真机结果 |
+| P7 | 完成聊天核心与多轮消息树 | P4、P6 | 进行中：已加入可序列化消息/分支模型、增量文本与推理更新、SSE parser、OpenAI Chat Completions 流式传输和工具事件；尚未接入页面、持久化或 Keychain，也未完成多 Provider | 新增 KMP tests、后续真实 Provider API 与 iPad 测试；完整聊天仍未完成 |
 | P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 未开始 | schema 测试、导入/恢复和中断恢复结果 |
 | P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 未开始 | 原版配置场景逐项运行通过 |
 | P10 | 附件、文档、图像、搜索、语音和媒体生成 | P2、P4、平台桥接 | 未开始 | 每类输入/输出和权限真机验收 |
