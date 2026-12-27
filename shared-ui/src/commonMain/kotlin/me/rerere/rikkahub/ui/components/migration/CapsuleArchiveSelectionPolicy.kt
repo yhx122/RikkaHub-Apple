@@ -26,3 +26,22 @@ internal fun selectableCapsuleReviewKeys(
 ): Set<Int> = candidates.filter { (_, conversationId) ->
     capsuleConversationIsSelectable(conversationId, existingIds)
 }.mapTo(mutableSetOf()) { (key, _) -> key }
+
+internal data class CapsuleReviewSelectionSummary(
+    val selectedCount: Int,
+    val importableCount: Int,
+    val conflictCount: Int,
+    val notDirectlyImportableCount: Int,
+)
+
+/** Read-only counts for the review header; it does not alter the selected batch. */
+internal fun capsuleReviewSelectionSummary(
+    candidates: List<Pair<Int, String?>>,
+    existingIds: Set<String>,
+    selectedKeys: Set<Int>,
+): CapsuleReviewSelectionSummary = CapsuleReviewSelectionSummary(
+    selectedCount = candidates.count { (key, _) -> key in selectedKeys },
+    importableCount = candidates.count { (_, id) -> id != null && capsuleConversationIsSelectable(id, existingIds) },
+    conflictCount = candidates.count { (_, id) -> id != null && id in existingIds },
+    notDirectlyImportableCount = candidates.count { (_, id) -> id == null || id.isBlank() },
+)

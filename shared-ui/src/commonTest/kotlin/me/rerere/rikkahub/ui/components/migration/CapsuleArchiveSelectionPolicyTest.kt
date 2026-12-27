@@ -35,4 +35,21 @@ class CapsuleArchiveSelectionPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun reviewSummarySeparatesSelectedImportableConflictsAndNonConversationItems() {
+        assertEquals(
+            CapsuleReviewSelectionSummary(
+                selectedCount = 2,
+                importableCount = 1,
+                conflictCount = 1,
+                notDirectlyImportableCount = 1,
+            ),
+            capsuleReviewSelectionSummary(
+                candidates = listOf(4 to "new-a", 5 to "existing", 9 to null),
+                existingIds = setOf("existing"),
+                selectedKeys = setOf(4, 5),
+            ),
+        )
+    }
 }

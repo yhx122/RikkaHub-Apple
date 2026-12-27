@@ -48,6 +48,7 @@ import me.rerere.rikkahub.ui.components.migration.AndroidBackupPreviewSummary
 import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectable
 import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
+import me.rerere.rikkahub.ui.components.migration.capsuleReviewSelectionSummary
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationContentPreview
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationReviewCounts
@@ -246,6 +247,11 @@ internal fun ConversationCapsuleImportDialog(
                     }
                 }
                 if (reviewItems.isNotEmpty()) {
+                    val reviewSummary = capsuleReviewSelectionSummary(
+                        candidates = reviewItems.map { item -> item.key to item.conversation?.id },
+                        existingIds = existingConversationIds,
+                        selectedKeys = selectedKeys,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -268,6 +274,11 @@ internal fun ConversationCapsuleImportDialog(
                             onClick = ::chooseDifferentArchives,
                         ) { Text("重新选择归档") }
                     }
+                    Text(
+                        "已选 ${reviewSummary.selectedCount} · 可导入 ${reviewSummary.importableCount} · " +
+                            "ID 冲突 ${reviewSummary.conflictCount} · 暂不可直接导入 ${reviewSummary.notDirectlyImportableCount}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                         items(reviewItems, key = { it.key }) { item ->
                             val conversation = item.conversation
