@@ -43,7 +43,7 @@ fun conversationHistorySections(
 ): List<ConversationHistorySection> {
     val normalizedQuery = query.trim()
     val filtered = conversations.filter {
-        normalizedQuery.isEmpty() || it.title.contains(normalizedQuery, ignoreCase = true)
+        conversationHistoryMatches(it, normalizedQuery)
     }
     val sections = mutableListOf<ConversationHistorySection>()
     val pinned = filtered.filter(ChatConversation::pinned).sortedByDescending(ChatConversation::updatedAtEpochMillis)
@@ -54,6 +54,16 @@ fun conversationHistorySections(
         .groupBy { epochDay(it.updatedAtEpochMillis) }
         .forEach { (day, chats) -> sections += ConversationHistorySection(formatUtcDay(day), chats) }
     return sections
+}
+
+/** Search title and readable text from every message alternative, including unselected branches. */
+internal fun conversationHistoryMatches(conversation: ChatConversation, query: String): Boolean {
+    if (query.isEmpty() || conversation.title.contains(query, ignoreCase = true)) return true
+    return conversation.nodes.any { node ->
+        node.alternatives.any { message ->
+            message.parts.any { part -> part is ChatPart.Text && part.text.contains(query, ignoreCase = true) }
+        }
+    }
 }
 
 @Composable

@@ -6,6 +6,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.MessageNode
 
 class ConversationHistoryListTest {
     @Test
@@ -57,6 +58,36 @@ class ConversationHistoryListTest {
             .append(ChatMessage(role = ChatRole.ASSISTANT, parts = listOf(ChatPart.Tool("call", "search", "{}")), createdAtEpochMillis = 3), "tool", 3)
 
         assertEquals("Readable prompt", conversationHistoryPreview(conversation))
+    }
+
+    @Test
+    fun searchMatchesTextInUnselectedMessageAlternatives() {
+        val conversation = chat("branches", "Branch history", 20).copy(
+            nodes = listOf(
+                MessageNode(
+                    id = "node",
+                    alternatives = listOf(
+                        ChatMessage(
+                            id = "selected",
+                            role = ChatRole.ASSISTANT,
+                            parts = listOf(ChatPart.Text("Current reply")),
+                            createdAtEpochMillis = 1,
+                        ),
+                        ChatMessage(
+                            id = "other-branch",
+                            role = ChatRole.ASSISTANT,
+                            parts = listOf(ChatPart.Text("The archived blue orchard")),
+                            createdAtEpochMillis = 2,
+                        ),
+                    ),
+                    selectedIndex = 0,
+                ),
+            ),
+        )
+
+        assertEquals(listOf("branches"), conversationHistorySections(listOf(conversation), "BLUE ORCHARD")
+            .flatMap { it.conversations }.map { it.id })
+        assertEquals(emptyList(), conversationHistorySections(listOf(conversation), "no such message"))
     }
 
     private fun chat(id: String, title: String, updated: Long, pinned: Boolean = false) =
