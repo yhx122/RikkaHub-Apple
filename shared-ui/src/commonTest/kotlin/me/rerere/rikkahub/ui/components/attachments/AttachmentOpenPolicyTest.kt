@@ -37,4 +37,13 @@ class AttachmentOpenPolicyTest {
                 .contains("重新添加或导入附件"),
         )
     }
+
+    @Test
+    fun localMediaTypeMustMatchAudioOrVideoMessage() {
+        assertTrue(isCompatibleLocalMediaType("audio/mpeg", isVideo = false))
+        assertTrue(isCompatibleLocalMediaType("video/quicktime; codecs=hvc1", isVideo = true))
+        assertTrue(isCompatibleLocalMediaType(null, isVideo = true))
+        assertFalse(isCompatibleLocalMediaType("audio/wav", isVideo = true))
+        assertFalse(isCompatibleLocalMediaType("video/mp4", isVideo = false))
+    }
 }

@@ -38,7 +38,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
             val suppliedMime = mimeType?.takeIf(String::isNotBlank)
             val extensionMime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
             val resolvedMime = suppliedMime ?: extensionMime ?: if (isVideo) "video/*" else "audio/*"
-            require(if (isVideo) resolvedMime.startsWith("video/") else resolvedMime.startsWith("audio/"))
+            require(isCompatibleLocalMediaType(resolvedMime, isVideo))
             val shared = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(shared, resolvedMime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

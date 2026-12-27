@@ -8,6 +8,12 @@ internal fun isLocalAttachmentFileUri(uri: String): Boolean =
 internal fun isSupportedLocalMediaUri(uri: String): Boolean =
     isLocalAttachmentFileUri(uri) && '?' !in uri && '#' !in uri && !uri.contains("\\")
 
+internal fun isCompatibleLocalMediaType(mimeType: String?, isVideo: Boolean): Boolean {
+    val normalized = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    if (normalized.isBlank()) return true
+    return if (isVideo) normalized.startsWith("video/") else normalized.startsWith("audio/")
+}
+
 internal enum class DocumentAttachmentActionFailure {
     FileUnavailable,
     NoCompatibleViewer,

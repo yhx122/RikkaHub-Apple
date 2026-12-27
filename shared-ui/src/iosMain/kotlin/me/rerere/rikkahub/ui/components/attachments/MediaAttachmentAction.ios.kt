@@ -30,6 +30,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
     }
     TextButton(onClick = {
         failed = runCatching {
+            require(isCompatibleLocalMediaType(mimeType, isVideo))
             val url = NSURL.URLWithString(uri) ?: error("Invalid media URI")
             require(url.isFileURL())
             val path = url.URLByResolvingSymlinksInPath().path ?: error("Invalid media path")
