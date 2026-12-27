@@ -109,3 +109,9 @@
 - 三个 GPT-6 Luna 按文件组隔离，调度者独占构建及集成。修复 Ktor 可空 user/password 与空 authority，新增消息分支操作、Markdown 预览和引用判断，新增 shared-ui 模拟器测试任务。
 - 本机通过 Gradle 9.5.1 分发包内 Kotlin 2.3.20 编译器与 JDK 27 直接运行 MessageNodeOperationsTest 四个方法，临时断言替身下 4/4 通过。未使用 Gradle 9.6.0 wrapper，不能据此确认 Native 或序列化兼容性。
 - 在 3af9426 历史上进行公开前初筛。未公开，未调用内置服务。处置事项见 BLOCKERS.md。
+
+## 00af5e3 之后
+
+- 81fbfd1 将 Ktor 流事件改为 channelFlow + buffer(0)，保留逐条背压，增加 Native XML 留存和完整测试异常日志。不能仅从 #31 的 IllegalStateException 断言根因。
+- OriginalMessageNodeJsonImporter 只检查传入的 Room 行、节点排序、UUID、角色、分支和 part 结构。未知 part 保留 JSON 树，不能保证原始字节布局。错误不回显原始 ID。未接触用户数据库。
+- Windows 离线全套 JVM 32/32 通过（新增迁移 6 项），报告由 tools/apple-shared-tests 生成。#32 启动时不含新增迁移代码。

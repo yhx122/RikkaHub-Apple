@@ -45,3 +45,7 @@
 - Markdown 还依赖 `HighlightCodeBlock.kt` / `CodeHighlightText.kt`、`MathBlock.kt` 和 `SelectableContent.kt`；按 text → markdown → LaTeX/highlight → selection 分层迁移并逐层编译。
 - 适配点：`citationWidget`、workspace 图片 URL 解析、表格复制/展示和 Android workspace/Coil 资源加载；为 Apple 定义窄平台边界，不复制 Android 实现。
 - 验收覆盖分块与流式 Markdown、GFM 链接/表格、公式、高亮、长文选择及平台图片；依赖缺少 iOS variant 时先记录证据和替代方案，再更新状态。
+
+### P7-schema 第一批
+
+Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行结构校验，6 项 JVM 测试通过。下一步用脱敏的上游导出夹具验证完整 JSON 兼容性，并映射 ConversationEntity。尚无数据库连接、写入或恢复入口。
