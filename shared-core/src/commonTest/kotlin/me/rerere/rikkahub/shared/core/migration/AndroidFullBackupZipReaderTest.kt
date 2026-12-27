@@ -51,7 +51,7 @@ class AndroidFullBackupZipReaderTest {
             AndroidFullBackupZipReader.read(zip(settings, settings)),
         )
         assertIs<AndroidFullBackupZipReadResult.Invalid>(
-            AndroidFullBackupZipReader.read(zip(settings, "skills/../../escape" to byteArrayOf(1))),
+            AndroidFullBackupZipReader.read(unsafeZip(settings)),
         )
         assertIs<AndroidFullBackupZipReadResult.Invalid>(
             AndroidFullBackupZipReader.read(zip(settings, "upload/sub/photo.png" to byteArrayOf(1))),
@@ -90,4 +90,16 @@ class AndroidFullBackupZipReaderTest {
     private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray = ZipWriter.write(
         entries.map { (name, bytes) -> ZipWriter.FileSpec(name, bytes, ZipMethod.STORED) },
     )
+
+    private fun unsafeZip(settings: Pair<String, ByteArray>): ByteArray {
+        val archive = zip(settings, "skills/ab" to byteArrayOf(1))
+        val from = "skills/ab".encodeToByteArray()
+        val to = "skills/..".encodeToByteArray()
+        for (start in 0..archive.size - from.size) {
+            if (from.indices.all { archive[start + it] == from[it] }) {
+                to.copyInto(archive, start)
+            }
+        }
+        return archive
+    }
 }

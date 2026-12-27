@@ -111,6 +111,7 @@ data class OpenAiCompatibleRequest(
     val tools: List<OpenAiToolDefinition> = emptyList(),
     val toolChoice: String? = null,
     val headers: Map<String, String> = emptyMap(),
+    val topP: Double? = null,
 )
 
 /**
@@ -181,6 +182,7 @@ class OpenAiCompatibleStreamingProvider(
             put("stream_options", buildJsonObject { put("include_usage", true) })
         }
         request.temperature?.let { put("temperature", it) }
+        request.topP?.let { put("top_p", it) }
         request.maxTokens?.let { put("max_tokens", it) }
         if (request.tools.isNotEmpty()) {
             put("tools", buildJsonArray {

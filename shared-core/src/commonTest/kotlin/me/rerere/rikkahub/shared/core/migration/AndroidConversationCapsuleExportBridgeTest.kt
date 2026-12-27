@@ -20,24 +20,24 @@ class AndroidConversationCapsuleExportBridgeTest {
         val bytes = byteArrayOf(2, 7, 1, 8)
         var reads = 0
         val result = assertIs<OriginalConversationCapsuleZipExportResult.Valid>(
-            AndroidConversationCapsuleExportBridge.export(conversation(sourceUrl)) { url ->
+            AndroidConversationCapsuleExportBridge.export(conversation(sourceUrl), readAttachment = { url ->
                 assertEquals(sourceUrl, url)
                 reads++
                 bytes
-            },
+            }),
         )
         assertEquals(1, reads, "repeated URL references should be read once")
 
         var staged: List<ConversationCapsuleAttachment>? = null
         val imported = assertIs<OriginalConversationCapsuleImportResult.Valid>(
-            OriginalConversationCapsuleZipImporter.importZip(result.archive.archiveBytes) { attachments ->
+            OriginalConversationCapsuleZipImporter.importZip(result.archive.archiveBytes, fileStore = { attachments ->
                 staged = attachments
                 object : ConversationCapsuleStagedFiles {
                     override val replacementUris = mapOf(sourceUrl to "file:///restored/photo")
                     override suspend fun commit() = Unit
                     override suspend fun rollback() = Unit
                 }
-            },
+            }),
         ).capsule
         assertEquals(2, imported.conversation.nodes.single().messages.size)
         assertEquals("opaque-row", imported.conversation.unknownFields["futureColumn"]?.toString()?.trim('"'))
@@ -55,7 +55,7 @@ class AndroidConversationCapsuleExportBridgeTest {
     fun rejectsMissingOrOversizedAttachmentWithoutProducingArchive() = runTest {
         val sourceUrl = "file:///private/conversation/photo.png"
         assertIs<OriginalConversationCapsuleZipExportResult.Invalid>(
-            AndroidConversationCapsuleExportBridge.export(conversation(sourceUrl)) { null },
+            AndroidConversationCapsuleExportBridge.export(conversation(sourceUrl), readAttachment = { null }),
         )
         assertIs<OriginalConversationCapsuleZipExportResult.Invalid>(
             AndroidConversationCapsuleExportBridge.export(
@@ -65,7 +65,7 @@ class AndroidConversationCapsuleExportBridgeTest {
             ),
         )
         assertNull(
-            (AndroidConversationCapsuleExportBridge.export(conversation(sourceUrl)) { null } as? OriginalConversationCapsuleZipExportResult.Valid)
+            (AndroidConversationCapsuleExportBridge.export(conversation(sourceUrl), readAttachment = { null }) as? OriginalConversationCapsuleZipExportResult.Valid)
                 ?.archive,
         )
     }

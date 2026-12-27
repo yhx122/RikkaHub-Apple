@@ -180,8 +180,30 @@
 
 - #36 之后又提交：`e9143e4` iPad 常驻会话 sidebar；`77c6d95` 记录 LaTeX renderer 兼容边界；`8ea80d2` 接入 MCP 工具 function registry；`f10a48d` 为 Provider Gemini 路由前内联 MCP 本地 `$ref`/`$defs` schema。共享 schema 只处理 document-local JSON Pointer，不调用远端工具权限旁路。
 - 上述 Android-only search/MCP/Skills/parser adapters 与 sidebar 代码仍需针对性 common tests/Native UI CI；原始 Android room migration、完整 MCP session/OAuth UI 和 LaTeX renderer 未完成。
-- 当前 `git push origin main` 失败为终端 `Could not resolve host: github.com`；远端停留在 `c58a5f1`。不要重试 Actions dispatch；先恢复 GitHub DNS/推送，再汇总一次验证运行。
+- 默认 sandbox shell DNS 仍报 `Could not resolve host: github.com`；根据用户此前授权执行的一次网络升级 `git push origin main` 已成功，`origin/main` 现为 `1fef398`。#36 仍是旧 `c58a5f1` 失败结果；待当前 Function Calling/导入批次完成后再 dispatch 一次 free ARM64 run。
 ## 最新 JVM 集成结果
 
 - JDK 25 / Gradle 9.6.0 / 仓库 wrapper + 只读依赖 cache：shared JVM suite **167/167 tests passed**, 0 failures、0 errors、0 skipped，BUILD SUCCESSFUL；验证范围含 `f2fa051` 多会话导入 rollback assertion。共享 UI Compose、Kotlin/Native、Xcode、平台 file picker 与真机不在该 suite 中。
-- 当前待推送 HEAD 已超过该测试源码；之后只允许在 `tools/apple-shared-tests` 指向共享源码后继续增补。下一次 native run 仍需等待 GitHub DNS 恢复及稳定代码批次。
+- `1fef398` 已推送，167-test run 验证至 `f2fa051` common sources；`1fef398` 新增 UI picker 后续待 Native/Compose CI。下一次 native run 等当前稳定批次完成后 dispatch 一次。
+## #37 运行状态
+
+- 2026-12-27 17:28 GMT+8 已对推送后 `origin/main=1fef398` 派发 #37（run `52088133222`），workflow input 为免费 `macos-26` ARM64；GitHub 页面确认 request accepted，当前 queued。此次 run 与前一次 #36 使用不同源码批次。运行期间继续做 Function Calling/Android capsule store 工作，不派发重复 job。
+
+## 2026-12-27 第二阶段持续开发批次
+
+- 最新本地提交已推进到 `7d588a7`；本批新增代码包括 Android capsule ZIP reader、OAuth 配置/PKCE/vault UI、Function Calling approval lifecycle、Anthropic/Gemini tool-result turn parity、Gemini missing call ID/model discovery parity、GFM 横向表格和会话历史 Markdown preview。当前尚未推送；远端上次确认为 `1fef398`。
+- JDK 25 / Gradle 9.6.0 standalone shared JVM suite **187/187 tests passed**，0 failure/error/skip，覆盖 ZIP/DEFLATE 解析、安全边界、multi-session import transaction、OAuth、Function Calling、Provider discovery/transport、MCP、Skills、markdown helper 和表格布局。执行命令见 BUILD_AND_RUNNERS.md。该结果不包含 shared-ui Native 编译、Xcode、Android host tests、picker 或真机验证。
+- #37 (`52088133222`) 只包含 `1fef398`，不是当前本地批次；因 ARM64 hosted runner 容量限制，15 分钟后未获取 runner 而失败，未开始任何 build step。推送本批后派发一次新的免费 ARM64 workflow，避免并行消耗额外 runner。
+- P8 现在有 ZIP reader、bounded extraction tests 和 Android app-private file store；跨平台 picker/manifest review/ConversationLibrary import UI、Room adapter 及 Native 验证仍待做。P9 OAuth/Function Calling common 层有 JVM 验证，iOS Swift bridge 与 UI 尚未 Native build。P6 长表格、链接安全、历史预览已加；LaTeX 因 Orcex 精确 compiler/CMP compatibility metadata 不可证和缺本地 renderer bundle，仍未实现。
+- Public 条件仍有已知阻塞：历史试用 key 无供应方撤销/失效确认路径；61 项 provider/logo 资源的来源/许可尚未核实。没有重复全仓审计；未满足条件前仓库保持 private，其他开发继续。
+- 下一项由 active agent 推进 capsule file picker/批量导入 UI；Provider 继续 model discovery parity；rich text agent继续检查可验证 LaTeX renderer 路线。完成后更新交接、跑针对性测试，集成提交并推送。
+
+## 2026-12-27 后续集成批次
+
+- 代码已推进至 `2a24366`，远端最新仍为 `1fef398`；先前 #37 因 macOS ARM64 runner 容量未启动构建。稳定集成推送后派发一次免费 ARM64 workflow，并并行继续开发。
+- 新能力：Orcex GFM LaTeX 公式已接入消息 Markdown，并把 Android SharedPreferences/iOS UserDefaults 持久化开关接入 Root；Android full-backup ZIP bounded reader 与 settings JSON 保真 decoder 完成；Provider 原生 Anthropic/Gemini built-in search request、assistant→conversation default mapper 完成；助手 profile repository/typed editor 已有；capsule 导入 UI 已接 Root。全量备份数据库/WAL 仍是 opaque bytes，SQLite/Room restore 未实现。
+- 共享 JVM 集成 suite **212/212 passed**（JDK 25、Gradle 9.6；构建成功）。Math、full-backup reader 定向用例也通过。suite 不编译 CMP/Native UI、Swift/Kotlin bridge、系统文件 picker、真实 OAuth/Provider 或 iPad 真机。
+- 当前未提交 Root/settings 接线、standalone test harness、zip fixture 修复和交接文档更新；assistant profile panel 与 Android/iOS profile store 已接 Root，空会话切换助手和新会话默认配置已接线；capsule export dialog 已提交但尚未接到平台保存/分享入口。
+- 下一步：等独立助手面板/API 稳定，集成助手设置和会话 capsule export 的平台保存回调；跑最新 suite；提交/推送后派发一次 ARM64 build。保留 full backup SQLite ingest、真实 OAuth、voice/TTS、MCP/Agent/Skills/Workspace/Terminal/SSH/Git 等后续任务。
+
+

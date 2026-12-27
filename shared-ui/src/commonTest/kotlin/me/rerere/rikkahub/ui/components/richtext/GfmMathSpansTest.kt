@@ -36,7 +36,7 @@ class GfmMathSpansTest {
         assertTrue(layout.width > 0f)
         assertTrue(layout.height > 0f)
         assertTrue(layout.commands.any { it is DrawCommand.Line })
-        assertEquals(setOf("a", "b"), layout.commands.filterIsInstance<DrawCommand.Text>().map { it.value }.toSet())
+        assertEquals(setOf("𝑎", "𝑏"), layout.commands.filterIsInstance<DrawCommand.Text>().map { it.value }.toSet())
     }
 
     @Test

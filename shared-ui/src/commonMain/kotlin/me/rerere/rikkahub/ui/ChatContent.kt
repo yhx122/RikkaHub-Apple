@@ -24,9 +24,9 @@ import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 
 @Composable
-internal fun StreamingMessageText(text: String) {
+internal fun StreamingMessageText(text: String, latexRenderingEnabled: Boolean = true) {
     SelectionContainer {
-        ChatMarkdown(content = text)
+        ChatMarkdown(content = text, enableLatexRendering = latexRenderingEnabled)
     }
 }
 

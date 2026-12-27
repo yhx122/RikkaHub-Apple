@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
@@ -40,6 +42,31 @@ class OpenAiCompatibleStreamingProviderTest {
             assertEquals("high", body(ReasoningLevel.HIGH)["reasoning_effort"]!!.jsonPrimitive.content)
             assertEquals("none", body(ReasoningLevel.OFF)["reasoning_effort"]!!.jsonPrimitive.content)
             assertEquals(null, body(ReasoningLevel.AUTO)["reasoning_effort"])
+        } finally { client.close() }
+    }
+
+    @Test
+    fun encodesOptionalOpenAiSamplingParameters() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            val body = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "o-test",
+                    messages = emptyList(),
+                    temperature = 0.4,
+                    topP = 0.8,
+                    maxTokens = 512,
+                ),
+            )
+            assertEquals(0.4, body["temperature"]!!.jsonPrimitive.doubleOrNull)
+            assertEquals(0.8, body["top_p"]!!.jsonPrimitive.doubleOrNull)
+            assertEquals(512, body["max_tokens"]!!.jsonPrimitive.intOrNull)
+            assertEquals(null, provider.encodeRequestBody(
+                OpenAiCompatibleRequest("https://api.example.test/v1", null, "o-test", emptyList()),
+            )["top_p"])
         } finally { client.close() }
     }
 

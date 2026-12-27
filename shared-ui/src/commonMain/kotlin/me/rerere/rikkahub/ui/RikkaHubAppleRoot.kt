@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,18 +50,24 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
+import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
+import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
+import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
 import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
 import me.rerere.rikkahub.shared.core.provider.ProfileChatTransport
 import me.rerere.rikkahub.shared.core.chat.ConversationSnapshotStore
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
+import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
+import me.rerere.rikkahub.shared.core.assistant.initialConversationConfig
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
@@ -81,10 +88,15 @@ import me.rerere.rikkahub.ui.components.attachments.PickedAttachment
 import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalImageResolver
 import me.rerere.rikkahub.ui.components.attachments.rememberPlatformLocalDocumentResolver
+import me.rerere.rikkahub.ui.components.migration.ConversationCapsuleImportDialog
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
+import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
+import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
 import me.rerere.rikkahub.ui.components.ai.withReasoningLevel
+import me.rerere.rikkahub.ui.settings.LatexRenderingToggle
+import me.rerere.rikkahub.ui.settings.rememberLatexRenderingSetting
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -98,6 +110,9 @@ fun RikkaHubAppleRoot(
     conversationSnapshotStore: ConversationSnapshotStore,
 ) {
     var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
+    val latexRendering = rememberLatexRenderingSetting()
+    val assistantStore = rememberPlatformAssistantProfileStore()
+    val assistantRepository = remember(assistantStore) { AssistantProfileRepository(assistantStore) }
     val profileRepository = remember(providerProfileStore) { ProviderProfileRepository(providerProfileStore) }
     val conversationRepository = remember(conversationSnapshotStore) { ConversationLibraryRepository(conversationSnapshotStore) }
     val profileLoad = remember(profileRepository) { runCatching(profileRepository::load) }
@@ -168,6 +183,8 @@ fun RikkaHubAppleRoot(
     val latestLibrary = rememberUpdatedState(library)
     var persistenceFailed by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
+    var capsuleImportOpen by remember { mutableStateOf(false) }
+    var assistantSettingsOpen by remember { mutableStateOf(false) }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
         runCatching { conversationRepository.save(next) }.getOrDefault(false)
@@ -188,6 +205,30 @@ fun RikkaHubAppleRoot(
                     saving = false
                 }
             }
+        }
+    }
+    val importCapsuleBatch: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult = { prepared ->
+        saving = true
+        try {
+            writer.withLock {
+                val current = latestLibrary.value
+                val result = ConversationLibraryImportCoordinator.importBatch(
+                    current = current,
+                    prepared = prepared,
+                    persist = { next ->
+                        val saved = persist(next)
+                        persistenceFailed = !saved
+                        if (saved) library = next
+                        saved
+                    },
+                )
+                if (result !is ConversationLibraryImportResult.Committed) {
+                    persistenceFailed = result is ConversationLibraryImportResult.PersistenceFailed
+                }
+                result
+            }
+        } finally {
+            saving = false
         }
     }
     LaunchedEffect(session, conversationRepository) {
@@ -221,6 +262,57 @@ fun RikkaHubAppleRoot(
     }
 
     RikkaHubAppleTheme(darkTheme = darkThemeOverride ?: isSystemInDarkTheme()) {
+        if (assistantSettingsOpen) {
+            Dialog(onDismissRequest = { assistantSettingsOpen = false }) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 860.dp),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("助手设置", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { assistantSettingsOpen = false }) { Text("完成") }
+                        }
+                        AssistantProfilesPanel(
+                            repository = assistantRepository,
+                            modifier = Modifier.weight(1f),
+                            onCatalogPersisted = { next ->
+                                val selectedId = next.currentAssistantId ?: return@AssistantProfilesPanel
+                                val current = library.active
+                                if (current.selectedMessages.isEmpty() && current.assistantId != selectedId) {
+                                    val assistant = next.entries[selectedId] ?: return@AssistantProfilesPanel
+                                    val baseConfig = current.config ?: profile?.toConversationConfig()
+                                    val mapped = assistant.initialConversationConfig(
+                                        builtInSearchEnabled = baseConfig?.builtInSearchEnabled == true,
+                                    ).copy(
+                                        providerId = baseConfig?.providerId,
+                                        modelId = baseConfig?.modelId,
+                                        modelNameSnapshot = baseConfig?.modelNameSnapshot,
+                                    )
+                                    val updated = current.copy(
+                                        assistantId = selectedId,
+                                        config = mapped,
+                                        systemPrompt = assistant.assistant["systemPrompt"]
+                                            ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull },
+                                    )
+                                    session.updateConfig(mapped)
+                                    commitLibrary(library.update(updated))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (capsuleImportOpen) {
+            ConversationCapsuleImportDialog(
+                library = library,
+                enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                onDismiss = { capsuleImportOpen = false },
+                onImport = importCapsuleBatch,
+            )
+        }
         if (historyOpen) {
             val current = remember(base, snapshot.conversation, library.active.draftText) {
                 base.update(snapshot.conversation.copy(draftText = library.active.draftText))
@@ -239,11 +331,24 @@ fun RikkaHubAppleRoot(
                                     enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
                                     onClick = {
                                         val active = library.active
+                                        val activeAssistant = runCatching(assistantRepository::load).getOrNull()
+                                        val assistantId = activeAssistant?.currentAssistantId ?: active.assistantId
+                                        val assistant = assistantId?.let { activeAssistant?.entries?.get(it) }
+                                        val baseConfig = active.config ?: profile?.toConversationConfig()
+                                        val config = assistant?.initialConversationConfig(
+                                            builtInSearchEnabled = baseConfig?.builtInSearchEnabled == true,
+                                        )?.copy(
+                                            providerId = baseConfig?.providerId,
+                                            modelId = baseConfig?.modelId,
+                                            modelNameSnapshot = baseConfig?.modelNameSnapshot,
+                                        ) ?: active.config
                                         val fresh = ChatConversation(
                                             id = Uuid.random().toString(),
-                                            assistantId = active.assistantId,
+                                            assistantId = assistantId,
                                             createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
-                                            config = active.config,
+                                            config = config,
+                                            systemPrompt = assistant?.assistant?.get("systemPrompt")
+                                                ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull },
                                         )
                                         commitLibrary(library.create(fresh))
                                     },
@@ -266,16 +371,18 @@ fun RikkaHubAppleRoot(
                             Header(
                                 darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
                                 onToggle = { darkThemeOverride = it },
+                                latexEnabled = latexRendering.enabled,
+                                onLatexToggle = latexRendering.onEnabledChange,
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, updateDraft, updateReasoningLevel) { historyOpen = true }
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onAssistants = { assistantSettingsOpen = true })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Header(darkThemeOverride ?: isSystemInDarkTheme(), { darkThemeOverride = it }, Modifier.weight(1f))
+                            Header(darkThemeOverride ?: isSystemInDarkTheme(), { darkThemeOverride = it }, latexRendering.enabled, latexRendering.onEnabledChange, Modifier.weight(1f))
                             TextButton(onClick = { providerPanelOpen = !providerPanelOpen }) {
                                 Text(if (providerPanelOpen) "收起提供方" else "提供方")
                             }
@@ -285,7 +392,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, updateDraft, updateReasoningLevel) { historyOpen = true }
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onAssistants = { assistantSettingsOpen = true })
                     }
                 }
             }
@@ -309,13 +416,14 @@ private fun OpenAiCompatibleProfile.toConversationConfig(reasoningLevel: Reasoni
     ConversationConfig(providerId = id, modelId = modelId, modelNameSnapshot = modelId, reasoningLevel = reasoningLevel)
 
 @Composable
-private fun Header(darkTheme: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun Header(darkTheme: Boolean, onToggle: (Boolean) -> Unit, latexEnabled: Boolean, onLatexToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text("RikkaHub", style = MaterialTheme.typography.headlineMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("3.4.1 · Apple", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { onToggle(!darkTheme) }) { Text(if (darkTheme) "深色" else "浅色") }
         }
+        LatexRenderingToggle(enabled = latexEnabled, onEnabledChange = onLatexToggle)
     }
 }
 
@@ -586,9 +694,12 @@ private fun ChatPanel(
     conversationLoadFailed: Boolean,
     persistenceFailed: Boolean,
     saving: Boolean,
+    latexRenderingEnabled: Boolean,
     onDraftChange: (String, String) -> Unit,
     onReasoningLevelChange: (ReasoningLevel) -> Unit,
     onHistory: () -> Unit,
+    onImportCapsule: () -> Unit,
+    onAssistants: () -> Unit,
 ) {
     val chatId = snapshot.conversation.id
     var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
@@ -599,6 +710,8 @@ private fun ChatPanel(
                 Text(profile?.let { "${it.name} · ${it.modelId}" } ?: "请先配置模型提供方", style = MaterialTheme.typography.labelMedium)
             }
             TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
+            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
+            TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
             if (snapshot.isGenerating) {
                 CircularProgressIndicator()
                 TextButton(onClick = session::stop) { Text("停止") }
@@ -618,7 +731,7 @@ private fun ChatPanel(
             items(snapshot.conversation.nodes, key = MessageNode::id) { node ->
                 val message = node.selected
                 if (message != null) {
-                    MessageCard(message)
+                    MessageCard(message, latexRenderingEnabled)
                     if (node.alternatives.size > 1) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                             TextButton(
@@ -671,7 +784,7 @@ private fun ChatPanel(
 }
 
 @Composable
-private fun MessageCard(message: ChatMessage) {
+private fun MessageCard(message: ChatMessage, latexRenderingEnabled: Boolean) {
     Surface(
         color = if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) {
             MaterialTheme.colorScheme.secondaryContainer
@@ -683,7 +796,7 @@ private fun MessageCard(message: ChatMessage) {
             Text(message.messageRoleLabel(), style = MaterialTheme.typography.labelMedium)
             message.parts.forEach { part ->
                 when (part) {
-                    is ChatPart.Text -> StreamingMessageText(part.text)
+                    is ChatPart.Text -> StreamingMessageText(part.text, latexRenderingEnabled)
                     is ChatPart.Reasoning -> Column {
                         Text("推理", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(part.text) }

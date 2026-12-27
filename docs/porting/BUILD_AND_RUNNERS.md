@@ -164,9 +164,12 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - `52083856742` 最终失败（12m11s）；首个失败步骤是 `Run shared core tests on iOS ARM64 Simulator`，运行 57 秒后 exit code 1。共享 UI tests / framework / IPA 没有开始。
 - Actions job 页面可见的仅是 stack trace 尾部；3.84 KB `apple-kmp-framework-log` artifact 在当前终端/下载路径下未能读取。暂不记录源码根因，待拿到首个实际错误后修复。
 - Windows JDK 27 的 Gradle major 71 错误是独立本地工具链限制，不能归因到 #36。
-- 最新待推送源码提交为 `f10a48d`; #36 的范围仍是 `c58a5f1`。Git push 再次遇到终端 DNS `Could not resolve host: github.com`，因此后续提交尚未进入远端 CI。
+- `1fef398` 已通过一次授权网络升级推送至 `origin/main`。默认 shell DNS 仍无法解析 `github.com`；#36 只验证旧提交 `c58a5f1`，当前推送后的 Native/Compose 还未构建。
 ### Shared JVM 集成 suite
 
-- **167/167 tests passed**，0 failures/errors/skipped，BUILD SUCCESSFUL；命令为 `gradlew.bat -p tools/apple-shared-tests test --offline --no-daemon --console=plain`，JDK `D:\App\jdk-25.0.2`，Gradle `9.6.0`，`GRADLE_RO_DEP_CACHE=C:\Users\jy202\.gradle\caches`。
-- 覆盖 common assistant config/reasoning levels、三 Provider request encoding、MCP tool routing/schema reference safety、Exa search/scrape MockEngine、Skills frontmatter、capsule raw Android payload 和 multi-conversation transaction rollback。warning 仅有两条既有 Ktor `readUTF8Line` 弃用提示及一条 test opt-in/cast warning。
+- **212/212 tests passed**，0 failures/errors/skipped，BUILD SUCCESSFUL；命令为 `gradlew.bat -p tools/apple-shared-tests test --offline --no-daemon --console=plain`，JDK `D:\App\jdk-25.0.2`，Gradle `9.6.0`，`GRADLE_RO_DEP_CACHE=C:\Users\jy202\.gradle\caches`。
+- 新覆盖 Android full-backup ZIP/settings JSON 边界、capsule ZIP export bridge、助手仓库和 assistant→conversation 默认映射、Anthropic/Gemini built-in search wire tools、Orcex 数学布局、LaTeX preference state，并包含前述 Provider/OAuth、MCP、Skills、消息树及导入事务 tests。Kotlin 告警仍有 Ktor `readUTF8Line` 弃用和 coroutine test opt-in；测试构建不编译 Compose Native。
 - 该 suite 不替代 Compose Native/UI/Xcode/真机验证；#36 已知在旧提交 `c58a5f1` 的 shared core tests 步骤失败，实际根异常尚未读取。
+### ARM64 run #37
+
+- #37 (`52088133222`) 基于 `1fef398`，最终因 macOS ARM64 hosted runner 未取得容量而失败（15m03s；Gradle/Xcode steps 均未开始）。这是容量失败，不是源码 build failure。后续源码提交后再派发一次免费 ARM64 构建；避免重复重试。

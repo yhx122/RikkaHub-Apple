@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.ui.components.migration
 
+const val MAX_CAPSULE_ARCHIVE_BYTES = 288L * 1024 * 1024
+const val MAX_CAPSULE_SELECTION_BYTES = 512L * 1024 * 1024
+
 /** Shared size policy for ZIP picker results; it checks sizes before archives are parsed. */
 internal fun capsuleArchiveSelectionIssue(sizes: List<Long>): String? {
     if (sizes.isEmpty()) return "no archives selected"

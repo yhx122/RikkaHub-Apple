@@ -17,6 +17,3 @@ expect fun CapsuleArchivePickerButton(
 
 @Composable
 expect fun rememberPlatformConversationCapsuleFileStore(): ConversationCapsuleFileStore
-
-const val MAX_CAPSULE_ARCHIVE_BYTES = 288L * 1024 * 1024
-const val MAX_CAPSULE_SELECTION_BYTES = 512L * 1024 * 1024
