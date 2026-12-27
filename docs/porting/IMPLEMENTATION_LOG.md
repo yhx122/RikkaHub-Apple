@@ -123,5 +123,7 @@
 - Anthropic `message_start` 用量映射新增 `cache_creation_input_tokens` 与 `cache_read_input_tokens` 累计到 `cachedTokens`，MockEngine 回归值为 6。
 - Windows/JDK 21 独立 JVM 工程对以上当前 shared-core/richtext 代码全量运行：58/58 通过（16 套件，0 失败/错误/跳过）。这是 JVM 证据，不是 Apple Native 构建或真实服务/真机证据。
 - 原版导入器复核未发现可证实缺陷，因此无导入器源码变更；导入测试包含在上述全量 JVM 通过结果中。
+- Gemini `parts[]` 中带 `thought: true` 的文本现在映射为 `ReasoningDelta`，普通片段仍映射为 `TextDelta`，保留事件顺序；新增 MockEngine 用例，全量 58/58 重跑通过。
+- 复核原版 Android backup/export：聊天 Markdown/图片导出是有损的；Android app backup 是整库级。行级无损会话导入仍需所有 alternatives 引用的附件载荷与安全路径映射，方案见 `CONVERSATION_IMPORT_CONTRACT.md`。BetterText v0.1.6 依赖在本机 Gradle cache 无 artifact/variant metadata；未能验证 iOS 支持，不添加猜测依赖或公式占位。
 - GitHub #33 与远端新提交查询受限：无 `gh` CLI，DNS 无法解析 github.com，`git ls-remote` 失败。没有新 Actions 结论。
 - GitHub 公开前置条件仍不满足：BLOCKERS.md 所列内置试用密钥历史、资源授权清单和账户设置复查均未解决；当前环境没有密钥服务方撤销接口。未公开、未改写历史、未触发 Actions。

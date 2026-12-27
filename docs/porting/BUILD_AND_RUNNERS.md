@@ -125,7 +125,7 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 ## 2026-12-27 — 本机当前源码验证与远端限制
 
-- 在 Windows/JDK 21 上使用仓库的 `tools/apple-shared-tests` 独立 Gradle 工程、Gradle 9.6.0、离线依赖缓存，对当前 shared-core 与 richtext common 源码运行 `test --no-daemon`：58 tests，0 failures/errors/skipped，BUILD SUCCESSFUL in 22s。覆盖用例包括原版 JSON 导入、多个会话持久化、Provider transport/discovery、Anthropic 缓存用量映射和 Markdown 流围栏。Ktor `readUTF8Line` 有一条弃用警告。
+- 在 Windows/JDK 21 上使用仓库的 `tools/apple-shared-tests` 独立 Gradle 工程、Gradle 9.6.0、离线依赖缓存，对当前 shared-core 与 richtext common 源码运行 `test --no-daemon`：最新重跑 58 tests，0 failures/errors/skipped，BUILD SUCCESSFUL in 19s。覆盖用例包括原版 JSON 导入、多个会话持久化、Provider transport/discovery、Anthropic 缓存用量、Gemini thought/text 顺序和 Markdown 流围栏。Ktor `readUTF8Line` 有一条弃用警告。
 - 该工程使用 JVM target，不验证 Kotlin/Native、Darwin HTTP、CMP iOS 编译、Xcode、IPA 或设备运行。
 - `gh` 未安装，且当前环境 DNS 无法解析 `github.com`；`git ls-remote origin refs/heads/main` 失败。GitHub Actions #33 和新远端 HEAD 因此未核验；本地缓存中的 `origin/main` 停在 `0dd9e6e`。
 

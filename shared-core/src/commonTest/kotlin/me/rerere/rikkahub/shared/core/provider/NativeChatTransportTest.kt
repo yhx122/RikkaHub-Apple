@@ -56,8 +56,8 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
     }
 
     @Test
-    fun geminiMapsSseTextAndUsage() = runTest {
-        val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":4,\"candidatesTokenCount\":2,\"totalTokenCount\":6}}\n\n"
+    fun geminiMapsThoughtAndTextInOrderWithUsage() = runTest {
+        val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Let me think.\",\"thought\":true},{\"text\":\"Hi\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":4,\"candidatesTokenCount\":2,\"totalTokenCount\":6}}\n\n"
         var capturedUrl = ""
         var capturedKey: String? = null
         val client = HttpClient(MockEngine { request ->
@@ -69,7 +69,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
             val events = NativeChatTransport(client, Vault, profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com")).stream(conversation(), messages()).toList()
             assertEquals("https://generativelanguage.googleapis.com/v1beta/models/claude-test:streamGenerateContent?alt=sse", capturedUrl)
             assertEquals("secret", capturedKey)
-            assertEquals(listOf(ChatStreamEvent.TextDelta("Hi"), ChatStreamEvent.Finished("STOP"),
+            assertEquals(listOf(ChatStreamEvent.ReasoningDelta("Let me think."), ChatStreamEvent.TextDelta("Hi"), ChatStreamEvent.Finished("STOP"),
                 ChatStreamEvent.Usage(ChatUsage(promptTokens = 4, completionTokens = 2, totalTokens = 6))), events)
         } finally { client.close() }
     }

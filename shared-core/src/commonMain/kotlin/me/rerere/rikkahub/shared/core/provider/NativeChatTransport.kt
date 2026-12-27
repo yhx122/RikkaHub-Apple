@@ -116,7 +116,13 @@ class NativeChatTransport(
                     root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject?.let { candidate ->
                         candidate["content"]?.jsonObject?.get("parts")?.jsonArray?.forEach { raw ->
                             val part = raw.jsonObject
-                            part.str("text")?.takeIf(String::isNotEmpty)?.let { send(ChatStreamEvent.TextDelta(it)) }
+                            part.str("text")?.takeIf(String::isNotEmpty)?.let { text ->
+                                if (part["thought"]?.jsonPrimitive?.contentOrNull == "true") {
+                                    send(ChatStreamEvent.ReasoningDelta(text))
+                                } else {
+                                    send(ChatStreamEvent.TextDelta(text))
+                                }
+                            }
                         }
                         candidate.str("finishReason")?.let { send(ChatStreamEvent.Finished(it)); finished = true }
                     }
