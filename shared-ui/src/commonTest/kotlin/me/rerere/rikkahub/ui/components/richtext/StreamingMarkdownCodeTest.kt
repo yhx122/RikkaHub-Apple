@@ -63,4 +63,20 @@ class StreamingMarkdownCodeTest {
             segmentStreamingMarkdownCode("```text\r\nline\r\n    ```\r\n```\r\n"),
         )
     }
+
+    @Test
+    fun shorterSameMarkerRunDoesNotCloseLongFence() {
+        assertEquals(
+            listOf(
+                MarkdownStreamSegment.Code("text", "inside\n~~~\n", isComplete = true),
+            ),
+            segmentStreamingMarkdownCode("~~~~text\ninside\n~~~\n~~~~\n"),
+        )
+    }
+
+    @Test
+    fun backtickInBacktickFenceInfoDoesNotStartFence() {
+        val source = "```kotlin`invalid\nbody\n````\n"
+        assertEquals(listOf(MarkdownStreamSegment.Text(source)), segmentStreamingMarkdownCode(source))
+    }
 }
