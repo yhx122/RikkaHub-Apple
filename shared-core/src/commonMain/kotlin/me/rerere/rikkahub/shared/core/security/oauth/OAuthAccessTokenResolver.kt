@@ -45,6 +45,7 @@ class OAuthAccessTokenResolver(
                         tokenEndpoint = config.tokenEndpoint,
                         clientId = config.clientId,
                         refreshToken = refreshToken,
+                        clientSecret = vault.getSecret(providerId, CLIENT_SECRET_CREDENTIAL)?.takeIf(String::isNotBlank),
                         scope = config.scope,
                         resources = config.resources,
                     ),
@@ -63,7 +64,8 @@ class OAuthAccessTokenResolver(
         }
     }
 
-    private companion object {
-        val refreshMutex = Mutex()
+    companion object {
+        private val refreshMutex = Mutex()
+        const val CLIENT_SECRET_CREDENTIAL = "oauthClientSecret"
     }
 }

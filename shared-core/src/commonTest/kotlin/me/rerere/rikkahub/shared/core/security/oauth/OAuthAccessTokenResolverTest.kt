@@ -56,6 +56,7 @@ class OAuthAccessTokenResolverTest {
             key(OAuthCredentialVaultStore.ACCESS_TOKEN) to "expired-access",
             key(OAuthCredentialVaultStore.EXPIRES_AT) to "999",
             key(OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-old",
+            key(OAuthAccessTokenResolver.CLIENT_SECRET_CREDENTIAL) to "private-client-secret",
         ))
         var requests = 0
         val client = HttpClient(MockEngine { request ->
@@ -63,6 +64,7 @@ class OAuthAccessTokenResolverTest {
             val form = (request.body as TextContent).text
             assertTrue(form.contains("grant_type=refresh_token"))
             assertTrue(form.contains("refresh_token=refresh-old"))
+            assertTrue(form.contains("client_secret=private-client-secret"))
             respond(
                 """{"access_token":"access-new","refresh_token":"refresh-new","expires_in":3600}""",
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
@@ -87,7 +89,9 @@ class OAuthAccessTokenResolverTest {
             key(OAuthCredentialVaultStore.EXPIRES_AT) to "999",
             key(OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-old",
         ))
+        var refreshBody = ""
         val client = HttpClient(MockEngine {
+            refreshBody = (it.body as TextContent).text
             respond("token endpoint private body", HttpStatusCode.Unauthorized)
         })
         try {
@@ -96,6 +100,7 @@ class OAuthAccessTokenResolverTest {
             }
             assertEquals(401, error.statusCode)
             assertTrue(!error.message.orEmpty().contains("private"))
+            assertTrue(!refreshBody.contains("client_secret"))
             assertEquals("expired-access", vault.getSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN))
             assertEquals("refresh-old", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
             assertEquals("999", vault.getSecret("provider", OAuthCredentialVaultStore.EXPIRES_AT))
