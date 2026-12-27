@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import me.rerere.rikkahub.ui.components.richtext.branchControlDescription
 import me.rerere.rikkahub.ui.components.richtext.branchPositionLabel
+import me.rerere.rikkahub.ui.components.richtext.shouldShowBranchControls
 
 /** Accessible branch navigation with callbacks carrying the target alternative index. */
 @Composable
@@ -22,6 +23,7 @@ fun MessageBranchControls(
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!shouldShowBranchControls(alternativeCount)) return
     val position = branchPositionLabel(selectedIndex, alternativeCount)
     Row(modifier = modifier, horizontalArrangement = Arrangement.Center) {
         TextButton(

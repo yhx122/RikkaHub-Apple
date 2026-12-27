@@ -16,4 +16,11 @@ class MessageBranchControlsTest {
         assertEquals("3/3", branchPositionLabel(9, 3))
         assertEquals("0/0", branchPositionLabel(0, 0))
     }
+
+    @Test
+    fun controlsOnlyAppearWhenThereAreAlternativesToNavigate() {
+        assertEquals(false, shouldShowBranchControls(0))
+        assertEquals(false, shouldShowBranchControls(1))
+        assertEquals(true, shouldShowBranchControls(2))
+    }
 }
