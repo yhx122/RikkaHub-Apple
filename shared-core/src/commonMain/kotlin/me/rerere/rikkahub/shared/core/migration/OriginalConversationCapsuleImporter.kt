@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlin.coroutines.cancellation.CancellationException
 
 /** A validated attachment payload ready for platform-managed storage. */
@@ -42,6 +43,7 @@ data class ImportedOriginalConversationCapsule(
     val replacementUris: Map<String, String>,
     /** Commit after the conversation is persisted, or roll back when persistence fails. */
     val stagedFiles: ConversationCapsuleStagedFiles?,
+    val unknownManifestFields: JsonObject = JsonObject(emptyMap()),
 )
 
 sealed interface OriginalConversationCapsuleImportResult {
@@ -73,6 +75,20 @@ object OriginalConversationCapsuleImporter {
         if (decoded.format != FORMAT || decoded.version != VERSION) {
             return OriginalConversationCapsuleImportResult.Invalid(listOf("unsupported conversation capsule format or version"))
         }
+        val manifestObject = try {
+            manifestJson.parseToJsonElement(manifest).jsonObject
+        } catch (_: Exception) {
+            return OriginalConversationCapsuleImportResult.Invalid(listOf("manifest root is not a JSON object"))
+        }
+        val knownManifestKeys = setOf("format", "version", "conversation", "nodes", "attachments")
+        val unknownManifestFields = JsonObject(manifestObject.filterKeys { it !in knownManifestKeys })
+        val conversationFields = (manifestObject["conversation"] as? JsonObject).orEmpty()
+        val knownConversationKeys = setOf(
+            "id", "assistantId", "title", "legacyNodesJson", "createAtEpochMillis", "updateAtEpochMillis",
+            "chatSuggestionsJson", "isPinned", "customSystemPrompt", "modeInjectionIdsJson", "lorebookIdsJson",
+            "workspaceCwd", "folderId", "configJson", "preview",
+        )
+        val unknownConversationFields = JsonObject(conversationFields.filterKeys { it !in knownConversationKeys })
 
         val issues = mutableListOf<String>()
         val attachmentByPath = linkedMapOf<String, CapsuleAttachmentManifest>()
@@ -110,7 +126,7 @@ object OriginalConversationCapsuleImporter {
                 selectIndex = it.selectIndex,
             )
         }
-        val row = decoded.conversation.toRow()
+        val row = decoded.conversation.toRow(unknownConversationFields)
         val validatedConversation = when (val result = OriginalConversationJsonImporter.validate(row, nodeRows)) {
             is OriginalConversationImportResult.Invalid -> return OriginalConversationCapsuleImportResult.Invalid(result.issues)
             is OriginalConversationImportResult.Valid -> result.conversation
@@ -169,6 +185,7 @@ object OriginalConversationCapsuleImporter {
                 conversation = validatedConversation.copy(nodes = rewrittenNodes),
                 replacementUris = replacementUris,
                 stagedFiles = stagedFiles,
+                unknownManifestFields = unknownManifestFields,
             ),
         )
     }
@@ -213,7 +230,7 @@ object OriginalConversationCapsuleImporter {
         else -> this
     }
 
-    private fun ConversationRowManifest.toRow() = OriginalConversationEntityRow(
+    private fun ConversationRowManifest.toRow(unknownFields: JsonObject) = OriginalConversationEntityRow(
         id = id,
         assistantId = assistantId,
         title = title,
@@ -229,6 +246,7 @@ object OriginalConversationCapsuleImporter {
         folderId = folderId,
         configJson = configJson,
         preview = preview,
+        unknownFields = unknownFields,
     )
 
     @Serializable

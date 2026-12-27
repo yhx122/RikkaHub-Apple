@@ -2,11 +2,13 @@ package me.rerere.rikkahub.shared.core.migration
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /** Attachment bytes paired with the original message URL and display metadata. */
 data class OriginalConversationCapsuleAttachmentInput(
@@ -35,6 +37,7 @@ object OriginalConversationCapsuleExporter {
         conversation: OriginalConversationEntityRow,
         nodes: List<OriginalMessageNodeRow>,
         attachments: List<OriginalConversationCapsuleAttachmentInput>,
+        unknownManifestFields: JsonObject = JsonObject(emptyMap()),
     ): OriginalConversationCapsuleExportResult {
         val validation = OriginalConversationJsonImporter.validate(conversation, nodes)
         if (validation is OriginalConversationImportResult.Invalid) {
@@ -85,14 +88,24 @@ object OriginalConversationCapsuleExporter {
                 folderId = conversation.folderId,
                 configJson = conversation.configJson,
                 preview = conversation.preview,
+                unknownFields = conversation.unknownFields,
             ),
             nodes = nodes.sortedBy { it.nodeIndex }.map {
                 NodeRowManifest(it.id, it.conversationId, it.nodeIndex, it.messagesJson, it.selectIndex)
             },
             attachments = manifestAttachments,
         )
+        val encoded = json.encodeToJsonElement(manifest).jsonObject
+        val knownManifestKeys = setOf("format", "version", "conversation", "nodes", "attachments")
+        val knownConversationKeys = setOf(
+            "id", "assistantId", "title", "legacyNodesJson", "createAtEpochMillis", "updateAtEpochMillis",
+            "chatSuggestionsJson", "isPinned", "customSystemPrompt", "modeInjectionIdsJson", "lorebookIdsJson",
+            "workspaceCwd", "folderId", "configJson", "preview",
+        )
+        val conversationJson = (encoded["conversation"] as JsonObject) + conversation.unknownFields.filterKeys { it !in knownConversationKeys }
+        val capsuleJson = encoded + unknownManifestFields.filterKeys { it !in knownManifestKeys } + ("conversation" to JsonObject(conversationJson))
         return OriginalConversationCapsuleExportResult.Valid(
-            ExportedOriginalConversationCapsule(json.encodeToString(manifest), payloads),
+            ExportedOriginalConversationCapsule(json.encodeToString(JsonObject(capsuleJson)), payloads),
         )
     }
 
@@ -143,6 +156,7 @@ object OriginalConversationCapsuleExporter {
         val folderId: String,
         val configJson: String,
         val preview: String,
+        val unknownFields: JsonObject = JsonObject(emptyMap()),
     )
 
     @Serializable

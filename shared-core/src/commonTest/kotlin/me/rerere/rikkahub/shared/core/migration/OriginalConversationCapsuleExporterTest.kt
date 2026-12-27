@@ -8,12 +8,17 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class OriginalConversationCapsuleExporterTest {
     @Test
     fun exporterImporterRoundTripPreservesAllRowFieldsBranchesUnknownJsonAndAttachmentBytes() = runTest {
         val sourceUrl = "file:///android/data/upload/photo.png"
-        val originalRow = row()
+        val originalRow = row().copy(
+            unknownFields = buildJsonObject { put("futureColumn", buildJsonObject { put("retained", true) }) },
+        )
+        val unknownManifestFields = buildJsonObject { put("futureManifestField", buildJsonObject { put("revision", 3) }) }
         val rawMessages = """[
           {"id":"$messageId1","role":"assistant","parts":[{"type":"image","url":"$sourceUrl","futurePart":{"x":1}}],"futureMessage":{"retained":true}},
           {"id":"$messageId2","role":"assistant","parts":[{"type":"tool","toolCallId":"tool-1","toolName":"sample","input":"{}","output":[{"type":"document","url":"$sourceUrl","fileName":"photo.png","mime":"image/png","unknown":17}]}]}
@@ -24,6 +29,7 @@ class OriginalConversationCapsuleExporterTest {
                 originalRow,
                 nodes,
                 listOf(OriginalConversationCapsuleAttachmentInput(sourceUrl, "../private photo.png", "image/png", byteArrayOf(4, 5, 6))),
+                unknownManifestFields,
             ),
         ).capsule
 
@@ -64,6 +70,8 @@ class OriginalConversationCapsuleExporterTest {
         assertEquals(originalRow.folderId, conversation.folderId)
         assertEquals(originalRow.configJson, conversation.configJson)
         assertEquals(originalRow.preview, conversation.preview)
+        assertEquals(true, conversation.unknownFields["futureColumn"]!!.jsonObject["retained"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(3, imported.unknownManifestFields["futureManifestField"]!!.jsonObject["revision"]!!.jsonPrimitive.content.toInt())
         assertEquals(1, conversation.nodes.single().selectIndex)
         assertEquals(2, conversation.nodes.single().messages.size)
         val alternatives = conversation.nodes.single().messages

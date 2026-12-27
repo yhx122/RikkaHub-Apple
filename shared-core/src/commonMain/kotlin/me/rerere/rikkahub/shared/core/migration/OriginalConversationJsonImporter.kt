@@ -25,6 +25,8 @@ data class OriginalConversationEntityRow(
     /** Kept opaque so newer or unsupported ConversationConfig fields are not lost. */
     val configJson: String,
     val preview: String,
+    /** Unrecognized serialized columns retained for forward-compatible capsule round trips. */
+    val unknownFields: JsonObject = JsonObject(emptyMap()),
 )
 
 /** Read-only import view. Raw JSON and all metadata remain available for a later lossless writer. */
@@ -45,6 +47,7 @@ data class ImportedOriginalConversation(
     val configJson: String,
     val preview: String,
     val nodes: List<ImportedOriginalMessageNode>,
+    val unknownFields: JsonObject = JsonObject(emptyMap()),
 )
 
 sealed interface OriginalConversationImportResult {
@@ -104,6 +107,7 @@ object OriginalConversationJsonImporter {
                 configJson = row.configJson,
                 preview = row.preview,
                 nodes = nodes,
+                unknownFields = row.unknownFields,
             ),
         )
     }
