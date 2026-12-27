@@ -137,7 +137,7 @@ fun RikkaHubAppleRoot(
                                 darkTheme = darkThemeOverride ?: isSystemInDarkTheme(),
                                 onToggle = { darkThemeOverride = it },
                             )
-                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
+                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
                     }
@@ -152,7 +152,7 @@ fun RikkaHubAppleRoot(
                         }
                         if (providerPanelOpen) {
                             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
+                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
@@ -207,6 +207,7 @@ private fun ProviderPanel(
     activeId: String?,
     repository: ProviderProfileRepository,
     vault: CredentialVault,
+    client: HttpClient,
     loadFailed: Boolean,
     interactionEnabled: Boolean,
     onSelect: (String?) -> Boolean,
@@ -237,6 +238,11 @@ private fun ProviderPanel(
                     baseUrl, { baseUrl = it }, label = { Text("Base URL") }, singleLine = true,
                     supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
+                if (selected != null && selected.baseUrl == baseUrl.trim() && apiKey.isEmpty()) {
+                    androidx.compose.runtime.key(selected, configuredKey) {
+                        ModelPicker(client, vault, selected, interactionEnabled) { modelId = it }
+                    }
+                }
                 OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     apiKey, { apiKey = it }, label = { Text("API Key") }, singleLine = true,
@@ -249,6 +255,11 @@ private fun ProviderPanel(
                     Button(
                         enabled = interactionEnabled && !loadFailed && name.isNotBlank() && baseUrl.isNotBlank() && modelId.isNotBlank(),
                         onClick = {
+                            if (selected != null && baseUrl.trim() != selected.baseUrl &&
+                                (configuredKey || selected.customHeaderNames.isNotEmpty())) {
+                                status = "为保护现有密钥，请为新地址添加独立提供方。"
+                                return@Button
+                            }
                             val id = selected?.id ?: Uuid.random().toString()
                             val previousSecret = if (apiKey.isNotBlank()) vault.getSecret(id, "apiKey") else null
                             if (apiKey.isNotBlank() && !vault.setSecret(id, "apiKey", apiKey)) {
@@ -257,7 +268,7 @@ private fun ProviderPanel(
                             }
                             val next = catalog.copy(
                                 profiles = catalog.profiles.filterNot { it.id == id } +
-                                    OpenAiCompatibleProfile(id, name.trim(), baseUrl.trim(), modelId.trim()),
+                                    OpenAiCompatibleProfile(id, name.trim(), baseUrl.trim(), modelId.trim(), selected?.customHeaderNames.orEmpty()),
                                 activeProfileId = id,
                             )
                             if (repository.save(next)) {
@@ -365,7 +376,7 @@ private fun MessageCard(message: ChatMessage) {
             Text(if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.USER) "你" else "RikkaHub", style = MaterialTheme.typography.labelMedium)
             message.parts.forEach { part ->
                 when (part) {
-                    is ChatPart.Text -> SelectionContainer { Text(part.text) }
+                    is ChatPart.Text -> StreamingMessageText(part.text)
                     is ChatPart.Reasoning -> Column {
                         Text("推理", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         SelectionContainer { Text(part.text) }
