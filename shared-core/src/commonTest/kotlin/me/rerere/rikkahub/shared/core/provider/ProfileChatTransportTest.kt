@@ -7,6 +7,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
+import kotlinx.coroutines.flow.toList
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
@@ -15,6 +16,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,6 +24,42 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
+    @Test
+    fun oauthBearerWinsForOpenAiAndAnthropicWhileApiKeyFallbackRemains() = runTest {
+        for (protocol in listOf(ProviderProtocol.OPENAI, ProviderProtocol.ANTHROPIC)) {
+            for (hasOAuth in listOf(true, false)) {
+                val profile = OpenAiCompatibleProfile(
+                    id = "provider-${protocol.name}-$hasOAuth",
+                    name = "Test",
+                    baseUrl = if (protocol == ProviderProtocol.OPENAI) "https://api.test/v1" else "https://api.test",
+                    modelId = "test-model",
+                    protocol = protocol,
+                    oauth = if (hasOAuth) OAuthClientConfig("https://auth.test/a", "https://auth.test/t", "client", "rikkahub://oauth/callback") else null,
+                )
+                val response = if (protocol == ProviderProtocol.OPENAI) "data: [DONE]\n\n" else "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+                var authorization: String? = null
+                var apiKey: String? = null
+                val vaultValues = mutableMapOf((profile.id to "apiKey") to "api-key")
+                if (hasOAuth) vaultValues[profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN] = "oauth-token"
+                val vault = RecordingVault(vaultValues)
+                val client = HttpClient(MockEngine { request ->
+                    authorization = request.headers[HttpHeaders.Authorization]
+                    apiKey = request.headers["x-api-key"]
+                    respond(ByteReadChannel(response.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+                })
+                try {
+                    ProfileChatTransport(client, vault) {
+                        ProviderProfileCatalog(listOf(profile), profile.id)
+                    }.stream(ChatConversation("c", "a", createdAtEpochMillis = 1), emptyList()).toList()
+                    if (protocol == ProviderProtocol.OPENAI || hasOAuth) {
+                        assertEquals("Bearer ${if (hasOAuth) "oauth-token" else "api-key"}", authorization)
+                    }
+                    assertEquals(if (protocol == ProviderProtocol.ANTHROPIC && !hasOAuth) "api-key" else null, apiKey)
+                } finally { client.close() }
+            }
+        }
+    }
+
     @Test
     fun persistedAnthropicProfileStreamsTranscriptThroughSessionWithSplitUsage() = runTest {
         val profile = OpenAiCompatibleProfile(
