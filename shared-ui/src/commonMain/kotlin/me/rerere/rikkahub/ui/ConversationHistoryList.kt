@@ -166,7 +166,7 @@ internal fun conversationHistoryPreview(conversation: ChatConversation): String 
         .map { message ->
             message.parts.filterIsInstance<ChatPart.Text>().joinToString(" ") { it.text }
         }
-        .map(::markdownPreviewLine)
+        .map { markdownPreviewLine(it) }
         .firstOrNull(String::isNotEmpty)
         .orEmpty()
 
