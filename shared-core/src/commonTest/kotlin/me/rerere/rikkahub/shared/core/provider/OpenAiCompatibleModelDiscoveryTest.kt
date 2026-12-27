@@ -100,6 +100,7 @@ class OpenAiCompatibleModelDiscoveryTest {
     fun skipsEntriesWithoutModelIdentifiersForAllProtocols() = runTest {
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
+                "/models" -> respond("""{"data":[{}, {"id":"valid"}]}""")
                 "/v1/models" -> respond("""{"data":[{}, {"id":"valid"}]}""")
                 "/v1beta/models" -> respond("""{"models":[{}, {"name":"models/valid","supportedGenerationMethods":["generateContent"]}]}""")
                 else -> error("Unexpected path")
