@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -1129,10 +1128,7 @@ private fun MessageCard(
             message.parts.forEach { part ->
                 when (part) {
                     is ChatPart.Text -> StreamingMessageText(part.text, latexRenderingEnabled)
-                    is ChatPart.Reasoning -> Column {
-                        Text("推理", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        SelectionContainer { Text(part.text) }
-                    }
+                    is ChatPart.Reasoning -> ChatMessageReasoningDisclosure(part.text)
                     is ChatPart.Image -> ChatImagePreview(
                         uri = part.uri,
                         contentDescription = "聊天图片附件",

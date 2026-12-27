@@ -28,6 +28,25 @@ internal fun StreamingMessageText(text: String, latexRenderingEnabled: Boolean =
     }
 }
 
+/** Keeps assistant reasoning available without pushing the answer below a long expanded block. */
+@Composable
+internal fun ChatMessageReasoningDisclosure(text: String) {
+    if (text.isBlank()) return
+    var expanded by remember(text) { mutableStateOf(false) }
+    TextButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.semantics {
+            contentDescription = if (expanded) "收起推理内容" else "查看推理内容"
+            stateDescription = if (expanded) "推理内容已展开" else "推理内容已折叠"
+        },
+    ) { Text(if (expanded) "收起推理内容" else "查看推理内容") }
+    if (expanded) {
+        SelectionContainer {
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /** Copies the visible message text verbatim, preserving Markdown source and excluding reasoning. */
 @Composable
 internal fun ChatMessageCopyAction(message: ChatMessage) {
