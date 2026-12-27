@@ -3,6 +3,7 @@ package me.rerere.rikkahub.shared.core.tools
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import kotlin.test.Test
