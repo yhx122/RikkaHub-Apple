@@ -1,0 +1,154 @@
+package me.rerere.rikkahub.shared.core.provider
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.test.runTest
+import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
+import me.rerere.rikkahub.shared.core.security.CredentialVault
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+
+class ProfileChatTransportTest {
+    @Test
+    fun persistedAnthropicProfileStreamsTranscriptThroughSessionWithSplitUsage() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "anthropic",
+            name = "Anthropic",
+            baseUrl = "https://api.anthropic.test",
+            modelId = "claude-test",
+            protocol = ProviderProtocol.ANTHROPIC,
+        )
+        val profileStore = MemoryProfileStore()
+        val repository = ProviderProfileRepository(profileStore)
+        val catalog = ProviderProfileCatalog(listOf(profile), activeProfileId = profile.id)
+        assertEquals(true, repository.save(catalog))
+        val restoredCatalog = repository.load()
+        assertEquals(ProviderProtocol.ANTHROPIC, restoredCatalog.profiles.single().protocol)
+
+        val transcript = listOf(
+            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":11}}}\n\n",
+            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"A useful answer\"}}\n\n",
+            "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":5}}\n\n",
+            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        ).joinToString("").replace("\n", "\r\n")
+        var requestedUrl = ""
+        var requestKey: String? = null
+        var requestBody = ""
+        val vault = RecordingVault(mapOf((profile.id to "apiKey") to "profile-secret"))
+        val client = HttpClient(MockEngine { request ->
+            requestedUrl = request.url.toString()
+            requestKey = request.headers["x-api-key"]
+            requestBody = request.body.toString()
+            respond(
+                ByteReadChannel(transcript.encodeToByteArray()),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        })
+        try {
+            var nextId = 0
+            val session = StreamingChatSession(
+                initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),
+                scope = backgroundScope,
+                transport = ProfileChatTransport(client, vault) { restoredCatalog },
+                nowMillis = { 100L + nextId },
+                newId = { "id-${nextId++}" },
+            )
+
+            session.send(listOf(ChatPart.Text("question")))!!.join()
+
+            assertEquals("https://api.anthropic.test/v1/messages", requestedUrl)
+            assertEquals("profile-secret", requestKey)
+            assertEquals(true, requestBody.contains("\"model\":\"claude-test\""))
+            val snapshot = session.snapshot.value
+            assertFalse(snapshot.isGenerating)
+            assertNull(snapshot.errorMessage)
+            assertEquals("A useful answer", snapshot.conversation.selectedMessages.last().textContent())
+            assertEquals(11, snapshot.conversation.selectedMessages.last().usage?.promptTokens)
+            assertEquals(5, snapshot.conversation.selectedMessages.last().usage?.completionTokens)
+            assertEquals(16, snapshot.conversation.selectedMessages.last().usage?.totalTokens)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun oldProfileWithoutProtocolDefaultsToOpenAi() {
+        val store = MemoryProfileStore(
+            """{"profiles":[{"id":"legacy","name":"Legacy","baseUrl":"https://example.test/v1","modelId":"model"}],"activeProfileId":"legacy"}""",
+        )
+
+        assertEquals(ProviderProtocol.OPENAI, ProviderProfileRepository(store).load().profiles.single().protocol)
+    }
+
+    @Test
+    fun missingConfiguredProviderDoesNotReadActiveFallbackCredentialsOrSendRequest() = runTest {
+        val fallback = OpenAiCompatibleProfile(
+            id = "fallback",
+            name = "Fallback",
+            baseUrl = "https://fallback.test/v1",
+            modelId = "fallback-model",
+        )
+        val catalog = ProviderProfileCatalog(listOf(fallback), activeProfileId = fallback.id)
+        val vault = RecordingVault(mapOf((fallback.id to "apiKey") to "fallback-secret"))
+        var requestCount = 0
+        val client = HttpClient(MockEngine {
+            requestCount++
+            respond("unexpected", HttpStatusCode.OK)
+        })
+        try {
+            val session = StreamingChatSession(
+                initialConversation = ChatConversation(
+                    id = "conversation",
+                    assistantId = "assistant",
+                    createdAtEpochMillis = 1,
+                    config = me.rerere.rikkahub.shared.core.chat.ConversationConfig(providerId = "deleted-provider"),
+                ),
+                scope = backgroundScope,
+                transport = ProfileChatTransport(client, vault) { catalog },
+                nowMillis = { 100 },
+                newId = { "generated" },
+            )
+
+            session.send(listOf(ChatPart.Text("question")))!!.join()
+
+            assertEquals(0, requestCount)
+            assertEquals(emptyList(), vault.reads)
+            assertFalse(session.snapshot.value.isGenerating)
+            assertEquals("Provider request failed. Check the connection and provider settings.", session.snapshot.value.errorMessage)
+            assertEquals(ChatRole.USER, session.snapshot.value.conversation.selectedMessages.first().role)
+        } finally {
+            client.close()
+        }
+    }
+
+    private class MemoryProfileStore(private var serialized: String? = null) : ProviderProfileStore {
+        override fun read(): String? = serialized
+        override fun write(serializedCatalog: String): Boolean {
+            serialized = serializedCatalog
+            return true
+        }
+    }
+
+    private class RecordingVault(private val values: Map<Pair<String, String>, String>) : CredentialVault {
+        val reads = mutableListOf<Pair<String, String>>()
+        override fun getSecret(providerId: String, credentialName: String): String? {
+            reads += providerId to credentialName
+            return values[providerId to credentialName]
+        }
+        override fun setSecret(providerId: String, credentialName: String, value: String) = true
+        override fun removeSecret(providerId: String, credentialName: String) = true
+    }
+}
