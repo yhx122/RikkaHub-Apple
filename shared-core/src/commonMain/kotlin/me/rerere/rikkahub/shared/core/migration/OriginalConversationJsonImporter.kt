@@ -2,6 +2,7 @@ package me.rerere.rikkahub.shared.core.migration
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Snapshot of the persisted columns in the upstream Room ConversationEntity. */
@@ -72,7 +73,9 @@ object OriginalConversationJsonImporter {
         validateStringArray("suggestions", row.chatSuggestionsJson, issues)
         if (row.configJson.isNotEmpty()) {
             try {
-                json.parseToJsonElement(row.configJson)
+                if (json.parseToJsonElement(row.configJson) !is JsonObject) {
+                    issues += "config must be a JSON object"
+                }
             } catch (_: Exception) {
                 issues += "config is not valid JSON"
             }

@@ -91,6 +91,15 @@ class OriginalConversationJsonImporterTest {
         assertEquals(true, result.issues.any { it.contains("conversation_id mismatch") })
     }
 
+    @Test
+    fun rejectsNonObjectConfigWithoutDiscardingUnknownObjectFields() {
+        for (raw in listOf("null", "42", "[]")) {
+            assertIs<OriginalConversationImportResult.Invalid>(
+                OriginalConversationJsonImporter.validate(conversationRow(configJson = raw), emptyList()),
+            )
+        }
+    }
+
     private fun conversationRow(
         id: String = conversationId,
         assistantId: String = defaultAssistantId,
