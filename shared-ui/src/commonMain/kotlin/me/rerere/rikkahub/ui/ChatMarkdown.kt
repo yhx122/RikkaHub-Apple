@@ -55,6 +55,8 @@ import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.model.markdownAnnotator
@@ -64,6 +66,7 @@ import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
+import me.rerere.rikkahub.ui.components.richtext.markdownInlineCodeStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
 import me.rerere.rikkahub.ui.components.richtext.markdownTableSource
 import me.rerere.rikkahub.ui.components.richtext.markdownTableCopyLabel
@@ -212,6 +215,10 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
         Markdown(
             content = content,
             modifier = Modifier.fillMaxWidth(),
+            colors = markdownColor(inlineCodeBackground = Color.Transparent),
+            typography = markdownTypography(
+                inlineCode = markdownInlineCodeStyle(LocalTextStyle.current, MaterialTheme.colorScheme.primary),
+            ),
             inlineContent = inlineContent,
             annotator = markdownAnnotator(annotate = { source, child ->
                 if (child.type == GFMElementTypes.INLINE_MATH) {
