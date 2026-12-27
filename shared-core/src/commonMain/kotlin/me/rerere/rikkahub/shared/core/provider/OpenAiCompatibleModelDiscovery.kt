@@ -3,6 +3,7 @@ package me.rerere.rikkahub.shared.core.provider
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import kotlinx.serialization.json.Json
@@ -24,7 +25,7 @@ class ModelDiscoveryException(
     statusCode?.let { "Model discovery failed (HTTP $it)" } ?: "Provider returned an invalid model list",
 )
 
-/** Fetches the OpenAI-compatible `/models` endpoint using secrets held by the platform vault. */
+/** Discovers chat models using the profile's native authentication and pagination rules. */
 class OpenAiCompatibleModelDiscovery(
     private val client: HttpClient,
     private val vault: CredentialVault,
@@ -33,30 +34,66 @@ class OpenAiCompatibleModelDiscovery(
     suspend fun discover(profile: OpenAiCompatibleProfile): List<DiscoveredModel> {
         val base = profile.baseUrl.trim().trimEnd('/')
         require(base.startsWith("https://") || base.startsWith("http://")) { "Base URL must use HTTP or HTTPS" }
-        val endpoint = when {
-            base.endsWith("/models") -> base
-            base.endsWith("/chat/completions") -> base.removeSuffix("/chat/completions") + "/models"
-            else -> "$base/models"
+        val endpoint = when (profile.protocol) {
+            ProviderProtocol.OPENAI -> base.removeSuffix("/chat/completions").removeSuffix("/models") + "/models"
+            ProviderProtocol.ANTHROPIC -> base.removeSuffix("/messages").removeSuffix("/v1") + "/v1/models"
+            ProviderProtocol.GEMINI -> base.removeSuffix("/v1beta") + "/v1beta/models"
         }
         val apiKey = vault.getSecret(profile.id, API_KEY_CREDENTIAL)
-        val response = client.get(endpoint) {
-            apiKey?.takeIf(String::isNotBlank)?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-            profile.customHeaderNames.forEach { name ->
-                vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
+        val models = linkedMapOf<String, DiscoveredModel>()
+        val seen = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            val response = client.get(endpoint) {
+                when (profile.protocol) {
+                    ProviderProtocol.OPENAI -> apiKey?.takeIf(String::isNotBlank)?.let {
+                        header(HttpHeaders.Authorization, "Bearer $it")
+                    }
+                    ProviderProtocol.ANTHROPIC -> {
+                        header("anthropic-version", "2023-06-01")
+                        apiKey?.let { header("x-api-key", it) }
+                        cursor?.let { parameter("after_id", it) }
+                    }
+                    ProviderProtocol.GEMINI -> {
+                        apiKey?.let { header("x-goog-api-key", it) }
+                        cursor?.let { parameter("pageToken", it) }
+                    }
+                }
+                profile.customHeaderNames.forEach { name ->
+                    vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
+                }
             }
-        }
-        if (response.status.value !in 200..299) throw ModelDiscoveryException(statusCode = response.status.value)
-        val body = response.bodyAsText()
-        return try {
-            val root = json.parseToJsonElement(body).jsonObject
-            root.getValue("data").jsonArray.mapNotNull { entry ->
-                val item = entry.jsonObject
-                val id = item["id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)
-                id?.let { DiscoveredModel(id = it, displayName = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: it) }
+            if (response.status.value !in 200..299) throw ModelDiscoveryException(statusCode = response.status.value)
+            val body = response.bodyAsText()
+            cursor = try {
+                val root = json.parseToJsonElement(body).jsonObject
+                val gemini = profile.protocol == ProviderProtocol.GEMINI
+                root.getValue(if (gemini) "models" else "data").jsonArray.forEach { entry ->
+                    val item = entry.jsonObject
+                    if (gemini && item["supportedGenerationMethods"]?.jsonArray?.none {
+                            it.jsonPrimitive.content == "generateContent"
+                        } == true) return@forEach
+                    val raw = item.getValue(if (gemini) "name" else "id").jsonPrimitive
+                    require(raw.isString && raw.content.isNotBlank())
+                    val id = if (gemini) raw.content.removePrefix("models/") else raw.content.trim()
+                    val label = when (profile.protocol) {
+                        ProviderProtocol.GEMINI -> "displayName"
+                        ProviderProtocol.ANTHROPIC -> "display_name"
+                        ProviderProtocol.OPENAI -> "name"
+                    }
+                    models[id] = DiscoveredModel(id, item[label]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: id)
+                }
+                when (profile.protocol) {
+                    ProviderProtocol.GEMINI -> root["nextPageToken"]?.jsonPrimitive?.contentOrNull
+                    ProviderProtocol.ANTHROPIC -> if (root["has_more"]?.jsonPrimitive?.content == "true")
+                        root.getValue("last_id").jsonPrimitive.content else null
+                    ProviderProtocol.OPENAI -> null
+                }?.takeIf(String::isNotBlank)?.also { require(seen.size < 100 && seen.add(it)) }
+            } catch (_: Exception) {
+                throw ModelDiscoveryException(problem = ModelDiscoveryProblem.INVALID_RESPONSE)
             }
-        } catch (_: Exception) {
-            throw ModelDiscoveryException(problem = ModelDiscoveryProblem.INVALID_RESPONSE)
-        }
+        } while (cursor != null)
+        return models.values.toList()
     }
 
     companion object {

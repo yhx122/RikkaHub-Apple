@@ -21,10 +21,8 @@ final class AppleConversationSnapshotStore: NSObject, ConversationSnapshotStore 
         guard let url = fileURL(conversationId: conversationId) else { return false }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try serializedConversation.write(to: url, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: url.path
+            try Data(serializedConversation.utf8).write(
+                to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
             )
             return true
         } catch {

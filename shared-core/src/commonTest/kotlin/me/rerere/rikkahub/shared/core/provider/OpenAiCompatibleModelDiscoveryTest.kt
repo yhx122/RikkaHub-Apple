@@ -69,6 +69,32 @@ class OpenAiCompatibleModelDiscoveryTest {
         client.close()
     }
 
+    @Test
+    fun nativeDiscoveryUsesHeaderAuthenticationAndFollowsOnlyOpaqueCursors() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals(null, request.headers[HttpHeaders.Authorization])
+            when (request.url.encodedPath) {
+                "/v1/models" -> {
+                    assertEquals("fixture", request.headers["x-api-key"])
+                    if (request.url.parameters["after_id"] == "a") respond("""{"data":[{"id":"b"}]}""")
+                    else respond("""{"data":[{"id":"a"}],"has_more":true,"last_id":"a"}""")
+                }
+                "/v1beta/models" -> {
+                    assertEquals("fixture", request.headers["x-goog-api-key"])
+                    if (request.url.parameters["pageToken"] == "page two") respond("""{"models":[{"name":"models/b"}]}""")
+                    else respond("""{"models":[{"name":"models/a"},{"name":"models/embed","supportedGenerationMethods":["embedContent"]}],"nextPageToken":"page two"}""")
+                }
+                else -> error("Unexpected path")
+            }
+        })
+        val discovery = OpenAiCompatibleModelDiscovery(client, FakeVault(mapOf("apiKey" to "fixture")))
+        for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+            val results = discovery.discover(profile().copy(baseUrl = "https://example.test", protocol = protocol))
+            assertEquals(listOf("a", "b"), results.map { it.id })
+        }
+        client.close()
+    }
+
     private fun profile() = OpenAiCompatibleProfile("test-provider", "Test", "https://example.test/v1", "chosen-model")
 
     private class FakeVault(private val values: Map<String, String>) : CredentialVault {

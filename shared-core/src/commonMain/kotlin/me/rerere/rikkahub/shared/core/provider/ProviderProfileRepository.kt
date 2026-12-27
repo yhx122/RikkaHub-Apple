@@ -55,10 +55,10 @@ class ProviderProfileRepository(
     }
 
     private fun isValidProfile(profile: OpenAiCompatibleProfile): Boolean =
-        profile.id.isNotBlank() && profile.name.isNotBlank() && profile.modelId.isNotBlank() && isSafeBaseUrl(profile)
+        profile.id.isNotBlank() && profile.name.isNotBlank() && profile.modelId.isNotBlank() && isSafeBaseUrl(profile.baseUrl)
 
-    private fun isSafeBaseUrl(profile: OpenAiCompatibleProfile): Boolean = runCatching {
-        val baseUrl = profile.baseUrl.trim()
+    fun isSafeBaseUrl(value: String): Boolean = runCatching {
+        val baseUrl = value.trim()
         val rawAuthority = baseUrl.substringAfter("://", "")
             .substringBefore('/')
             .substringBefore('?')

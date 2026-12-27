@@ -119,7 +119,7 @@ class ProfileChatTransportTest {
                 scope = backgroundScope,
                 transport = ProfileChatTransport(client, vault) { catalog },
                 nowMillis = { 100 },
-                newId = { "generated" },
+
             )
 
             session.send(listOf(ChatPart.Text("question")))!!.join()
