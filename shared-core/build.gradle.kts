@@ -16,12 +16,16 @@ kotlin {
         compilerOptions {
             jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
         }
+        withHostTestBuilder {}
     }
 
     iosArm64()
     iosSimulatorArm64()
 
     sourceSets {
+        androidHostTest.dependencies {
+            implementation(kotlin("test"))
+        }
         commonMain.dependencies {
             api(libs.kotlinx.serialization.json)
             api(libs.kotlinx.coroutines.core)
