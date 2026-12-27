@@ -8,12 +8,16 @@ import io.ktor.http.Url
 
 /** Non-secret provider setup. Credentials are held by [me.rerere.rikkahub.shared.core.security.CredentialVault]. */
 @Serializable
+enum class ProviderProtocol { OPENAI, ANTHROPIC, GEMINI }
+
+@Serializable
 data class OpenAiCompatibleProfile(
     val id: String,
     val name: String,
     val baseUrl: String,
     val modelId: String,
     val customHeaderNames: List<String> = emptyList(),
+    val protocol: ProviderProtocol = ProviderProtocol.OPENAI,
 )
 
 @Serializable
