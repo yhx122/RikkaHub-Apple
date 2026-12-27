@@ -10,6 +10,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
+import io.ktor.http.content.TextContent
 import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -131,7 +132,7 @@ class OAuthHttpClient(
             contentType(contentType)
             accept(ContentType.Application.Json)
             header(HttpHeaders.CacheControl, "no-store")
-            setBody(body)
+            setBody(TextContent(body, contentType))
             timeout { requestTimeoutMillis = 30_000 }
         }
         if (response.status.value !in 200..299) throw OAuthHttpException(response.status.value)

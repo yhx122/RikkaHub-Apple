@@ -49,8 +49,9 @@ class OAuthHttpClientTest {
         var body = ""
         var contentType: String? = null
         val client = HttpClient(MockEngine { request ->
-            body = (request.body as TextContent).text
-            contentType = request.headers[HttpHeaders.ContentType]
+            val textBody = request.body as TextContent
+            body = textBody.text
+            contentType = textBody.contentType.toString()
             respond(
                 """{"access_token":"access","refresh_token":"refresh","expires_in":3600}""",
                 headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
@@ -71,8 +72,8 @@ class OAuthHttpClientTest {
             )
             assertTrue(contentType.orEmpty().startsWith(ContentType.Application.FormUrlEncoded.toString()))
             assertTrue(body.contains("grant_type=authorization_code"))
-            assertTrue(body.contains("code=auth%20code"))
-            assertTrue(body.contains("client_id=client%20id"))
+            assertTrue(body.contains("code=auth+code"))
+            assertTrue(body.contains("client_id=client+id"))
             assertTrue(body.contains("code_verifier=verifier-value"))
             assertEquals(2, body.split("resource=").size - 1)
             assertEquals("access", token.accessToken)
@@ -86,8 +87,9 @@ class OAuthHttpClientTest {
         val bodies = mutableListOf<String>()
         val types = mutableListOf<String?>()
         val client = HttpClient(MockEngine { request ->
-            bodies += (request.body as TextContent).text
-            types += request.headers[HttpHeaders.ContentType]
+            val textBody = request.body as TextContent
+            bodies += textBody.text
+            types += textBody.contentType.toString()
             respond("""{"access_token":"next"}""", headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
         try {
@@ -103,6 +105,7 @@ class OAuthHttpClientTest {
             oauth.refreshToken(base.copy(encoding = OAuthTokenEncoding.JSON))
 
             assertTrue(types[0].orEmpty().startsWith(ContentType.Application.FormUrlEncoded.toString()))
+            assertTrue(types[1].orEmpty().startsWith(ContentType.Application.Json.toString()))
             assertTrue(bodies[0].contains("grant_type=refresh_token"))
             val jsonBody = Json.parseToJsonElement(bodies[1]).jsonObject
             assertEquals("refresh_token", jsonBody["grant_type"]!!.jsonPrimitive.content)
