@@ -17,6 +17,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
+import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
 
 @Composable
 internal fun StreamingMessageText(text: String, latexRenderingEnabled: Boolean = true) {
@@ -82,16 +83,15 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
     }
 }
 
-/** Lets users edit the latest text-only prompt and generate an answer alternative from it. */
+/** Lets users edit the latest prompt while retaining its supported media attachments. */
 @Composable
 internal fun ChatMessageEditAction(
     message: ChatMessage,
     enabled: Boolean,
-    onRegenerate: (String) -> Unit,
+    onRegenerate: (List<me.rerere.rikkahub.shared.core.chat.ChatPart>) -> Unit,
 ) {
     val text = remember(message) { message.textContent() }
-    val isTextOnly = message.parts.isNotEmpty() && message.parts.all { it is me.rerere.rikkahub.shared.core.chat.ChatPart.Text }
-    if (!isTextOnly || message.role != me.rerere.rikkahub.shared.core.chat.ChatRole.USER) return
+    if (editedUserMessageParts(message, text) == null) return
     var showEditor by remember(message.id) { mutableStateOf(false) }
     var editedText by remember(message.id) { mutableStateOf(text) }
     TextButton(enabled = enabled, onClick = { editedText = text; showEditor = true }) {
@@ -113,8 +113,13 @@ internal fun ChatMessageEditAction(
             },
             confirmButton = {
                 TextButton(
-                    enabled = editedText.isNotBlank(),
-                    onClick = { showEditor = false; onRegenerate(editedText) },
+                    enabled = editedUserMessageParts(message, editedText) != null,
+                    onClick = {
+                        editedUserMessageParts(message, editedText)?.let { parts ->
+                            showEditor = false
+                            onRegenerate(parts)
+                        }
+                    },
                 ) { Text("重新生成") }
             },
             dismissButton = { TextButton(onClick = { showEditor = false }) { Text("取消") } },

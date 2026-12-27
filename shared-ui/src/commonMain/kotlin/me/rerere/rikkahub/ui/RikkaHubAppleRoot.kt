@@ -1120,7 +1120,7 @@ private fun MessageCard(
                 ChatMessageEditAction(
                     message = message,
                     enabled = !snapshot.isGenerating,
-                    onRegenerate = { text -> session.editLastUserMessage(listOf(ChatPart.Text(text))) },
+                    onRegenerate = { parts -> session.editLastUserMessage(parts) },
                 )
             }
             ChatMessageUsageSummary(message)

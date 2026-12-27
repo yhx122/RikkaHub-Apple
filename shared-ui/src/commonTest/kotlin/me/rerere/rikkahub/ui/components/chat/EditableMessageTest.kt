@@ -39,6 +39,37 @@ class EditableMessageTest {
         assertNull(latestEditableUserMessageId(empty))
     }
 
+    @Test
+    fun editingMultimodalUserMessageRetainsAttachmentsAndTheirOrder() {
+        val image = ChatPart.Image("file://image")
+        val document = ChatPart.Document("file://doc", "notes.md", "text/markdown")
+        val message = ChatMessage(
+            "u-media",
+            ChatRole.USER,
+            listOf(ChatPart.Text("old prompt"), image, document),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals(
+            listOf(ChatPart.Text("updated prompt"), image, document),
+            editedUserMessageParts(message, "updated prompt"),
+        )
+    }
+
+    @Test
+    fun attachmentOnlyUserMessageCanBeEditedWithoutDroppingAttachments() {
+        val image = ChatPart.Image("file://image")
+        val message = ChatMessage("u-image", ChatRole.USER, listOf(image), createdAtEpochMillis = 1)
+
+        assertEquals(listOf(image), editedUserMessageParts(message, ""))
+        assertNull(
+            editedUserMessageParts(
+                ChatMessage("assistant", ChatRole.ASSISTANT, listOf(ChatPart.Text("response")), createdAtEpochMillis = 2),
+                "new text",
+            ),
+        )
+    }
+
     private fun message(id: String, role: ChatRole) =
         ChatMessage(id, role, listOf(ChatPart.Text(id)), createdAtEpochMillis = 1)
 }
