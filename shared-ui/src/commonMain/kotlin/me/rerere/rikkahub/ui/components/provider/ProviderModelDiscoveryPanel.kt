@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -40,6 +41,8 @@ fun ProviderModelDiscoveryPanel(
     var isLoading by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf(false) }
     var hasLoaded by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf(false) }
     var errorMessage by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf<String?>(null) }
+    var filterQuery by remember(profile.id, profile.baseUrl, profile.protocol) { mutableStateOf("") }
+    val visibleModels = remember(models, filterQuery) { filterDiscoveredModels(models, filterQuery) }
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -75,8 +78,20 @@ fun ProviderModelDiscoveryPanel(
             else if (models.isNotEmpty()) Text("发现 ${models.size} 个模型")
         }
         errorMessage?.let { Text(it) }
+        if (models.isNotEmpty()) {
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                label = { Text("筛选模型") },
+                placeholder = { Text("按模型名称或 ID 搜索") },
+                singleLine = true,
+                enabled = enabled && !isLoading,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("显示 ${visibleModels.size} / ${models.size} 个模型")
+        }
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
-            items(models, key = DiscoveredModel::id) { model ->
+            items(visibleModels, key = DiscoveredModel::id) { model ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = model.id == profile.modelId,
@@ -90,5 +105,6 @@ fun ProviderModelDiscoveryPanel(
                 }
             }
         }
+        if (models.isNotEmpty() && visibleModels.isEmpty()) Text("没有匹配的模型")
     }
 }
