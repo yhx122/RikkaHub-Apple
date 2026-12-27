@@ -1,4 +1,4 @@
-package me.rerere.rikkahub.ui
+package me.rerere.rikkahub.ui.components.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
