@@ -100,3 +100,10 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **OAuth/Provider:** profile switching cannot lose a pending flow; a 401 can force one refresh and retry with the new Bearer token.
 - **Attachments/migration:** picker copy failures are reported and cleaned up; common MIME fallback and capsule importer/exporter byte budgets match; cancellation rollback is non-cancellable cleanup.
 - **Verification:** 312/312 shared JVM tests passed at `a30b13f`. Native, system picker and device remain pending.
+
+## Latest progress — 2026-12-27
+
+- **History:** uses the device timezone, groups by local date and labels today/yesterday plus older dates; UTC-midnight and year-boundary cases are covered.
+- **Function calling:** disabled web search is enforced both when tools are listed and when returned calls are handled; missing executors return safe correlated denial results.
+- **Attachments:** image preview retry and differentiated document open/share failures improve recovery; capsule import/export budget parity remains covered.
+- **Verification:** 317/317 shared JVM tests passed. Apple Native/device verification is pending.

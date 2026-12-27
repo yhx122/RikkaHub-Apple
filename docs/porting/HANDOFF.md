@@ -273,3 +273,10 @@
 - Shared JVM suite passed **312/312**, 0 failures/errors at `a30b13f`. This covers common protocol/policy code and does not validate Compose Native, Swift interop, Xcode app/IPA, system pickers or iPad device behavior.
 - ARM64 #47 (`52119616595`) is queued for SHA `9279d38`; changes after that SHA are not included. Wait for capacity/build outcome before dispatching one run for the current pushed tip.
 - Android host rollback tests and real API/device acceptance remain unverified.
+
+## Latest progress — 2026-12-27
+
+- Current shared JVM batch is at `d6533b7`: **317/317 passed**, 0 failures/errors. The harness now resolves `kotlinx-datetime:0.8.0`; common history groups use device-local dates and Today/Yesterday/year labels with timezone-crossing tests.
+- Function policy now blocks both advertisement and execution of `search_web`/`scrape_web` when the conversation disables web search. If no tool registry exists, calls receive correlated denial results and the model can continue. Document open failures have platform-specific recovery text; failed image previews can retry.
+- #47 (`52119616595`) is building at `9279d38`; `d6533b7` is newer. Its Native result does not cover the current history/provider/attachment batch.
+- After #47 releases the ARM64 runner, push this batch and run one current-tip `macos-26` workflow. Native / Xcode / IPA and Android host rollback validation remain open.

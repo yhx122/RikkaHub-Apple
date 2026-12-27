@@ -132,3 +132,11 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Confirmed final assistant-answer regeneration and collapsed reasoning; 401-triggered OAuth refresh/retry; picker cleanup/partial failure feedback; MIME and capsule byte-budget parity.
 - [ ] Wait for ARM64 #47 at `9279d38`; then build current pushed tip once on the free `macos-26` runner.
 - [ ] Complete Native UI, Xcode/IPA, Android host rollback and device verification.
+
+## Latest progress — 2026-12-27
+
+- [x] Local date history grouping and labels have timezone-boundary tests; shared JVM suite **317/317 passed** at `d6533b7`.
+- [x] Web-search disable policy blocks tool advertisement and execution; unregistered calls receive correlated safe results.
+- [x] Document and image attachment failure paths now offer specific feedback/retry.
+- [ ] Check #47 (`9279d38`); push current tip and run one ARM64 workflow after capacity releases.
+- [ ] Validate current Native UI, framework/Xcode/IPA, Android host rollback and real device behavior.

@@ -228,3 +228,8 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 - JDK 25 / Gradle 9.6.0 shared JVM suite at `a30b13f`: **312/312 passed**, 0 failures/errors.
 - #47 (`52119616595`) targets older pushed SHA `9279d38`; current batch requires a later free `macos-26` run. Do not treat the queued run as coverage for `a30b13f`.
+
+### Latest progress — 2026-12-27
+
+- JDK 25 / Gradle 9.6.0 suite at `d6533b7`: **317/317 passed**, 0 failures/errors.
+- #47 (`52119616595`) is at `9279d38` and does not include the newer commits. Once it finishes/releases capacity, dispatch one free `macos-26` run for the latest pushed source.
