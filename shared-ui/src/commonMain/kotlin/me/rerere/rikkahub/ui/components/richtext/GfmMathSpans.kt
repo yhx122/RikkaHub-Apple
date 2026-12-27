@@ -3,6 +3,10 @@ package me.rerere.rikkahub.ui.components.richtext
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.parser.MarkdownParser
+import ru.wertik.orcex.core.LatexParser
+import ru.wertik.orcex.layout.MathLayout
+import ru.wertik.orcex.layout.MathLayoutEngine
+import ru.wertik.orcex.layout.MathStyle
 
 internal data class GfmMathSpan(
     val startOffset: Int,
@@ -37,3 +41,13 @@ internal fun gfmMathSpans(markdown: String, enabled: Boolean = true): List<GfmMa
     root.children.forEach(::visit)
     return result
 }
+
+/** Orcex adapter for one GFM formula; malformed or unsupported input falls back to Markdown text. */
+internal fun layoutGfmMathSpan(
+    span: GfmMathSpan,
+    engine: MathLayoutEngine,
+    fontSizePx: Float,
+): MathLayout? = runCatching {
+    val multiplier = if (span.isBlock) 1.2f else 1f
+    engine.layout(LatexParser().parse(span.formula), MathStyle(fontSize = fontSizePx * multiplier))
+}.getOrNull()

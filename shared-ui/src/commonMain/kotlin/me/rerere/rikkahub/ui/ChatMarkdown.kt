@@ -49,10 +49,9 @@ import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
 import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
+import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
-import ru.wertik.orcex.core.LatexParser
 import ru.wertik.orcex.layout.MathLayoutEngine
-import ru.wertik.orcex.layout.MathStyle
 import ru.wertik.orcex.render.compose.OrcexMath
 import ru.wertik.orcex.render.compose.rememberComposeMathRenderer
 
@@ -69,12 +68,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val mathRenderer = rememberComposeMathRenderer(FontFamily.Serif)
     val mathEngine = remember(mathRenderer) { MathLayoutEngine(mathRenderer) }
     val mathLayouts = remember(mathSpans, mathFontSize, mathEngine) {
-        mathSpans.mapNotNull { span ->
-            runCatching {
-                val multiplier = if (span.isBlock) 1.2f else 1f
-                mathEngine.layout(LatexParser().parse(span.formula), MathStyle(fontSize = mathFontSize * multiplier))
-            }.getOrNull()?.let { span to it }
-        }.toMap()
+        mathSpans.mapNotNull { span -> layoutGfmMathSpan(span, mathEngine, mathFontSize)?.let { span to it } }.toMap()
     }
     val inlineMathByRange = remember(allMathSpans) {
         allMathSpans.filterNot(GfmMathSpan::isBlock).associateBy { it.startOffset to it.endOffset }

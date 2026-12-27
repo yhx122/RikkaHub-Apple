@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.richtext
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
@@ -37,6 +38,17 @@ class GfmMathSpansTest {
         assertTrue(layout.height > 0f)
         assertTrue(layout.commands.any { it is DrawCommand.Line })
         assertEquals(setOf("𝑎", "𝑏"), layout.commands.filterIsInstance<DrawCommand.Text>().map { it.value }.toSet())
+    }
+
+    @Test
+    fun gfmInlineAndDisplaySpansReachOrcexLayoutWithDisplaySizing() {
+        val spans = gfmMathSpans("Inline: \$x^2\$\n\n\$\$\n\\frac{a}{b}\n\$\$")
+        val engine = MathLayoutEngine(FixedMetrics)
+        val inline = assertNotNull(layoutGfmMathSpan(spans.single { !it.isBlock }, engine, fontSizePx = 20f))
+        val display = assertNotNull(layoutGfmMathSpan(spans.single { it.isBlock }, engine, fontSizePx = 20f))
+
+        assertTrue(display.height > inline.height)
+        assertTrue(display.commands.any { it is DrawCommand.Line })
     }
 
     @Test
