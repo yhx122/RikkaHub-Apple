@@ -167,7 +167,7 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - `1fef398` 已通过一次授权网络升级推送至 `origin/main`。默认 shell DNS 仍无法解析 `github.com`；#36 只验证旧提交 `c58a5f1`，当前推送后的 Native/Compose 还未构建。
 ### Shared JVM 集成 suite
 
-- **226/226 tests passed**，0 failures/errors/skipped，BUILD SUCCESSFUL；命令为 `gradlew.bat -p tools/apple-shared-tests test --offline --no-daemon --console=plain`，JDK `D:\App\jdk-25.0.2`，Gradle `9.6.0`，`GRADLE_RO_DEP_CACHE=C:\Users\jy202\.gradle\caches`。包含 capsule export size/name policy、assistant editor/profile state、Function Tool approval card state 和 full-backup settings/ZIP cases；Common test lane 不覆盖 CMP Native 与系统文件选择器。
+- **231/231 tests passed**，0 failures/errors/skipped，BUILD SUCCESSFUL；命令为 `gradlew.bat -p tools/apple-shared-tests test --offline --no-daemon --console=plain`，JDK `D:\App\jdk-25.0.2`，Gradle `9.6.0`，`GRADLE_RO_DEP_CACHE=C:\Users\jy202\.gradle\caches`。包含 capsule export size/name policy、assistant editor/profile state、Function Tool approval card state 和 full-backup settings/ZIP cases；Common test lane 不覆盖 CMP Native 与系统文件选择器。
 - 新覆盖 Android full-backup ZIP/settings JSON 边界、capsule ZIP export bridge、助手仓库和 assistant→conversation 默认映射、Anthropic/Gemini built-in search wire tools、Orcex 数学布局、LaTeX preference state，并包含前述 Provider/OAuth、MCP、Skills、消息树及导入事务 tests。Kotlin 告警仍有 Ktor `readUTF8Line` 弃用和 coroutine test opt-in；测试构建不编译 Compose Native。
 - 该 suite 不替代 Compose Native/UI/Xcode/真机验证；#36 已知在旧提交 `c58a5f1` 的 shared core tests 步骤失败，实际根异常尚未读取。
 ### ARM64 run #37
@@ -176,5 +176,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 ### ARM64 run #39 and fix
 
+- #39 (52102388228) used the free macos-26 ARM64 runner and acquired capacity. It failed during :shared-core build-script configuration: androidHostTest had no type-safe accessor in this script. Replacing it with getByName("androidHostTest") allows root configuration to pass shared-core and shared-ui; local configuration then stops at the missing Android SDK while configuring :terminal. The latest fix is not included in #40; verify status before dispatching a run on the latest pushed SHA.
+
+
 - #39 (52102388228) used the free macos-26 ARM64 runner and acquired capacity. It failed in :shared-core build-script configuration before running tests or building the framework: ndroidHostTest was unresolved because withHostTestBuilder {} had not been activated with .configure {}.
 - Applied the documented Android Multiplatform Library DSL activation in shared-core/build.gradle.kts; a new run must verify configuration and continue into common tests, framework and IPA steps.
+
+- Follow-up local harness attempt after adding escaped-pipe coverage could not start: Gradle 9.6.0 reported `Could not initialize native services` / failed to load `native-platform.dll`; the earlier 231/231 result predates this one new test. No current-session test success is claimed for the new scanner test. #40 was requested cancelled because it targets the old `fb50304` commit; dispatch one run after latest push.

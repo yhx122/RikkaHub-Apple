@@ -66,6 +66,8 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - **P6:** GFM inline/display math and persisted user toggle are wired to chat. Common parser/layout tests passed. Compose Native compilation and visual comparison remain pending.
 - **P8:** Capsule ZIP import review is wired to Root; Android full-backup ZIP/settings JSON are safely read and retained. Full Android SQLite/Room import is still absent. Capsule export dialog and Android/iOS platform save picker are integrated; Android attachment payload reads are bounded and path-restricted.
 - **P9:** Provider native built-in search request mapping and assistant defaults mapping passed common tests; assistant system prompt and temperature/topP/maxTokens flow into provider request context/wire fields with common JVM tests; Root now exposes real provider model discovery, and accessible branch navigation and selectable completed tool output are connected. Conversation-history search/group helpers now run in the shared JVM lane.
-- Latest integrated shared JVM suite: **226/226 passed**. This does not establish Native/Xcode, Android device, or iPad validation.
+- Latest integrated shared JVM suite: **231/231 passed**. This does not establish Native/Xcode, Android device, or iPad validation.
 
-- ARM64 #39 blocker fixed in source: the host test builder now calls .configure {} so Kotlin creates ndroidHostTest. Next ARM64 run must verify this and the current Compose/Native UI changes.
+- ARM64 #39 blocker fix uses getByName("androidHostTest") because Gradle did not expose a type-safe accessor in this script. Local root configuration passes shared-core/shared-ui and then stops at missing Android SDK; next ARM64 run must verify the fix and current Compose/Native UI changes.
+
+- Verification note: current Windows attempt cannot initialize Gradle `native-platform.dll`; the historical 231/231 count predates the escaped-table-pipe test. Latest-source ARM64 run remains pending.

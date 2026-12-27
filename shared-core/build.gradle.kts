@@ -23,7 +23,7 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
-        androidHostTest.dependencies {
+        getByName("androidHostTest").dependencies {
             implementation(kotlin("test"))
         }
         commonMain.dependencies {

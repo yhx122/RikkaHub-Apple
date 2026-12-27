@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ToolApproval
 
+private val prettyPrintFormat = Json { prettyPrint = true; prettyPrintIndent = "  " }
+
 data class FunctionToolApprovalCardModel(
     val callId: String,
     val toolName: String,
@@ -49,5 +51,5 @@ data class FunctionToolApprovalCardModel(
 
 private fun prettyPrintJson(source: String): String = runCatching {
     val parsed = Json.parseToJsonElement(source)
-    Json { prettyPrint = true; prettyPrintIndent = "  " }.encodeToString(JsonElement.serializer(), parsed)
+    prettyPrintFormat.encodeToString(JsonElement.serializer(), parsed)
 }.getOrElse { source }

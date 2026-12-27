@@ -25,6 +25,8 @@ internal fun StreamingMessageText(text: String, latexRenderingEnabled: Boolean =
 /** Copies the visible message text verbatim, preserving Markdown source and excluding reasoning. */
 @Composable
 internal fun ChatMessageCopyAction(message: ChatMessage) {
+    val textParts = remember(message) { message.copyableTextParts() }
+    if (textParts.isEmpty()) return
     val clipboard = LocalClipboardManager.current
     val messageText = message.copyTextForClipboard()
     var showSheet by remember { mutableStateOf(false) }
@@ -51,22 +53,12 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
                         TextButton(onClick = { showSheet = false }) { Text("关闭") }
                     }
                 }
-                val textParts = message.copyableTextParts()
-                if (textParts.isEmpty()) {
-                    Text(
-                        "没有可复制的文本内容",
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                } else {
-                    SelectionContainer {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            textParts.forEach { part -> Text(part, style = MaterialTheme.typography.bodyMedium) }
-                        }
+                SelectionContainer {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        textParts.forEach { part -> Text(part, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }

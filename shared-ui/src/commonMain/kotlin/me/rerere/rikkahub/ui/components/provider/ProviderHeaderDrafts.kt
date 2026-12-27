@@ -35,7 +35,7 @@ fun validateProviderHeaderDrafts(drafts: List<ProviderHeaderDraft>): ProviderHea
         val originalName = draft.originalName
         val preservesStoredValue = draft.value.isBlank() && draft.hasStoredValue &&
             originalName?.equals(trimmedName, ignoreCase = true) == true
-        val persistedName = if (preservesStoredValue) originalName!! else trimmedName
+        val persistedName = if (preservesStoredValue) originalName ?: trimmedName else trimmedName
         if (!normalizedNames.add(persistedName.lowercase())) {
             return ProviderHeaderValidation.Invalid("Header 名称不能重复。")
         }

@@ -202,8 +202,10 @@
 
 - 代码已推进至 `029bd0d`，远端同步待完成；先前 #37 因 macOS ARM64 runner 容量未启动构建。稳定集成推送后派发一次免费 ARM64 workflow，并并行继续开发。
 - 新能力：Orcex GFM LaTeX 公式已接入消息 Markdown，并把 Android SharedPreferences/iOS UserDefaults 持久化开关接入 Root；Android full-backup ZIP bounded reader 与 settings JSON 保真 decoder 完成；Provider 原生 Anthropic/Gemini built-in search request、assistant→conversation default mapper，以及 system prompt/temperature/topP/maxTokens 的请求映射完成；助手 profile repository/typed editor 已有；capsule 导入 UI 已接 Root。全量备份数据库/WAL 仍是 opaque bytes，SQLite/Room restore 未实现。
-- 共享 JVM 集成 suite **226/226 passed**（JDK 25、Gradle 9.6；构建成功）。Math、full-backup reader 定向用例也通过。suite 不编译 CMP/Native UI、Swift/Kotlin bridge、系统文件 picker、真实 OAuth/Provider 或 iPad 真机。
+- 共享 JVM 集成 suite **231/231 passed**（JDK 25、Gradle 9.6；构建成功）。Math、full-backup reader 定向用例也通过。suite 不编译 CMP/Native UI、Swift/Kotlin bridge、系统文件 picker、真实 OAuth/Provider 或 iPad 真机。
 - 最新提交包含 provider model discovery 和消息分支 VoiceOver 控件和真实 Provider 模型发现的 Root 接线；模型列表虚拟化以约束大响应的 UI 开销。Conversation history search 现匹配所有消息分支，模型发现选择会回填并通过现有保存操作写入 provider profile；会话历史的 Compose-free 分组/搜索 helpers 及 Function Tool 结果状态也进入 JVM suite。
 - 下一步：推送本批集成并派发一次免费 macOS ARM64 build；Native 编译通过后继续附件类型与聊天操作集成。保留 full backup SQLite ingest、真实 OAuth、voice/TTS、MCP/Agent/Skills/Workspace/Terminal/SSH/Git 等后续任务。
 
-- ARM64 #39 ran on macos-26 and failed before tests/framework due to an unresolved ndroidHostTest source set. The DSL was corrected; latest common JVM suite remains 226/226, and Native verification is pending the next run.
+- ARM64 #39 ran on macos-26 and failed before tests/framework due to the unresolved androidHostTest type-safe accessor. Replaced it with getByName("androidHostTest"); root Gradle now configures shared-core and shared-ui, then stops at the local machine missing Android SDK. Native verification remains pending a hosted run.
+
+- Follow-up escaped-pipe Markdown table test was added after the 231/231 suite; the current Windows harness attempt is blocked before build startup by Gradle native-platform.dll initialization. Treat that test as awaiting CI verification. #40 was requested cancelled as it uses pre-fix source.

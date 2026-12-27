@@ -12,6 +12,7 @@ sourceSets {
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/migration',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/assistant',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/chat',
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/provider',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/tools'
         // Transport tests supply a Ktor MockEngine instead of the Darwin/OkHttp factory.
         exclude '**/PlatformChatHttpClient.kt', '**/AttachmentPickerButton.kt', '**/ChatImagePreview.kt',
@@ -21,7 +22,8 @@ sourceSets {
                 '**/CapsuleArchiveSaver.kt', '**/CapsuleAttachmentByteReader.kt',
                 '**/AssistantConfigEditor.kt',
                 '**/AssistantProfilesPanel.kt', '**/PlatformAssistantProfileStore.kt',
-                '**/FunctionToolApprovalCard.kt', '**/MessageBranchControls.kt'
+                '**/FunctionToolApprovalCard.kt', '**/MessageBranchControls.kt',
+                '**/ProviderModelDiscoveryPanel.kt'
     }
     test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext',
@@ -29,6 +31,7 @@ sourceSets {
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/migration',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/assistant',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/chat',
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/provider',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/tools'
     test.kotlin.exclude '**/ChatImagePreviewTest.kt', '**/ChatCodeTextStyleTest.kt'
 }
