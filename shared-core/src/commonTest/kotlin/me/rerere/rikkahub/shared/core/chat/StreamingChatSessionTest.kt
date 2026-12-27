@@ -315,6 +315,56 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun disabledAssistantWebSearchDoesNotExecuteRegisteredSearchTools() = runTest {
+        var executions = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("search_web", "Search", "{}")) {
+                    executions++
+                    JsonObject(emptyMap())
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("scrape_web", "Scrape", "{}")) {
+                    executions++
+                    JsonObject(emptyMap())
+                },
+            ),
+        )
+        val transport = ChatStreamTransport { _, messages ->
+            turns++
+            flow {
+                if (turns == 1) {
+                    emit(ChatStreamEvent.ToolCallDelta(0, "disabled-search", "search_web", "{}"))
+                    emit(ChatStreamEvent.Finished("tool_calls"))
+                } else {
+                    assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "disabled-search" })
+                    emit(ChatStreamEvent.TextDelta("Web search is disabled."))
+                }
+            }
+        }
+        var nextId = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                "c", "a", createdAtEpochMillis = 1,
+                config = ConversationConfig(webSearchEnabled = false),
+            ),
+            scope = backgroundScope,
+            transport = transport,
+            newId = { "disabled-${nextId++}" },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("search")))!!.join()
+
+        assertEquals(0, executions)
+        assertEquals(2, turns)
+        val tool = session.snapshot.value.conversation.selectedMessages.flatMap { it.parts }
+            .filterIsInstance<ChatPart.Tool>().single()
+        assertEquals(ToolApproval.DENIED, tool.approval)
+        assertEquals("{\"error\":\"tool_not_executed\"}", tool.output)
+    }
+
+    @Test
     fun registeredToolRunsAndItsResultIsSentBackToTheTransport() = runTest {
         var handlerCalls = 0
         var transportTurns = 0

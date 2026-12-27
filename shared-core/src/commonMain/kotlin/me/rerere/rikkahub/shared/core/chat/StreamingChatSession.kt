@@ -16,6 +16,7 @@ import me.rerere.rikkahub.shared.core.provider.ChatStreamEvent
 import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
 import me.rerere.rikkahub.shared.core.provider.ProviderHttpException
 import me.rerere.rikkahub.shared.core.provider.ProviderRequestException
+import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionPlan
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionProblem
@@ -320,8 +321,13 @@ class StreamingChatSession(
                 }
                 val duplicateIds = calls.groupingBy { it.callId }.eachCount().filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
                 val plans = calls.map { call ->
-                    if (call.callId in duplicateIds) ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
-                    else registeredTools.prepare(call)
+                    when {
+                        call.callId in duplicateIds -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
+                        conversation.config?.webSearchEnabled != true &&
+                            call.name in setOf(SearchFunctionTools.SEARCH_WEB, SearchFunctionTools.SCRAPE_WEB) ->
+                            ToolExecutionPlan.Rejected(call, ToolExecutionProblem.UNKNOWN_TOOL)
+                        else -> registeredTools.prepare(call)
+                    }
                 }
                 val awaitingApproval = plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
                 if (awaitingApproval.isNotEmpty()) {
