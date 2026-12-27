@@ -286,16 +286,30 @@ class StreamingChatSession(
                     )
                 }
                 val registeredTools = toolRegistry
-                if (registeredTools == null) {
-                    assistant = assistant.copy(parts = assistant.parts + pendingTools)
-                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
-                    break
-                }
                 if (toolRounds >= maxToolRounds) {
                     errorMessage = "The tool execution limit was reached."
-                    assistant = assistant.copy(parts = assistant.parts + pendingTools)
+                    val rejectedTools = pendingTools.map { tool ->
+                        tool.copy(output = TOOL_NOT_EXECUTED_JSON, approval = ToolApproval.DENIED)
+                    }
+                    assistant = assistant.copy(parts = assistant.parts + rejectedTools)
                     conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    conversation = appendToolResultMessages(conversation, rejectedTools)
                     break
+                }
+                if (registeredTools == null) {
+                    val rejectedTools = pendingTools.map { tool ->
+                        tool.copy(output = TOOL_NOT_EXECUTED_JSON, approval = ToolApproval.DENIED)
+                    }
+                    assistant = assistant.copy(parts = assistant.parts + rejectedTools)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    conversation = appendToolResultMessages(conversation, rejectedTools)
+                    assistant = newAssistantMessage(conversation, nowMillis())
+                    nodeId = newId()
+                    conversation = conversation.append(assistant, nodeId, nowMillis())
+                    contextMessages = conversation.selectedMessages.dropLast(1)
+                    mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
+                    toolRounds++
+                    continue
                 }
                 val calls = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
                     ChatPart.Tool(
@@ -341,16 +355,7 @@ class StreamingChatSession(
                 val completedTools = plans.map { plan -> executeToolPlan(registeredTools, plan) }
                 assistant = assistant.copy(parts = assistant.parts + completedTools)
                 conversation = conversation.upsert(nodeId, assistant, nowMillis())
-                completedTools.forEach { tool ->
-                    if (tool.callId.isBlank()) return@forEach
-                    val toolMessage = ChatMessage(
-                        role = ChatRole.TOOL,
-                        parts = listOf(ChatPart.Text(tool.output.orEmpty())),
-                        createdAtEpochMillis = nowMillis(),
-                        toolCallId = tool.callId,
-                    )
-                    conversation = conversation.append(toolMessage, newId(), nowMillis())
-                }
+                conversation = appendToolResultMessages(conversation, completedTools)
                 assistant = newAssistantMessage(conversation, nowMillis())
                 nodeId = newId()
                 conversation = conversation.append(assistant, nodeId, nowMillis())
@@ -463,6 +468,22 @@ class StreamingChatSession(
         modelId = conversation.config?.modelId,
         modelNameSnapshot = conversation.config?.modelNameSnapshot,
     )
+
+    private fun appendToolResultMessages(
+        conversation: ChatConversation,
+        tools: List<ChatPart.Tool>,
+    ): ChatConversation = tools.fold(conversation) { current, tool ->
+        if (tool.callId.isBlank()) current else current.append(
+            ChatMessage(
+                role = ChatRole.TOOL,
+                parts = listOf(ChatPart.Text(tool.output.orEmpty())),
+                createdAtEpochMillis = nowMillis(),
+                toolCallId = tool.callId,
+            ),
+            newId(),
+            nowMillis(),
+        )
+    }
 
     private fun withSystemPrompt(
         conversation: ChatConversation,

@@ -281,6 +281,40 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun missingRegistryRejectsEveryToolCallAndReturnsResultsToTheModel() = runTest {
+        var turns = 0
+        val transport = ChatStreamTransport { _, messages ->
+            turns++
+            flow {
+                if (turns == 1) {
+                    emit(ChatStreamEvent.ToolCallDelta(0, "missing-1", "unavailable_a", "{}"))
+                    emit(ChatStreamEvent.ToolCallDelta(1, "missing-2", "unavailable_b", "{}"))
+                    emit(ChatStreamEvent.Finished("tool_calls"))
+                } else {
+                    val results = messages.filter { it.role == ChatRole.TOOL }
+                    assertEquals(listOf("missing-1", "missing-2"), results.map { it.toolCallId })
+                    assertTrue(results.all { it.textContent() == "{\"error\":\"tool_not_executed\"}" })
+                    emit(ChatStreamEvent.TextDelta("I could not run those tools."))
+                }
+            }
+        }
+        var nextId = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = transport,
+            newId = { "missing-${nextId++}" },
+        )
+
+        session.send(listOf(ChatPart.Text("run tools")))!!.join()
+
+        assertEquals(2, turns)
+        assertEquals("I could not run those tools.", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        val toolParts = session.snapshot.value.conversation.selectedMessages.flatMap { it.parts }.filterIsInstance<ChatPart.Tool>()
+        assertEquals(listOf(ToolApproval.DENIED, ToolApproval.DENIED), toolParts.map { it.approval })
+    }
+
+    @Test
     fun registeredToolRunsAndItsResultIsSentBackToTheTransport() = runTest {
         var handlerCalls = 0
         var transportTurns = 0
