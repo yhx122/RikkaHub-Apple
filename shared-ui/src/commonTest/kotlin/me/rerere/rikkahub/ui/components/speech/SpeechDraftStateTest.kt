@@ -5,6 +5,12 @@ import kotlin.test.assertEquals
 
 class SpeechDraftStateTest {
     @Test
+    fun mergeReplacesTheRecognizedSuffixWithoutDuplicatingPartialText() {
+        assertEquals("existing words new partial", mergeSpeechTranscript("existing words", "new partial"))
+        assertEquals("new partial", mergeSpeechTranscript("", "new partial"))
+    }
+
+    @Test
     fun partialAndFinalTranscriptReplaceOnlyTheSpeechSuffix() {
         val listening = SpeechDraftState().start("keep this").partial("draft words")
         assertEquals("keep this draft words", listening.composedText)

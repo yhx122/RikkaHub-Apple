@@ -106,6 +106,8 @@ import me.rerere.rikkahub.ui.components.provider.OAuthRedirectUriCheck
 import me.rerere.rikkahub.ui.components.provider.checkOAuthRedirectUri
 import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
+import me.rerere.rikkahub.ui.components.speech.SpeechCaptureError
+import me.rerere.rikkahub.ui.components.speech.SpeechInputButton
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
@@ -931,6 +933,7 @@ private fun ChatPanel(
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
     var pendingAttachments by remember(chatId) { mutableStateOf<List<PickedAttachment>>(emptyList()) }
+    var speechError by remember(chatId) { mutableStateOf<SpeechCaptureError?>(null) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -981,6 +984,16 @@ private fun ChatPanel(
         }
         if (conversationLoadFailed) Text("本地会话文件无法读取，发送已停用以保护现有数据。", color = MaterialTheme.colorScheme.error)
         if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)
+        speechError?.let { error ->
+            Text(
+                when (error) {
+                    SpeechCaptureError.PermissionDenied -> "语音权限未授予；可在系统设置中开启后重试。"
+                    SpeechCaptureError.RecognitionUnavailable -> "当前设备的语音识别服务不可用。"
+                    SpeechCaptureError.RecognitionFailed -> "语音识别失败；请重试或手动输入。"
+                },
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (pendingAttachments.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1013,6 +1026,16 @@ private fun ChatPanel(
                 onAttachmentPicked = { attachment ->
                     pendingAttachments = pendingAttachments + attachment
                 },
+            )
+            SpeechInputButton(
+                baseText = draft,
+                enabled = !snapshot.isGenerating && !conversationLoadFailed,
+                onTranscript = { transcript, _ ->
+                    onDraftChange(chatId, transcript)
+                    speechError = null
+                },
+                onCancelled = { speechError = null },
+                onError = { speechError = it },
             )
             Button(
                 enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&

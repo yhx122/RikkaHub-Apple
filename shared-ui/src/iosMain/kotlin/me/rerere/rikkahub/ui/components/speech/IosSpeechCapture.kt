@@ -22,6 +22,7 @@ class IosSpeechCapture(
     private val onPartial: (String) -> Unit,
     private val onFinal: (String) -> Unit,
     private val onError: (String) -> Unit,
+    private val onCancelled: () -> Unit,
     private val onFinished: () -> Unit,
 ) : NSObject() {
     private val engine = AVAudioEngine()
@@ -98,6 +99,7 @@ class IosSpeechCapture(
         if (stopped) return
         stopped = true
         cleanup()
+        onCancelled()
         onFinished()
     }
 

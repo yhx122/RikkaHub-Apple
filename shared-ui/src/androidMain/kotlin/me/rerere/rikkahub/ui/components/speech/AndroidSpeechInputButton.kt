@@ -14,8 +14,10 @@ import androidx.compose.ui.platform.LocalContext
 
 /** Real system speech-recognition UI; callers merge the returned final transcript into the draft. */
 @Composable
-fun AndroidSpeechInputButton(
-    onFinalText: (String) -> Unit,
+actual fun SpeechInputButton(
+    baseText: String,
+    enabled: Boolean,
+    onTranscript: (String, Boolean) -> Unit,
     onCancelled: () -> Unit,
     onError: (SpeechCaptureError) -> Unit,
     modifier: Modifier = Modifier,
@@ -25,11 +27,11 @@ fun AndroidSpeechInputButton(
         if (result.resultCode == Activity.RESULT_CANCELED) onCancelled()
         else if (result.resultCode == Activity.RESULT_OK) {
             val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (text.isNullOrBlank()) onError(SpeechCaptureError.RecognitionFailed) else onFinalText(text)
+            if (text.isNullOrBlank()) onError(SpeechCaptureError.RecognitionFailed) else onTranscript(mergeSpeechTranscript(baseText, text), true)
         } else onError(SpeechCaptureError.RecognitionFailed)
     }
     TextButton(
-        enabled = SpeechRecognizer.isRecognitionAvailable(context),
+        enabled = enabled && SpeechRecognizer.isRecognitionAvailable(context),
         onClick = {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
