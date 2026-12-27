@@ -7,8 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
-import com.mikepenz.markdown.compose.elements.highlightedCodeFence
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
@@ -31,8 +31,20 @@ internal fun ChatMarkdown(content: String) {
             content = content,
             modifier = Modifier.fillMaxWidth(),
             components = markdownComponents(
-                codeBlock = highlightedCodeBlock,
-                codeFence = highlightedCodeFence,
+                codeBlock = { model ->
+                    MarkdownHighlightedCodeBlock(
+                        content = model.content,
+                        node = model.node,
+                        showHeader = true,
+                    )
+                },
+                codeFence = { model ->
+                    MarkdownHighlightedCodeFence(
+                        content = model.content,
+                        node = model.node,
+                        showHeader = true,
+                    )
+                },
             ),
         )
     }
