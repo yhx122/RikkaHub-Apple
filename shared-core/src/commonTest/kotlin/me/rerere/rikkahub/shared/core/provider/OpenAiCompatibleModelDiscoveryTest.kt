@@ -96,6 +96,27 @@ class OpenAiCompatibleModelDiscoveryTest {
         client.close()
     }
 
+    @Test
+    fun skipsEntriesWithoutModelIdentifiersForAllProtocols() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/v1/models" -> respond("""{"data":[{}, {"id":"valid"}]}""")
+                "/v1beta/models" -> respond("""{"models":[{}, {"name":"models/valid","supportedGenerationMethods":["generateContent"]}]}""")
+                else -> error("Unexpected path")
+            }
+        })
+        try {
+            val discovery = OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap()))
+            for (protocol in listOf(ProviderProtocol.OPENAI, ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+                assertEquals(
+                    listOf("valid"),
+                    discovery.discover(profile().copy(baseUrl = "https://example.test", protocol = protocol)).map { it.id },
+                    protocol.name,
+                )
+            }
+        } finally { client.close() }
+    }
+
     private fun profile() = OpenAiCompatibleProfile("test-provider", "Test", "https://example.test/v1", "chosen-model")
 
     private class FakeVault(private val values: Map<String, String>) : CredentialVault {

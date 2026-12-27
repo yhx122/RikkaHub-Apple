@@ -7,6 +7,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -74,9 +75,10 @@ class OpenAiCompatibleModelDiscovery(
                     if (gemini && item["supportedGenerationMethods"]?.jsonArray?.any {
                             it.jsonPrimitive.content == "generateContent"
                         } != true) return@forEach
-                    val raw = item.getValue(if (gemini) "name" else "id").jsonPrimitive
-                    require(raw.isString && raw.content.isNotBlank())
-                    val id = if (gemini) raw.content.removePrefix("models/") else raw.content.trim()
+                    val raw = (item[if (gemini) "name" else "id"] as? JsonPrimitive)?.contentOrNull
+                        ?.takeIf(String::isNotBlank) ?: return@forEach
+                    val id = if (gemini) raw.removePrefix("models/") else raw.trim()
+                    if (id.isBlank()) return@forEach
                     val label = when (profile.protocol) {
                         ProviderProtocol.GEMINI -> "displayName"
                         ProviderProtocol.ANTHROPIC -> "display_name"
