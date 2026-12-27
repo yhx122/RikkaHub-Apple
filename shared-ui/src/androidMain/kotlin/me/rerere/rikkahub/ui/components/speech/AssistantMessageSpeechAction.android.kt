@@ -90,12 +90,6 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         },
         modifier = modifier,
     ) {
-        Text(
-            text = when {
-                failed -> "系统朗读不可用"
-                speaking -> "停止朗读"
-                else -> "系统朗读"
-            },
-        )
+        Text(assistantSpeechActionLabel(speaking, failed))
     }
 }

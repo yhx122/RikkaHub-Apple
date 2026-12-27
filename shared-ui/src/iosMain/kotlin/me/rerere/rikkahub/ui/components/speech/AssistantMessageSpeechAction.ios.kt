@@ -76,17 +76,12 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
                     stopActiveSpeech?.invoke()
                     val utterance = AVSpeechUtterance(latestText)
                     utterance.rate = AVSpeechUtteranceDefaultSpeechRate
-                    speaking = synthesizer.speakUtterance(utterance)
-                    if (!speaking) {
-                        failed = true
-                        activeSpeechId = null
-                        stopActiveSpeech = null
-                    } else {
-                        activeSpeechId = speechId
-                        stopActiveSpeech = {
-                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
-                            speaking = false
-                        }
+                    synthesizer.speakUtterance(utterance)
+                    speaking = true
+                    activeSpeechId = speechId
+                    stopActiveSpeech = {
+                        synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                        speaking = false
                     }
                 } catch (_: Throwable) {
                     failed = true
@@ -96,10 +91,6 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         },
         modifier = modifier,
     ) {
-        Text(when {
-            failed -> "系统朗读不可用"
-            speaking -> "停止朗读"
-            else -> "系统朗读"
-        })
+        Text(assistantSpeechActionLabel(speaking, failed))
     }
 }
