@@ -1,8 +1,8 @@
 package me.rerere.rikkahub.shared.core.migration
 
 import io.github.yuroyami.archivekodec.ArchiveKodec
-import io.github.yuroyami.archivekodec.archive.ArchiveLimits
-import io.github.yuroyami.archivekodec.archive.ExtractionBudget
+import io.github.yuroyami.archivekodec.security.ArchiveLimits
+import io.github.yuroyami.archivekodec.security.ExtractionBudget
 import kotlinx.coroutines.CancellationException
 
 /** Reads the v1 capsule ZIP envelope without extracting archive names to a filesystem. */
@@ -36,6 +36,7 @@ object OriginalConversationCapsuleZipImporter {
                 maxUncompressedBytes = maxAttachmentBytes
                 maxEntries = maxEntryCount
                 rejectUnsafeNames = true
+                rejectDuplicateNames = true
             }
             val reader = ArchiveKodec.open(archiveBytes, limits)
             try {
@@ -62,7 +63,7 @@ object OriginalConversationCapsuleZipImporter {
                 }
 
                 val budget = ExtractionBudget(maxTotalUncompressedBytes)
-                val manifestBytes = reader.read(manifestEntry, budget = budget)
+                val manifestBytes = reader.read(manifestEntry, limits = limits, budget = budget)
                 if (manifestBytes.size.toLong() > maxManifestBytes) return invalid("manifest exceeds the supported size")
                 val manifest = try {
                     manifestBytes.decodeToString(throwOnInvalidSequence = true)
@@ -73,7 +74,7 @@ object OriginalConversationCapsuleZipImporter {
                 val payloads = linkedMapOf<String, ByteArray>()
                 payloadEntries.forEach { entry ->
                     if (entry.size > maxAttachmentBytes) return invalid("attachment exceeds the supported size")
-                    payloads[entry.name] = reader.read(entry, budget = budget)
+                    payloads[entry.name] = reader.read(entry, limits = limits, budget = budget)
                 }
                 manifest to payloads
             } finally {
