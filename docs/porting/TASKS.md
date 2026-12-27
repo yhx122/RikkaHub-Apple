@@ -4,18 +4,20 @@
 
 最新验收优先于历史阶段描述。P2–P5 的编译阻塞已在 #32（81fbfd1）解除，26 项模拟器测试全过，聊天切片 IPA 已下载。P7-schema 后续 e040bfa 仅 JVM 验证。下一步关注真实服务、设备、原版导入和渲染接入。
 
+2026-12-27 本机进度：HEAD `0dd9e6e` 已包含多会话库/搜索/草稿、Anthropic/Gemini transport 和模型分页发现、原版 conversation JSON 导入校验、CMP GFM renderer。独立 JVM 工程对当前源码运行 58/58 通过；Actions #33 与远端 HEAD 因 DNS 不可用未核验，Apple 构建状态不能从 #32 外推。细节见 HANDOFF.md 和 IMPLEMENTATION_LOG.md 末尾。
+
 | ID | 任务 | 依赖 | 当前状态 | 完成证据 |
 |---|---|---|---|---|
 | P0 | 导入源码、保留许可证、建立映射和本地 Git | 用户批准 | 完成；仓库级 author 已配置，private remote 已建立并推送 | `BASELINE.md`、`SOURCE_MAP.csv`、`51c578d`、`c1b81ca` |
 | P1 | 决定 Intel Runner/Xcode/Kotlin 工具链路线 | P0 | 完成：方案 A | 用户决定 + 官方兼容矩阵记录 |
-| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路已通过：KMP/CMP framework、Xcode ARM64 App、IPA 均已构建；用户确认 Run #25 IPA 在 iPad15,7 / iPadOS 27.2.1 安装并启动，CMP/Sakura/Material/中文显示正常。当前 `9e2bd6d` 后续代码尚未通过 CI | Run #25 构建记录及用户真机验收；当前提交修复需后续编译确认 |
-| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、私有 remote/免费额度路径 | 手动 workflow、ARM64 IPA artifact 和日志留存已验证；#29 在 macos-26 ARM64 上启动后于 Gradle 编译失败，没有新 IPA。Actions 预算仍配置为 `$0 / Usage blocked`；本轮未改预算 | `BUILD_AND_RUNNERS.md` 的 Run #22/#25 与 #26–#29 记录；不启用付费 |
-| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | 源码进行中：`:shared-core` 配置 Android、iOS ARM64 和 Simulator ARM64；commonMain 包含临时聊天模型、SSE、Ktor OpenAI-compatible transport/session/repository，平台使用 OkHttp/Darwin。最新 #29 在 `ProviderProfileRepository.kt:59` 因 `Url.host` nullable 编译失败；尚无当前提交的绿灯测试 | 修复编译错误后，先独立验证 common tests，再验证 iOS ARM64 framework |
-| P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | 原版 `CardGroup`、颜色辅助实现已迁入 shared UI；`Theme.kt` 适配为 CMP theme。Run #25 真机确认基础 Material/Sakura 显示；#28 暴露并修了 `SelectionContainer` 包路径和 Header 参数调用问题，但后续 #29 在 shared-core 先失败，当前 UI 修复尚未编译确认；其余原版页面和资源待迁移/授权核验 | 目标 target 编译、原版组件截图对照、资源许可证记录 |
-| P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | ae02343 预览和引用判断已移植，渲染器待接入 | Markdown/GFM、LaTeX、高亮、选择和长流测试 |
-| P7 | 完成聊天核心与多轮消息树 | P4、P6 | 有限纵向切片源码：send/regenerate/stop/SSE、推理/用量、答案分支控件和配置保留消息树；不是最终消息/会话架构。最新提交未编译；BetterText 未接入 | common tests、协议测试、真实 Provider API、多轮和 iPad 真机验收 |
-| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 一个 JSON 快照 store 有源码，并有损坏快照防覆盖处理；没有 Room 兼容 schema、会话索引/CRUD、备份恢复或 Android 历史导入；当前 adapter 未经本轮 Xcode 验证 | repository round-trip、数据迁移/恢复/中断测试和导入验收 |
-| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 多 OpenAI Compatible profile 元数据、Keychain vault 接口/Swift adapter 和手动模型 ID 有源码；#29 暂阻于 URL host nullable；Anthropic/Gemini 等协议、OAuth、模型发现和助手 UI 尚未迁移；无真实 API 验证 | 先修复 KMP 编译，再做 Provider CRUD、协议集成和真实 API/iPad 测试 |
+| P2 | 接入 KMP/CMP plugin、iOS target、Xcode app integration | P1 | 基础链路已由 Run #32 验证；Run #25 旧 IPA 真机启动也已确认。HEAD `0dd9e6e` 之后的 Native 编译状态未知，因 Actions #33 无法在线查询 | 旧版 Run #25/#32 证据；当前代码待 iOS Simulator、Framework、Xcode 复验 |
+| P3 | 建立手动 GitHub Actions 工作流、缓存、日志和 ARM64 artifact | P1、P2、私有 remote/免费额度路径 | 手动 workflow、缓存和 #32 ARM64 IPA artifact 已验证；当前远端/Actions #33 无法查询。预算设置未更改，不启用付费 | `BUILD_AND_RUNNERS.md` Run #32 及本机网络限制记录 |
+| P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | shared-core 已含聊天、多会话库、只读原版 JSON importer、OpenAI Compatible/Anthropic/Gemini transports 与模型发现；当前 JVM 全套 58/58 通过，iOS Native 编译待验证 | 本轮 JVM 报告；需 iOS Simulator test 和 ARM64 framework link |
+| P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | 原版 `CardGroup`、颜色辅助实现已迁入，CMP theme 与 GFM/高亮/选择 renderer 已接入；#32 只证明旧提交真机基础显示。当前 UI 编译与设备交互待验证；视觉资源许可清单仍未完成 | 当前目标编译、原版组件截图对照、资源许可证记录 |
+| P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 部分实现：CMP Markdown 0.43.0 已接入 GFM、语法高亮和选择容器；流式 fenced code 分段有 JVM 覆盖。原版 BetterText 适配、LaTeX、表格交互、增量性能和设备验证待做 | iOS 编译、LaTeX/GFM 渲染、长流和设备测试 |
+| P7 | 完成聊天核心与多轮消息树 | P4、P6 | 部分实现：多会话库 CRUD、标题搜索/重命名/删除确认、会话切换与 JSON 恢复已接入；消息树、分支、草稿和流式状态已有 JVM 覆盖。草稿仅驻内存；真实 API、多轮切换和设备恢复待验收 | Native 模拟器测试、真实 Provider API、多轮和 iPad 真机验收 |
+| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 部分实现：会话库 JSON 持久化、坏快照保护及旧 primary 备份恢复；原版 Conversation / MessageNode 导入 JSON 有只读校验器与测试。未连接 Android Room 数据库，未实现交互式导入、全量备份/导出/恢复 | repository round-trip、真实 Room 导入/迁移、失败恢复和设备验收 |
+| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 部分实现：多 Provider profile/Keychain、OpenAI Compatible + Anthropic Messages + Gemini SSE、模型发现与原生分页已接入；MockEngine 协议与路由测试通过。OAuth、真实服务、助手配置 UI 待做 | iOS Native 编译、Provider CRUD/错误恢复、真实 API/iPad 测试 |
 | P10 | 附件、文档、图像、搜索、语音和媒体生成 | P2、P4、平台桥接 | 未开始 | 每类输入/输出和权限真机验收 |
 | P11 | MCP、Agent、Skills、Workspace、Git、SSH、Terminal、Shell | P4、P7、P9、权限设计 | 未开始 | 每个工具的安全边界、错误恢复和平台替代验收 |
 | P12 | iPad 双栏、多窗口、键盘/触控板、VoiceOver | P2、P5、P7 | 未开始 | 指定设备和窗口尺寸测试记录 |

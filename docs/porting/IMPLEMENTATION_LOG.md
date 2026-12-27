@@ -115,3 +115,13 @@
 - 81fbfd1 将 Ktor 流事件改为 channelFlow + buffer(0)，保留逐条背压，增加 Native XML 留存和完整测试异常日志。不能仅从 #31 的 IllegalStateException 断言根因。
 - OriginalMessageNodeJsonImporter 只检查传入的 Room 行、节点排序、UUID、角色、分支和 part 结构。未知 part 保留 JSON 树，不能保证原始字节布局。错误不回显原始 ID。未接触用户数据库。
 - Windows 离线全套 JVM 32/32 通过（新增迁移 6 项），报告由 tools/apple-shared-tests 生成。#32 启动时不含新增迁移代码。
+
+## 2026-12-27 — 持续开发接手
+
+- 当前本地 HEAD / 缓存追踪引用：`0dd9e6e Add shared GFM chat Markdown renderer`。其前序提交已接入多会话库、按标题搜索/重命名/删除确认/会话草稿、OpenAI Compatible/Anthropic/Gemini transport、Provider 模型发现和原版 conversation JSON 只读校验。按现有实现更新 FEATURES.md，不重复开发已有纵向切片。
+- CMP streaming Markdown 代码区域增加两项边界测试：围栏元数据与缩进结束符；四空格围栏样式正文和 CRLF 保留。
+- Anthropic `message_start` 用量映射新增 `cache_creation_input_tokens` 与 `cache_read_input_tokens` 累计到 `cachedTokens`，MockEngine 回归值为 6。
+- Windows/JDK 21 独立 JVM 工程对以上当前 shared-core/richtext 代码全量运行：58/58 通过（16 套件，0 失败/错误/跳过）。这是 JVM 证据，不是 Apple Native 构建或真实服务/真机证据。
+- 原版导入器复核未发现可证实缺陷，因此无导入器源码变更；导入测试包含在上述全量 JVM 通过结果中。
+- GitHub #33 与远端新提交查询受限：无 `gh` CLI，DNS 无法解析 github.com，`git ls-remote` 失败。没有新 Actions 结论。
+- GitHub 公开前置条件仍不满足：BLOCKERS.md 所列内置试用密钥历史、资源授权清单和账户设置复查均未解决；当前环境没有密钥服务方撤销接口。未公开、未改写历史、未触发 Actions。

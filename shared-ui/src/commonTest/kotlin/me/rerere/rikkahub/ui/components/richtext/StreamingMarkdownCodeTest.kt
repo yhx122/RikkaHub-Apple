@@ -42,4 +42,25 @@ class StreamingMarkdownCodeTest {
             segmentStreamingMarkdownCode("`inline`\n``\n```\nbody\n~~~\n"),
         )
     }
+
+    @Test
+    fun acceptsIndentedLongerClosingFenceAndKeepsMetadataOutOfLanguage() {
+        assertEquals(
+            listOf(
+                MarkdownStreamSegment.Code("kotlin", "val answer = 42\n", isComplete = true),
+                MarkdownStreamSegment.Text("Done"),
+            ),
+            segmentStreamingMarkdownCode("   ~~~kotlin title=answer\nval answer = 42\n  ~~~~\nDone"),
+        )
+    }
+
+    @Test
+    fun treatsFourSpaceIndentedFenceAsCodeContentAndPreservesCrLf() {
+        assertEquals(
+            listOf(
+                MarkdownStreamSegment.Code("text", "line\r\n    ```\r\n", isComplete = true),
+            ),
+            segmentStreamingMarkdownCode("```text\r\nline\r\n    ```\r\n```\r\n"),
+        )
+    }
 }

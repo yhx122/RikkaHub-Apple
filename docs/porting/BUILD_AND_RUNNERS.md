@@ -123,4 +123,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 [Run #32](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953) macos-26 ARM64 成功。核心 22 + UI 辅助逻辑 4 项模拟器测试全过，XML 9 个套件，失败、错误、跳过均为 0。Framework、Xcode Release、打包和内嵌 ARM64 检查成功。[测试报告](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953/artifacts/17951468169)和[未签名 IPA](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953/artifacts/17950974532)保留期 7 天。
 
+## 2026-12-27 — 本机当前源码验证与远端限制
+
+- 在 Windows/JDK 21 上使用仓库的 `tools/apple-shared-tests` 独立 Gradle 工程、Gradle 9.6.0、离线依赖缓存，对当前 shared-core 与 richtext common 源码运行 `test --no-daemon`：58 tests，0 failures/errors/skipped，BUILD SUCCESSFUL in 22s。覆盖用例包括原版 JSON 导入、多个会话持久化、Provider transport/discovery、Anthropic 缓存用量映射和 Markdown 流围栏。Ktor `readUTF8Line` 有一条弃用警告。
+- 该工程使用 JVM target，不验证 Kotlin/Native、Darwin HTTP、CMP iOS 编译、Xcode、IPA 或设备运行。
+- `gh` 未安装，且当前环境 DNS 无法解析 `github.com`；`git ls-remote origin refs/heads/main` 失败。GitHub Actions #33 和新远端 HEAD 因此未核验；本地缓存中的 `origin/main` 停在 `0dd9e6e`。
+
 本地副本 `D:\creat\RikkaHub-Apple-builds\52047988953\RikkaHub-Apple-unsigned.ipa`，11,433,317 字节，SHA-256 `273a886fe4a73d98664e4aa0db73f050d4d153b1b97506f5acb92c02848aa641` 与 CI 相同。已检查 ZIP CRC、Mach-O arm64、MinimumOSVersion 15.0、CADisableMinimumFrameDurationOnPhone=true。需自行签名。未做真实 API 或此版本 iPad 侧载验收。e040bfa 后加的只读校验器不在此 IPA 内，新增 6 项仅在 JVM 验证。

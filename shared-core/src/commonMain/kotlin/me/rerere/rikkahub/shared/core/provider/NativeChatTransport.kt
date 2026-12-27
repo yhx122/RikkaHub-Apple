@@ -77,6 +77,7 @@ class NativeChatTransport(
             var finished = false
             var inputTokens = 0
             var outputTokens = 0
+            var cachedInputTokens = 0
             suspend fun decode(data: String, eventName: String? = null) {
                 if (data == "[DONE]") {
                     if (!finished) send(ChatStreamEvent.Finished(null))
@@ -94,11 +95,18 @@ class NativeChatTransport(
                                 "thinking_delta" -> delta.str("thinking")?.takeIf(String::isNotEmpty)?.let { send(ChatStreamEvent.ReasoningDelta(it)) }
                             }
                         }
-                        "message_start" -> root["message"]?.jsonObject?.get("usage")?.jsonObject?.let { inputTokens = it.num("input_tokens") }
+                        "message_start" -> root["message"]?.jsonObject?.get("usage")?.jsonObject?.let { usage ->
+                            inputTokens = usage.num("input_tokens")
+                            cachedInputTokens = usage.num("cache_creation_input_tokens") + usage.num("cache_read_input_tokens")
+                        }
                         "message_delta" -> {
                             root["usage"]?.jsonObject?.let { usage ->
                                 outputTokens = usage.num("output_tokens")
-                                send(ChatStreamEvent.Usage(ChatUsage(promptTokens = inputTokens, completionTokens = outputTokens)))
+                                send(ChatStreamEvent.Usage(ChatUsage(
+                                    promptTokens = inputTokens,
+                                    completionTokens = outputTokens,
+                                    cachedTokens = cachedInputTokens,
+                                )))
                             }
                             root["delta"]?.jsonObject?.str("stop_reason")?.let { send(ChatStreamEvent.Finished(it)); finished = true }
                         }

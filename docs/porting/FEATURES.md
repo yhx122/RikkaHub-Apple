@@ -4,10 +4,10 @@
 
 | 功能组 | 范围 | 源码线索 | 当前移植状态 |
 |---|---|---|---|
-| 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 部分实现：CMP 聊天纵向切片源码包含文本/推理 SSE、用量、停止、重新生成、答案分支选择和 Provider 切换时保留消息树；仅一个 `primary` 会话快照，尚无完整会话 CRUD/列表。Run #32 模拟器 26/26 通过并打包。e040bfa 新增只读节点校验，JVM 32/32，未接入数据库。真实 API 和真机聊天未验收 |
-| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | 部分实现：多个 OpenAI Compatible profile、UserDefaults 非秘密配置和 Keychain 密钥适配有源码；Base URL 校验、手动模型 ID 和 Keychain 自定义 header 值读取有源码。ae02343 已修复 URL 可空问题。3a3da42 增加混合 usage 流事件支持。Anthropic/Gemini 原生协议、Provider 发现、OAuth、真实服务未验证。#32 MockEngine 和 Xcode 通过 |
+| 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 已接入多会话创建、按标题搜索、重命名、删除确认、切换、消息树及所选分支恢复。草稿按会话仅驻内存。JVM 覆盖库往返，尚待设备重启、流式切换和大历史性能验收。 |
+| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | OpenAI Compatible、Anthropic Messages 和 Gemini 原生 SSE 均接入配置页和聊天路由，支持保存前发现模型及原生分页。凭据从 Keychain 读取。MockEngine 已验证请求、响应和用量，真实服务与 OAuth 待验。 |
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 尚未移植 |
-| Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | ae02343 仅迁移预览与引用判断，未接入渲染器 |
+| Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 聊天正文接入 CMP Markdown 0.43.0 的 GFM、语法高亮和选择容器。链接限制协议，不自动加载图片。原版 BetterText 适配、LaTeX、表格交互、长文增量渲染和设备验收待做。 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 尚未移植 |
 | 联网搜索、网页读取 | 保留 | `search/`、`web/` | 尚未移植 |
 | 语音输入、TTS | 保留 | `speech/` | 尚未移植 |
@@ -17,8 +17,8 @@
 | MCP 客户端与服务器管理 | 保留 | `mcp` Gradle dependency、`app/` | 尚未移植 |
 | Skills 技能系统 | 保留 | `app/` 配置和工具链待定位 | 尚未移植；源码位置待定位 |
 | SSH、Terminal、Shell、Git、Workspace、文件编辑 | 保留 | `terminal/`、`workspace/`、`app/` | 尚未移植；需适配 iOS 沙盒和进程边界 |
-| 备份、恢复、知识库和自动化任务 | 保留 | `app/`、`document/`、`workspace/`；待逐项定位 | 尚未移植；实际存在性待源码定位 |
-| iPad 导航、多窗口、窗口尺寸及 Apple 系统交互 | 为 Apple 新增适配 | 新增 CMP/SwiftUI/UIKit 层 | 部分实现：Run #25 真机确认基础 CMP 窗口、Sakura/Material/中文显示；当前宽屏布局是单会话双列的起步实现，多会话导航、多窗口、Stage Manager、键盘/触控板和 VoiceOver 尚未实现/验收 |
+| 备份、恢复、知识库和自动化任务 | 保留 | `app/`、`document/`、`workspace/`；待逐项定位 | Apple 会话库首次加载旧 primary 快照时保留原文件并建立新库，损坏数据拒绝覆盖。Android Room 行只读校验，未连库。全量导入、导出、恢复、知识库和自动化待做。 |
+| iPad 导航、多窗口、窗口尺寸及 Apple 系统交互 | 为 Apple 新增适配 | 新增 CMP/SwiftUI/UIKit 层 | 宽屏双列及窄屏布局均提供会话历史入口。独立窗口状态、Stage Manager、快捷键、触控板与 VoiceOver 待验收。 |
 
 ## 功能状态定义
 

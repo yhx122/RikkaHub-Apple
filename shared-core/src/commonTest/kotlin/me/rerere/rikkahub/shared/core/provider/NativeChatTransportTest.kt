@@ -23,7 +23,7 @@ class NativeChatTransportTest {
     @Test
     fun anthropicUsesMessagesEndpointKeyHeaderAndMapsTextUsageAndFinish() = runTest {
         val sse = """event: message_start
-data: {"type":"message_start","message":{"usage":{"input_tokens":7}}}
+data: {"type":"message_start","message":{"usage":{"input_tokens":7,"cache_creation_input_tokens":2,"cache_read_input_tokens":4}}}
 
 event: content_block_delta
 data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}
@@ -49,7 +49,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
             assertEquals(true, capturedBody.contains("\"model\":\"claude-test\""))
             assertEquals(
                 listOf(ChatStreamEvent.TextDelta("Hello"),
-                    ChatStreamEvent.Usage(ChatUsage(promptTokens = 7, completionTokens = 3)), ChatStreamEvent.Finished("end_turn")),
+                    ChatStreamEvent.Usage(ChatUsage(promptTokens = 7, completionTokens = 3, cachedTokens = 6)), ChatStreamEvent.Finished("end_turn")),
                 events,
             )
         } finally { client.close() }
