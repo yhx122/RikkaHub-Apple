@@ -25,6 +25,23 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun assistantWebSearchFlagOnlyExposesSearchFunctionToolsWhenEnabled() {
+        val definitions = listOf(
+            OpenAiToolDefinition("search_web", "Search", "{}"),
+            OpenAiToolDefinition("scrape_web", "Scrape", "{}"),
+            OpenAiToolDefinition("workspace_read_file", "Read file", "{}"),
+        )
+        val disabled = ChatConversation(
+            "conversation", "assistant", createdAtEpochMillis = 1,
+            config = ConversationConfig(webSearchEnabled = false),
+        )
+        val enabled = disabled.copy(config = ConversationConfig(webSearchEnabled = true))
+
+        assertEquals(listOf("workspace_read_file"), filterAssistantToolDefinitions(disabled, definitions).map { it.name })
+        assertEquals(definitions.map { it.name }, filterAssistantToolDefinitions(enabled, definitions).map { it.name })
+    }
+
+    @Test
     fun expiredOAuthTokenRefreshesBeforeChatRequest() = runTest {
         val profile = OpenAiCompatibleProfile(
             id = "oauth-provider",

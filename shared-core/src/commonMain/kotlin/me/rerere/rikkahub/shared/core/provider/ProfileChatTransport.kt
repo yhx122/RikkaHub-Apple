@@ -9,6 +9,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
+import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 
 /** Resolve the conversation's provider before looking up any credentials. */
 class ProfileChatTransport(
@@ -32,7 +33,7 @@ class ProfileChatTransport(
         val id = conversation.config?.providerId ?: profiles.activeProfileId
         val profile = profiles.profiles.singleOrNull { it.id == id }
             ?: error("Conversation provider is unavailable")
-        val tools = toolDefinitions(conversation, messages)
+        val tools = filterAssistantToolDefinitions(conversation, toolDefinitions(conversation, messages))
         val oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
@@ -73,4 +74,14 @@ class ProfileChatTransport(
         }
         emitAll(delegate)
     }
+}
+
+/** Android exposes search_web/scrape_web only when the selected assistant enables web search. */
+internal fun filterAssistantToolDefinitions(
+    conversation: ChatConversation,
+    definitions: List<OpenAiToolDefinition>,
+): List<OpenAiToolDefinition> = if (conversation.config?.webSearchEnabled == true) {
+    definitions
+} else {
+    definitions.filterNot { it.name == SearchFunctionTools.SEARCH_WEB || it.name == SearchFunctionTools.SCRAPE_WEB }
 }
