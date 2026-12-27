@@ -56,7 +56,7 @@ fun ConversationCapsuleExportDialog(
                 }
                 when (result) {
                     is OriginalConversationCapsuleZipExportResult.Invalid -> {
-                        status = result.issues.joinToString("；")
+                        status = capsuleExportFailureMessage(result.issues)
                         statusIsError = true
                     }
                     is OriginalConversationCapsuleZipExportResult.Valid -> {
