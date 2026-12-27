@@ -468,7 +468,6 @@ private fun ProviderPanel(
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
-    val modelDiscovery = remember(client, vault) { OpenAiCompatibleModelDiscovery(client, vault) }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
@@ -527,15 +526,6 @@ private fun ProviderPanel(
                     supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
-                if (selected != null) {
-                    ProviderModelDiscoveryPanel(
-                        profile = selected.copy(name = name, baseUrl = baseUrl, modelId = modelId, protocol = protocol),
-                        discovery = modelDiscovery,
-                        onModelSelected = { modelId = it },
-                        enabled = interactionEnabled && !loadFailed,
-                    )
-                    Text("模型发现使用 Keychain 中已保存的凭据；新增或替换密钥后请先保存提供方。", style = MaterialTheme.typography.labelSmall)
-                }
                 OutlinedTextField(
                     apiKey, { apiKey = it }, label = { Text("API Key") }, singleLine = true,
                     supportingText = { Text(if (configuredKey) "已存入 Keychain；留空保留现有密钥" else "密钥仅写入 Apple Keychain") },
@@ -589,7 +579,12 @@ private fun ProviderPanel(
                         }
                     }
                     androidx.compose.runtime.key(preview, configuredKey, credentials) {
-                        ModelPicker(client, credentials, preview, interactionEnabled) { modelId = it }
+                        ProviderModelDiscoveryPanel(
+                            profile = preview.copy(name = name, modelId = modelId),
+                            discovery = OpenAiCompatibleModelDiscovery(client, credentials),
+                            onModelSelected = { modelId = it },
+                            enabled = interactionEnabled && !loadFailed,
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
