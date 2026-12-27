@@ -55,7 +55,15 @@ class ProviderProfileRepository(
     }
 
     private fun isValidProfile(profile: OpenAiCompatibleProfile): Boolean =
-        profile.id.isNotBlank() && profile.name.isNotBlank() && profile.modelId.isNotBlank() && isSafeBaseUrl(profile.baseUrl)
+        profile.id.isNotBlank() && profile.name.isNotBlank() && profile.modelId.isNotBlank() &&
+            isSafeBaseUrl(profile.baseUrl) && profile.customHeaderNames.all(::isValidHeaderName) &&
+            profile.customHeaderNames.map { it.lowercase() }.distinct().size == profile.customHeaderNames.size
+
+    /** RFC 9110 field-name token; persisted names later receive secret values from the credential vault. */
+    private fun isValidHeaderName(value: String): Boolean = value.isNotEmpty() && value.all { character ->
+        character in 'A'..'Z' || character in 'a'..'z' || character in '0'..'9' ||
+            character in "!#$%&'*+-.^_`|~"
+    }
 
     fun isSafeBaseUrl(value: String): Boolean = runCatching {
         val baseUrl = value.trim()

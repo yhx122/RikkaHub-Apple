@@ -73,4 +73,33 @@ class ProviderProfileRepositoryTest {
             ),
         )
     }
+
+    @Test
+    fun rejectsInvalidOrDuplicateCustomHeaderNamesBeforePersisting() {
+        var writes = 0
+        val repository = ProviderProfileRepository(object : ProviderProfileStore {
+            override fun read(): String? = null
+            override fun write(serializedCatalog: String): Boolean { writes++; return true }
+        })
+
+        val invalidNames = listOf(
+            listOf(""),
+            listOf("X-Valid", "X-Bad: value"),
+            listOf("X-Valid\r\nInjected"),
+            listOf("X-Token", "x-token"),
+        )
+        invalidNames.forEach { names ->
+            assertEquals(
+                false,
+                repository.save(
+                    ProviderProfileCatalog(
+                        profiles = listOf(
+                            OpenAiCompatibleProfile("profile", "Profile", "https://api.example.test/v1", "model", names),
+                        ),
+                    ),
+                ),
+            )
+        }
+        assertEquals(0, writes)
+    }
 }
