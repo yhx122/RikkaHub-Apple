@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
+import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.security.CredentialVault
@@ -79,6 +80,13 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
             }
         }
     }
+}
+
+/** Shows only usage reported by the provider and duration recorded by the generation session. */
+@Composable
+internal fun ChatMessageUsageSummary(message: ChatMessage) {
+    val summary = message.usageSummaryText() ?: return
+    Text(summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
