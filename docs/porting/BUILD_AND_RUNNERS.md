@@ -118,3 +118,9 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 [Run #30](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52045728383) ae02343 macos-26。核心、UI 的 compileKotlinIosArm64 已越过旧错误。核心模拟器 20 项中失败 4 项，包括 JVM 首轮的 3 项和 streamDecodesTextAndEmitsOnlyOneFinishEvent（IllegalStateException）。尚在并行链接时被 #31 替代取消，无 IPA。
 
 [Run #31](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047230134) 00af5e3 macos-26。核心模拟器 19/22 通过。三个 MockEngine 流式测试均抛 IllegalStateException，缺少详细堆栈。未运行 UI、Framework、Xcode 或 IPA。
+
+## 绿色基线 #32（81fbfd1）
+
+[Run #32](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953) macos-26 ARM64 成功。核心 22 + UI 辅助逻辑 4 项模拟器测试全过，XML 9 个套件，失败、错误、跳过均为 0。Framework、Xcode Release、打包和内嵌 ARM64 检查成功。[测试报告](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953/artifacts/17951468169)和[未签名 IPA](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953/artifacts/17950974532)保留期 7 天。
+
+本地副本 `D:\creat\RikkaHub-Apple-builds\52047988953\RikkaHub-Apple-unsigned.ipa`，11,433,317 字节，SHA-256 `273a886fe4a73d98664e4aa0db73f050d4d153b1b97506f5acb92c02848aa641` 与 CI 相同。已检查 ZIP CRC、Mach-O arm64、MinimumOSVersion 15.0、CADisableMinimumFrameDurationOnPhone=true。需自行签名。未做真实 API 或此版本 iPad 侧载验收。e040bfa 后加的只读校验器不在此 IPA 内，新增 6 项仅在 JVM 验证。

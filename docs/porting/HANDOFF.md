@@ -4,6 +4,7 @@
 
 ## 当前开发检查点
 
+- **绿色基线 [#32](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52047988953) 为 81fbfd1**。ARM64 模拟器 26/26、Framework、Xcode、未签名 IPA 通过。路径和校验见 BUILD_AND_RUNNERS.md 尾部。后续 e040bfa 节点校验仅 JVM 验证，全套 32/32。下轮先核对新 IPA 真机聊天及持久化，再继续原版夹具导入、BetterText 适配和原版页面拆分。
 - 从 3af9426 继续。先看 `git status -sb`、最新 Actions 及 BUILD_AND_RUNNERS.md 尾部。ae02343 修复 URL 并增加原版分支与富文本辅助逻辑。3a3da42 修正混合 usage 事件。00af5e3 引入独立 JVM 测试和分段 CI。Windows JDK 21 已验证 26/26。
 - 公开已授权但因内置试用密钥与资产授权问题保持 private，见 BLOCKERS.md。不得为节约额度直接公开。
 - 任务按 TASKS.md 末尾认领，模块边界与迁移约束见 ARCHITECTURE.md。本轮 3 个 GPT-6 Luna 子会话并行，文件互斥，调度者负责接口、构建与集成。

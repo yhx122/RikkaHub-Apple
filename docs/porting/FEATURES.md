@@ -4,8 +4,8 @@
 
 | 功能组 | 范围 | 源码线索 | 当前移植状态 |
 |---|---|---|---|
-| 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 部分实现：CMP 聊天纵向切片源码包含文本/推理 SSE、用量、停止、重新生成、答案分支选择和 Provider 切换时保留消息树；仅一个 `primary` 会话快照，尚无完整会话 CRUD/列表。Run #30 核心和 UI 的 iOS ARM64 Kotlin 编译通过，模拟器 20 项中 4 项失败。00af5e3 本地 JVM 26/26 通过。真实 API 和真机聊天未验收 |
-| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | 部分实现：多个 OpenAI Compatible profile、UserDefaults 非秘密配置和 Keychain 密钥适配有源码；Base URL 校验、手动模型 ID 和 Keychain 自定义 header 值读取有源码。ae02343 已修复 URL 可空问题。3a3da42 增加混合 usage 流事件支持。Anthropic/Gemini 原生协议、Provider 发现、OAuth、真实服务和这些新改动的 Xcode 构建均未验证 |
+| 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 部分实现：CMP 聊天纵向切片源码包含文本/推理 SSE、用量、停止、重新生成、答案分支选择和 Provider 切换时保留消息树；仅一个 `primary` 会话快照，尚无完整会话 CRUD/列表。Run #32 模拟器 26/26 通过并打包。e040bfa 新增只读节点校验，JVM 32/32，未接入数据库。真实 API 和真机聊天未验收 |
+| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | 部分实现：多个 OpenAI Compatible profile、UserDefaults 非秘密配置和 Keychain 密钥适配有源码；Base URL 校验、手动模型 ID 和 Keychain 自定义 header 值读取有源码。ae02343 已修复 URL 可空问题。3a3da42 增加混合 usage 流事件支持。Anthropic/Gemini 原生协议、Provider 发现、OAuth、真实服务未验证。#32 MockEngine 和 Xcode 通过 |
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 尚未移植 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | ae02343 仅迁移预览与引用判断，未接入渲染器 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 尚未移植 |
