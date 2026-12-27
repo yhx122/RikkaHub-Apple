@@ -106,6 +106,7 @@ import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
+import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
 import me.rerere.rikkahub.ui.components.ai.withReasoningLevel
 import me.rerere.rikkahub.ui.settings.LatexRenderingToggle
@@ -475,6 +476,7 @@ private fun ProviderPanel(
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
+    val modelDiscovery = remember(client, vault) { OpenAiCompatibleModelDiscovery(client, vault) }
     var customHeaders by remember(selected?.id) {
         mutableStateOf(
             selected?.let { profile ->
@@ -551,6 +553,14 @@ private fun ProviderPanel(
                     supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
+                if (selected != null) {
+                    ProviderModelDiscoveryPanel(
+                        profile = selected.copy(name = name, baseUrl = baseUrl, modelId = modelId, protocol = protocol),
+                        discovery = modelDiscovery,
+                        onModelSelected = { modelId = it },
+                        enabled = interactionEnabled && !loadFailed,
+                    )
+                }
                 OutlinedTextField(
                     apiKey, { apiKey = it }, label = { Text("API Key") }, singleLine = true,
                     supportingText = { Text(if (configuredKey) "已存入 Keychain；留空保留现有密钥" else "密钥仅写入 Apple Keychain") },
@@ -729,6 +739,7 @@ private fun ProviderPanel(
                                 resources = oauthResources.split(',').map(String::trim).filter(String::isNotEmpty),
                                 authorizationParameters = selected?.oauth?.authorizationParameters.orEmpty(),
                             ) else null
+                            val oauthIdentityChanged = selected?.oauth != null && selected.oauth != oauth
                             val next = catalog.copy(
                                 profiles = catalog.profiles.filterNot { it.id == id } +
                                     OpenAiCompatibleProfile(
@@ -737,6 +748,7 @@ private fun ProviderPanel(
                                 activeProfileId = id,
                             )
                             if (repository.save(next)) {
+                                val oauthCleanupFailed = oauthIdentityChanged && !OAuthCredentialVaultStore(vault).clear(id)
                                 onSaved(next)
                                 configuredKey = configuredKey || apiKey.isNotBlank()
                                 configuredOAuthSecret = configuredOAuthSecret || oauthClientSecret.isNotBlank()
@@ -757,10 +769,12 @@ private fun ProviderPanel(
                                         hasStoredValue = vault.getSecret(id, "header:$headerName") != null,
                                     )
                                 } + ProviderHeaderDraft()
-                                status = if (cleanupFailed) {
+                                status = when {
+                                    oauthCleanupFailed -> "提供方已保存；OAuth 配置变化后旧令牌清理未完成。"
+                                    cleanupFailed -> {
                                     "提供方已保存；已删除 Header 的 Keychain 清理未完成。"
-                                } else {
-                                    "提供方已保存并启用。"
+                                    }
+                                    else -> "提供方已保存并启用。"
                                 }
                             } else {
                                 val rollbackFailed = rollbackProviderSecrets(vault, id, previousSecrets, attemptedSecrets)

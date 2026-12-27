@@ -36,9 +36,32 @@ class OAuthCredentialVaultStoreTest {
         assertEquals("old-refresh", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
     }
 
+    @Test
+    fun clearsOldAccountTokensAndRestoresThemIfRemovalFails() {
+        val vault = FakeVault().apply {
+            setSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN, "old-access")
+            setSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN, "old-refresh")
+            setSecret("provider", OAuthCredentialVaultStore.ID_TOKEN, "old-id")
+            failRemoveFor = OAuthCredentialVaultStore.REFRESH_TOKEN
+        }
+        val store = OAuthCredentialVaultStore(vault)
+
+        assertFalse(store.clear("provider"))
+        assertEquals("old-access", vault.getSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN))
+        assertEquals("old-refresh", vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
+        assertEquals("old-id", vault.getSecret("provider", OAuthCredentialVaultStore.ID_TOKEN))
+
+        vault.failRemoveFor = null
+        assertTrue(store.clear("provider"))
+        assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.ACCESS_TOKEN))
+        assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.REFRESH_TOKEN))
+        assertEquals(null, vault.getSecret("provider", OAuthCredentialVaultStore.ID_TOKEN))
+    }
+
     private class FakeVault : CredentialVault {
         private val values = mutableMapOf<Pair<String, String>, String>()
         var failSetFor: String? = null
+        var failRemoveFor: String? = null
 
         override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
         override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
@@ -47,6 +70,7 @@ class OAuthCredentialVaultStoreTest {
             return true
         }
         override fun removeSecret(providerId: String, credentialName: String): Boolean {
+            if (credentialName == failRemoveFor) return false
             values.remove(providerId to credentialName)
             return true
         }

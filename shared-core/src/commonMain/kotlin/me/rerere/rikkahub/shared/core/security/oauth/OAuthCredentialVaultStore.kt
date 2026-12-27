@@ -31,6 +31,24 @@ class OAuthCredentialVaultStore(private val vault: CredentialVault) : OAuthCrede
         return true
     }
 
+    /** Removes all OAuth response credentials atomically when a provider's OAuth identity changes. */
+    fun clear(providerId: String): Boolean {
+        val keys = listOf(ACCESS_TOKEN, REFRESH_TOKEN, ID_TOKEN, TOKEN_TYPE, EXPIRES_IN)
+        val previous = keys.associateWith { vault.getSecret(providerId, it) }
+        val removed = mutableListOf<String>()
+        for (key in keys) {
+            if (previous[key] == null) continue
+            if (!vault.removeSecret(providerId, key)) {
+                removed.asReversed().forEach { restoredKey ->
+                    previous[restoredKey]?.let { vault.setSecret(providerId, restoredKey, it) }
+                }
+                return false
+            }
+            removed += key
+        }
+        return true
+    }
+
     companion object {
         const val ACCESS_TOKEN = "oauthAccessToken"
         const val REFRESH_TOKEN = "oauthRefreshToken"
