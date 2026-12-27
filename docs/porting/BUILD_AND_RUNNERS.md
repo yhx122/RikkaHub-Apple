@@ -173,3 +173,8 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 ### ARM64 run #37
 
 - #37 (`52088133222`) 基于 `1fef398`，最终因 macOS ARM64 hosted runner 未取得容量而失败（15m03s；Gradle/Xcode steps 均未开始）。这是容量失败，不是源码 build failure。后续源码提交后再派发一次免费 ARM64 构建；避免重复重试。
+
+### ARM64 run #39 and fix
+
+- #39 (52102388228) used the free macos-26 ARM64 runner and acquired capacity. It failed in :shared-core build-script configuration before running tests or building the framework: ndroidHostTest was unresolved because withHostTestBuilder {} had not been activated with .configure {}.
+- Applied the documented Android Multiplatform Library DSL activation in shared-core/build.gradle.kts; a new run must verify configuration and continue into common tests, framework and IPA steps.
