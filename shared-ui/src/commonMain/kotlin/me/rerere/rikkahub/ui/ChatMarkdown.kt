@@ -3,6 +3,8 @@ package me.rerere.rikkahub.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -12,6 +14,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
@@ -50,6 +54,8 @@ import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
 import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
+import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
+import me.rerere.rikkahub.ui.components.richtext.CitationDecoration
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import ru.wertik.orcex.layout.MathLayoutEngine
 import ru.wertik.orcex.render.compose.OrcexMath
@@ -61,6 +67,10 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val platformUriHandler = LocalUriHandler.current
     val codeStyle = chatCodeTextStyle(LocalTextStyle.current)
     val allMathSpans = remember(content) { gfmMathSpans(content) }
+    val citationSpans = remember(content) { gfmCitationSpans(content) }
+    val citationsByRange = remember(citationSpans) {
+        citationSpans.associateBy { it.startOffset to it.endOffset }
+    }
     val mathSpans = if (enableLatexRendering) allMathSpans else emptyList()
     val density = LocalDensity.current
     val textFontSize = LocalTextStyle.current.fontSize
@@ -74,8 +84,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
         allMathSpans.filterNot(GfmMathSpan::isBlock).associateBy { it.startOffset to it.endOffset }
     }
     val mathColor = MaterialTheme.colorScheme.onSurface
-    val inlineContent = markdownInlineContent(
-        mathSpans.filterNot(GfmMathSpan::isBlock).mapNotNull { span ->
+    val mathInlineContent = mathSpans.filterNot(GfmMathSpan::isBlock).mapNotNull { span ->
             val layout = mathLayouts[span] ?: return@mapNotNull null
             val placeholder = with(density) {
                 Placeholder(
@@ -87,8 +96,48 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
             span.inlineContentId to InlineTextContent(placeholder) {
                 OrcexMath(layout, mathRenderer, color = mathColor, contentDescription = span.formula)
             }
-        }.toMap(),
-    )
+        }.toMap()
+    val citationInlineContent = citationSpans.mapNotNull { span ->
+        val domain: String
+        val url: String?
+        when (val decoration = span.decoration) {
+            is CitationDecoration.Render -> {
+                domain = decoration.domain
+                url = null
+            }
+            is CitationDecoration.RenderUrl -> {
+                domain = decoration.domain
+                url = decoration.url
+            }
+            CitationDecoration.NotCitation,
+            CitationDecoration.SuppressInvalidCitation -> return@mapNotNull null
+        }
+        val visibleLabel = domain.ifBlank { "来源" }
+        val placeholderWidth = (visibleLabel.length.coerceIn(1, 24) * 6 + 14).sp
+        span.inlineContentId to InlineTextContent(
+            Placeholder(placeholderWidth, 18.sp, PlaceholderVerticalAlign.TextCenter),
+        ) {
+            Text(
+                text = visibleLabel,
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
+                    .then(
+                        url?.let { target ->
+                            Modifier.clickable(onClickLabel = "打开来源", role = Role.Link) {
+                                platformUriHandler.openUri(target)
+                            }
+                        } ?: Modifier,
+                    )
+                    .semantics {
+                        contentDescription = if (url != null) "打开来源 $visibleLabel" else "来源 $visibleLabel"
+                    },
+                style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onTertiaryContainer),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }.toMap()
+    val inlineContent = markdownInlineContent(mathInlineContent + citationInlineContent)
     val safeUriHandler = remember(platformUriHandler) {
         object : UriHandler {
             override fun openUri(uri: String) {
@@ -111,7 +160,21 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         else append(source.substring(child.startOffset, child.endOffset))
                         true
                     } else false
-                } else false
+                } else {
+                    val citation = citationsByRange[child.startOffset to child.endOffset] ?: return@markdownAnnotator false
+                    when (val decoration = citation.decoration) {
+                        CitationDecoration.NotCitation -> false
+                        CitationDecoration.SuppressInvalidCitation -> true
+                        is CitationDecoration.Render -> {
+                            appendInlineContent(citation.inlineContentId, "来源 ${decoration.domain}")
+                            true
+                        }
+                        is CitationDecoration.RenderUrl -> {
+                            appendInlineContent(citation.inlineContentId, "来源 ${decoration.domain}")
+                            true
+                        }
+                    }
+                }
             }),
             components = markdownComponents(
                 codeBlock = { model ->

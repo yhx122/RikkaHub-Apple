@@ -33,6 +33,22 @@ class RichTextHelpersTest {
     }
 
     @Test
+    fun citationDecorationSupportsOnlySafeHttpsSourceUrls() {
+        assertEquals(
+            CitationDecoration.RenderUrl("example.org", "https://example.org/article"),
+            citationDecoration("citation,example.org", "https://example.org/article"),
+        )
+        assertEquals(
+            CitationDecoration.SuppressInvalidCitation,
+            citationDecoration("citation,example.org", "http://example.org/article"),
+        )
+        assertEquals(
+            CitationDecoration.SuppressInvalidCitation,
+            citationDecoration("citation,example.org", "https://user:pass@example.org/article"),
+        )
+    }
+
+    @Test
     fun citationDecorationLeavesOtherLinksAloneAndSuppressesInvalidCitationIds() {
         assertEquals(CitationDecoration.NotCitation, citationDecoration("source", "a1b2c3"))
         assertEquals(

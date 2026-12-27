@@ -5,6 +5,7 @@ sealed interface CitationDecoration {
     data object NotCitation : CitationDecoration
     data object SuppressInvalidCitation : CitationDecoration
     data class Render(val domain: String, val id: String) : CitationDecoration
+    data class RenderUrl(val domain: String, val url: String) : CitationDecoration
 }
 
 /**
@@ -14,11 +15,12 @@ sealed interface CitationDecoration {
  */
 fun citationDecoration(label: String, destination: String): CitationDecoration {
     if (!label.startsWith("citation,")) return CitationDecoration.NotCitation
-    if (destination.length != CITATION_ID_LENGTH) return CitationDecoration.SuppressInvalidCitation
-    return CitationDecoration.Render(
-        domain = label.substringAfter("citation,"),
-        id = destination.trim(),
-    )
+    val domain = label.substringAfter("citation,")
+    if (destination.length == CITATION_ID_LENGTH) return CitationDecoration.Render(domain, destination.trim())
+    if (destination.startsWith("https://", ignoreCase = true) && isSafeMarkdownUri(destination)) {
+        return CitationDecoration.RenderUrl(domain, destination)
+    }
+    return CitationDecoration.SuppressInvalidCitation
 }
 
 private const val CITATION_ID_LENGTH = 6
