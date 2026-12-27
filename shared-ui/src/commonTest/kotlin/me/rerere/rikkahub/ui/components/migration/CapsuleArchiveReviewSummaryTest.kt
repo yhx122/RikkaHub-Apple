@@ -1,0 +1,59 @@
+package me.rerere.rikkahub.ui.components.migration
+
+import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.MessageNode
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class CapsuleArchiveReviewSummaryTest {
+    @Test
+    fun previewsLatestSelectedBranchTextAndBoundsLongContent() {
+        val conversation = ChatConversation(
+            id = "c",
+            assistantId = "a",
+            title = "Imported title",
+            nodes = listOf(
+                MessageNode("user", listOf(message("user", ChatRole.USER, "Question"))),
+                MessageNode(
+                    "answer",
+                    listOf(
+                        message("old", ChatRole.ASSISTANT, "Unselected answer"),
+                        message("new", ChatRole.ASSISTANT, "  " + "x".repeat(20) + "  "),
+                    ),
+                    selectedIndex = 1,
+                ),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals("${"x".repeat(17)}…", capsuleConversationContentPreview(conversation, maxCharacters = 18))
+    }
+
+    @Test
+    fun missingAttachmentFailureExplainsHowToRecover() {
+        assertEquals(
+            "归档中有消息引用附件，但 ZIP 缺少附件内容。请在 Android 原版重新导出完整会话归档后再试；此次未导入。",
+            capsuleImportIssueMessage(listOf("capsule is missing referenced local attachments")),
+        )
+    }
+
+    @Test
+    fun failedFormatChecksKeepAndroidBackupDiagnosticVisible() {
+        val message = capsuleArchiveImportFailure(
+            capsuleIssues = listOf("capsule manifest is invalid"),
+            androidBackupIssues = listOf("backup is missing settings.json"),
+        )
+        kotlin.test.assertTrue(message.contains("capsule manifest is invalid"))
+        kotlin.test.assertTrue(message.contains("backup is missing settings.json"))
+    }
+
+    private fun message(id: String, role: ChatRole, text: String) = ChatMessage(
+        id = id,
+        role = role,
+        parts = listOf(ChatPart.Text(text)),
+        createdAtEpochMillis = 1,
+    )
+}

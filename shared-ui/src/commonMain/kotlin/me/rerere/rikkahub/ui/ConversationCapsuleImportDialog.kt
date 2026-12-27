@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,9 @@ import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectable
 import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
+import me.rerere.rikkahub.ui.components.migration.capsuleConversationContentPreview
+import me.rerere.rikkahub.ui.components.migration.capsuleImportIssueMessage
+import me.rerere.rikkahub.ui.components.migration.capsuleArchiveImportFailure
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
 
 private data class CapsuleReviewItem(
@@ -117,7 +121,10 @@ internal fun ConversationCapsuleImportDialog(
                                 archiveName = archive.displayName,
                                 conversation = null,
                                 stagedFiles = null,
-                                issue = result.issues.joinToString("；"),
+                                issue = capsuleArchiveImportFailure(
+                                    capsuleIssues = listOf(capsuleImportIssueMessage(result.issues)),
+                                    androidBackupIssues = backup.issues,
+                                ),
                             )
                         }
                     }
@@ -276,6 +283,14 @@ internal fun ConversationCapsuleImportDialog(
                                         Text(conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleSmall)
                                         Text("${item.archiveName} · ${conversation.nodes.size} 个消息节点 · ${item.stagedFiles?.replacementUris?.size ?: 0} 个附件")
                                         Text("ID ${conversation.id}", style = MaterialTheme.typography.labelSmall)
+                                        capsuleConversationContentPreview(conversation)?.let { preview ->
+                                            Text(
+                                                "内容预览：$preview",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                         if (library.conversations.any { it.id == conversation.id }) {
                                             Text("会话 ID 已存在，将保留现有会话", color = MaterialTheme.colorScheme.error)
                                         }
