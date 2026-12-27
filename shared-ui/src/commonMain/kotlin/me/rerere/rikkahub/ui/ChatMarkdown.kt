@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.horizontalScroll
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.UriHandler
@@ -35,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
@@ -46,6 +52,7 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
+import org.intellij.markdown.MarkdownElementTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
@@ -57,6 +64,7 @@ import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownCodeBlockLanguage
+import me.rerere.rikkahub.ui.components.richtext.gfmInlineColorSpans
 import me.rerere.rikkahub.ui.components.richtext.CitationDecoration
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import ru.wertik.orcex.layout.MathLayoutEngine
@@ -70,6 +78,10 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val codeStyle = chatCodeTextStyle(LocalTextStyle.current)
     val allMathSpans = remember(content) { gfmMathSpans(content) }
     val citationSpans = remember(content) { gfmCitationSpans(content) }
+    val colorCodeSpans = remember(content) { gfmInlineColorSpans(content) }
+    val colorCodesByRange = remember(colorCodeSpans) {
+        colorCodeSpans.associateBy { it.startOffset to it.endOffset }
+    }
     val citationsByRange = remember(citationSpans) {
         citationSpans.associateBy { it.startOffset to it.endOffset }
     }
@@ -139,7 +151,31 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
             )
         }
     }.toMap()
-    val inlineContent = markdownInlineContent(mathInlineContent + citationInlineContent)
+    val swatchSizeSp = (textFontSize.takeOrElse { 16.sp }.value * 0.85f).sp
+    val swatchSizeDp = with(density) { swatchSizeSp.toDp() }
+    val swatchMarginDp = swatchSizeDp * 0.15f
+    val colorCodeInlineContent = colorCodeSpans.associate { span ->
+        val color = Color(
+            red = span.color.red / 255f,
+            green = span.color.green / 255f,
+            blue = span.color.blue / 255f,
+            alpha = span.color.alpha / 255f,
+        )
+        val placeholderWidth = with(density) { (swatchSizeDp + swatchMarginDp * 2).toSp() }
+        span.inlineContentId to InlineTextContent(
+            Placeholder(placeholderWidth, swatchSizeSp, PlaceholderVerticalAlign.TextCenter),
+        ) {
+            Box(
+                Modifier
+                    .padding(horizontal = swatchMarginDp)
+                    .size(swatchSizeDp)
+                    .background(color, RoundedCornerShape(3.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                    .semantics { contentDescription = span.color.accessibleLabel },
+            )
+        }
+    }
+    val inlineContent = markdownInlineContent(mathInlineContent + citationInlineContent + colorCodeInlineContent)
     val safeUriHandler = remember(platformUriHandler) {
         object : UriHandler {
             override fun openUri(uri: String) {
@@ -162,6 +198,12 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         else append(source.substring(child.startOffset, child.endOffset))
                         true
                     } else false
+                } else if (child.type == MarkdownElementTypes.CODE_SPAN) {
+                    val color = colorCodesByRange[child.startOffset to child.endOffset]
+                    if (color != null) {
+                        appendInlineContent(color.inlineContentId, color.color.accessibleLabel)
+                    }
+                    false
                 } else {
                     val citation = citationsByRange[child.startOffset to child.endOffset] ?: return@markdownAnnotator false
                     when (val decoration = citation.decoration) {
