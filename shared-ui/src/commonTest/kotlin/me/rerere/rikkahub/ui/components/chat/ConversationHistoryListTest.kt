@@ -7,6 +7,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.MessageNode
+import kotlinx.datetime.TimeZone
 
 class ConversationHistoryListTest {
     @Test
@@ -17,7 +18,7 @@ class ConversationHistoryListTest {
             chat("new", "Other", 1_704_240_000_000L), // 2024-01-03
         )
 
-        val sections = conversationHistorySections(conversations, " MATCH ")
+        val sections = conversationHistorySections(conversations, " MATCH ", TimeZone.UTC)
 
         assertEquals(listOf("置顶", "2024-01-01"), sections.map { it.label })
         assertEquals(listOf("pinned"), sections[0].conversations.map { it.id })
@@ -33,7 +34,7 @@ class ConversationHistoryListTest {
             chat("day-new", "Day new", 1_704_153_600_000L),
         )
 
-        val sections = conversationHistorySections(conversations)
+        val sections = conversationHistorySections(conversations, timeZone = TimeZone.UTC)
 
         assertEquals(listOf("pin-new", "pin-old"), sections[0].conversations.map { it.id })
         assertEquals(listOf("2024-01-02", "2024-01-01"), sections.drop(1).map { it.label })
@@ -85,9 +86,18 @@ class ConversationHistoryListTest {
             ),
         )
 
-        assertEquals(listOf("branches"), conversationHistorySections(listOf(conversation), "BLUE ORCHARD")
+        assertEquals(listOf("branches"), conversationHistorySections(listOf(conversation), "BLUE ORCHARD", TimeZone.UTC)
             .flatMap { it.conversations }.map { it.id })
-        assertEquals(emptyList(), conversationHistorySections(listOf(conversation), "no such message"))
+        assertEquals(emptyList(), conversationHistorySections(listOf(conversation), "no such message", TimeZone.UTC))
+    }
+
+    @Test
+    fun groupsByLocalDateAtTimezoneMidnightBoundary() {
+        val conversation = chat("local", "Local day", 1_704_151_800_000L) // 2024-01-01 23:30 UTC
+
+        val sections = conversationHistorySections(listOf(conversation), timeZone = TimeZone.of("+02:00"))
+
+        assertEquals("2024-01-02", sections.single().label)
     }
 
     private fun chat(id: String, title: String, updated: Long, pinned: Boolean = false) =
