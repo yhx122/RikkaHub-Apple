@@ -19,6 +19,14 @@ fun checkOAuthRedirectUri(value: String): OAuthRedirectUriCheck {
     if ('?' in uriText) return OAuthRedirectUriCheck.Invalid("回调 URI 不应包含查询参数；授权码和 state 会由系统回调提供。")
     if ('#' in uriText) return OAuthRedirectUriCheck.Invalid("回调 URI 不应包含 fragment。")
 
+    // Ktor's Url parser may promote the first path segment to `host` for custom
+    // schemes with an empty authority (for example, rikkahub:///callback).
+    // Check the literal authority before trusting the parsed host.
+    val rawAuthority = uriText.substring(schemeEnd + 3).substringBefore('/').trim()
+    if (rawAuthority.isEmpty()) {
+        return OAuthRedirectUriCheck.Invalid("回调 URI 必须包含 host，例如 rikkahub://oauth/callback。")
+    }
+
     val parsed = runCatching { Url(uriText) }.getOrNull()
         ?: return OAuthRedirectUriCheck.Invalid("回调 URI 格式无效。")
     if (!parsed.user.isNullOrEmpty() || !parsed.password.isNullOrEmpty()) {
