@@ -49,8 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
-import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCode
 import com.mikepenz.markdown.compose.elements.MarkdownText
 import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
@@ -74,6 +73,9 @@ import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyAccessibilityDescription
+import me.rerere.rikkahub.ui.components.richtext.codeBlockCanCollapse
+import me.rerere.rikkahub.ui.components.richtext.codeBlockExpandLabel
+import me.rerere.rikkahub.ui.components.richtext.codeBlockPreviewContent
 import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
@@ -260,20 +262,22 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
             }),
             components = markdownComponents(
                 codeBlock = { model ->
-                    CopyableMarkdownCode(content = model.content, language = markdownCodeBlockLanguage(model.content, model.node)) {
-                        MarkdownHighlightedCodeBlock(
-                            content = model.content,
-                            node = model.node,
+                    val language = markdownCodeBlockLanguage(model.content, model.node)
+                    CopyableMarkdownCode(content = model.content, language = language) { visibleCode ->
+                        MarkdownHighlightedCode(
+                            code = visibleCode,
+                            language = language,
                             style = codeStyle,
                             showHeader = true,
                         )
                     }
                 },
                 codeFence = { model ->
-                    CopyableMarkdownCode(content = model.content, language = markdownCodeBlockLanguage(model.content, model.node)) {
-                        MarkdownHighlightedCodeFence(
-                            content = model.content,
-                            node = model.node,
+                    val language = markdownCodeBlockLanguage(model.content, model.node)
+                    CopyableMarkdownCode(content = model.content, language = language) { visibleCode ->
+                        MarkdownHighlightedCode(
+                            code = visibleCode,
+                            language = language,
                             style = codeStyle,
                             showHeader = true,
                         )
@@ -382,9 +386,10 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
 }
 
 @Composable
-private fun CopyableMarkdownCode(content: String, language: String?, renderedCode: @Composable () -> Unit) {
+private fun CopyableMarkdownCode(content: String, language: String?, renderedCode: @Composable (String) -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember(content) { mutableStateOf(false) }
+    var expanded by remember(content) { mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier.fillMaxWidth(),
@@ -401,7 +406,16 @@ private fun CopyableMarkdownCode(content: String, language: String?, renderedCod
                 },
             ) { Text(codeBlockCopyLabel(copied)) }
         }
-        renderedCode()
+        renderedCode(codeBlockPreviewContent(content, expanded))
+        if (codeBlockCanCollapse(content)) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.semantics {
+                    contentDescription = codeBlockExpandLabel(expanded)
+                    stateDescription = if (expanded) "完整代码已展开" else "代码已折叠"
+                },
+            ) { Text(codeBlockExpandLabel(expanded)) }
+        }
     }
 }
 

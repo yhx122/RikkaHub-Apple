@@ -36,6 +36,25 @@ class CodeBlockCopyStateTest {
         assertEquals("复制代码", codeBlockCopyAccessibilityDescription(null, copied = false))
     }
 
+    @Test
+    fun longCodeCanBePreviewedAndExpandedWithoutChangingClipboardPayload() {
+        val source = (1..(CODE_BLOCK_COLLAPSED_LINE_COUNT + 2)).joinToString("\n") { "line $it" }
+        val preview = codeBlockPreviewContent(source, expanded = false)
+
+        assertEquals((1..CODE_BLOCK_COLLAPSED_LINE_COUNT).joinToString("\n") { "line $it" }, preview)
+        assertEquals(source, codeBlockPreviewContent(source, expanded = true))
+        assertEquals(source, codeBlockClipboardText(source))
+        assertEquals("展开全部代码", codeBlockExpandLabel(expanded = false))
+        assertEquals("收起代码", codeBlockExpandLabel(expanded = true))
+    }
+
+    @Test
+    fun shortCodeIsNeverTruncatedOrGivenAnExpandAction() {
+        val source = "first\nsecond"
+        assertEquals(source, codeBlockPreviewContent(source, expanded = false))
+        assertEquals(false, codeBlockCanCollapse(source))
+    }
+
     private fun findNode(node: org.intellij.markdown.ast.ASTNode, predicate: (org.intellij.markdown.ast.ASTNode) -> Boolean): org.intellij.markdown.ast.ASTNode? {
         if (predicate(node)) return node
         return node.children.firstNotNullOfOrNull { findNode(it, predicate) }
