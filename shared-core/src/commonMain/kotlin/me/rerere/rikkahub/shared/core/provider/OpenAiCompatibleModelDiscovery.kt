@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.provider
 
 import io.ktor.client.HttpClient
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -47,39 +48,22 @@ class OpenAiCompatibleModelDiscovery(
             ProviderProtocol.GEMINI -> base.removeSuffix("/v1beta") + "/v1beta/models"
         }
         val apiKey = vault.getSecret(profile.id, API_KEY_CREDENTIAL)
-        val oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
+        var oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
         val models = linkedMapOf<String, DiscoveredModel>()
         val seen = mutableSetOf<String>()
         var cursor: String? = null
         do {
-            val response = try {
-                client.get(endpoint) {
-                    when (profile.protocol) {
-                        ProviderProtocol.OPENAI -> (oauthToken ?: apiKey?.takeIf(String::isNotBlank))?.let {
-                            header(HttpHeaders.Authorization, "Bearer $it")
-                        }
-                        ProviderProtocol.ANTHROPIC -> {
-                            header("anthropic-version", "2023-06-01")
-                            if (oauthToken != null) header(HttpHeaders.Authorization, "Bearer $oauthToken")
-                            else apiKey?.takeIf(String::isNotBlank)?.let { header("x-api-key", it) }
-                            cursor?.let { parameter("after_id", it) }
-                        }
-                        ProviderProtocol.GEMINI -> {
-                            apiKey?.let { header("x-goog-api-key", it) }
-                            parameter("pageSize", "100")
-                            cursor?.let { parameter("pageToken", it) }
-                        }
-                    }
-                    profile.customHeaderNames.forEach { name ->
-                        vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
-                    }
+            var response = requestPage(profile, endpoint, cursor, oauthToken, apiKey)
+            val oauth = profile.oauth
+            if (response.status.value == 401 && oauth != null && oauthToken != null) {
+                val refreshed = oauthTokens.resolve(profile.id, oauth, rejectedAccessToken = oauthToken)
+                    ?.takeIf { it != oauthToken }
+                if (refreshed != null) {
+                    oauthToken = refreshed
+                    response = requestPage(profile, endpoint, cursor, oauthToken, apiKey)
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                throw ModelDiscoveryException(problem = ModelDiscoveryProblem.NETWORK_UNAVAILABLE)
             }
             if (response.status.value !in 200..299) throw ModelDiscoveryException(statusCode = response.status.value)
             val body = response.bodyAsText()
@@ -113,6 +97,40 @@ class OpenAiCompatibleModelDiscovery(
             }
         } while (cursor != null)
         return models.values.toList()
+    }
+
+    private suspend fun requestPage(
+        profile: OpenAiCompatibleProfile,
+        endpoint: String,
+        cursor: String?,
+        oauthToken: String?,
+        apiKey: String?,
+    ): HttpResponse = try {
+        client.get(endpoint) {
+            when (profile.protocol) {
+                ProviderProtocol.OPENAI -> (oauthToken ?: apiKey?.takeIf(String::isNotBlank))?.let {
+                    header(HttpHeaders.Authorization, "Bearer $it")
+                }
+                ProviderProtocol.ANTHROPIC -> {
+                    header("anthropic-version", "2023-06-01")
+                    if (oauthToken != null) header(HttpHeaders.Authorization, "Bearer $oauthToken")
+                    else apiKey?.takeIf(String::isNotBlank)?.let { header("x-api-key", it) }
+                    cursor?.let { parameter("after_id", it) }
+                }
+                ProviderProtocol.GEMINI -> {
+                    apiKey?.let { header("x-goog-api-key", it) }
+                    parameter("pageSize", "100")
+                    cursor?.let { parameter("pageToken", it) }
+                }
+            }
+            profile.customHeaderNames.forEach { name ->
+                vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        throw ModelDiscoveryException(problem = ModelDiscoveryProblem.NETWORK_UNAVAILABLE)
     }
 
     companion object {
