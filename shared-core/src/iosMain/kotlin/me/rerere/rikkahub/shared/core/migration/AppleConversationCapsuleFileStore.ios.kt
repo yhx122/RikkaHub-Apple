@@ -10,8 +10,9 @@ import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
 
 /** App-private iOS attachment store with staged, reversible capsule imports. */
-class AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
+object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
     private val fileManager = NSFileManager.defaultManager
+    private var didCleanAbandonedStaging = false
     private val rootPath: String = run {
         val supportPath = NSSearchPathForDirectoriesInDomains(
             NSApplicationSupportDirectory,
@@ -22,11 +23,10 @@ class AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
     }
     private val stagingRootPath: String get() = "$rootPath/.staging"
 
-    /**
-     * Remove abandoned batches during app startup, before any capsule import can be active.
-     * Only direct children whose names are generated lowercase UUID batch IDs are considered.
-     */
-    fun cleanupAbandonedStaging() {
+    /** Run exactly once before this process can create its first active staging batch. */
+    private fun cleanupAbandonedStagingBeforeFirstImport() {
+        if (didCleanAbandonedStaging) return
+        didCleanAbandonedStaging = true
         if (!fileManager.fileExistsAtPath(stagingRootPath)) return
         val entries = fileManager.contentsOfDirectoryAtPath(stagingRootPath, error = null) as? List<*> ?: return
         entries.forEach { entry ->
@@ -40,6 +40,7 @@ class AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
     override suspend fun stageBatch(
         attachments: List<ConversationCapsuleAttachment>,
     ): ConversationCapsuleStagedFiles {
+        cleanupAbandonedStagingBeforeFirstImport()
         require(attachments.map { it.sourceUrl }.distinct().size == attachments.size) {
             "Attachment source URLs must be unique"
         }
