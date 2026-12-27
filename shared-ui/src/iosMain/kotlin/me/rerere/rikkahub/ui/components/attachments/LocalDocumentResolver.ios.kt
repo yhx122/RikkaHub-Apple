@@ -24,6 +24,7 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
     val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true)
         .firstOrNull() as? String ?: error("Application Support directory is unavailable")
     val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
+        .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid attachment root") }
     return remember(roots) {
         LocalDocumentResolver { uri, expectedMediaType ->
             runCatching {
@@ -31,7 +32,7 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
                 require(url.isFileURL())
                 val path = url.path ?: error("Invalid document path")
                 val resolvedPath = NSURL.fileURLWithPath(path).URLByResolvingSymlinksInPath().path ?: error("Invalid document path")
-                require(roots.any { resolvedPath.startsWith("$it/") })
+                require(roots.any { isStrictDescendantPath(resolvedPath, it) })
                 val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(resolvedPath, error = null)
                     ?: error("Document file is unavailable")
                 val size = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: error("Document size is unavailable")

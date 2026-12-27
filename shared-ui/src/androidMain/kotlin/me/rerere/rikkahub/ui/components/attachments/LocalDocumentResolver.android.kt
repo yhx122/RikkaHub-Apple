@@ -15,14 +15,17 @@ private const val MAX_DOCUMENT_BYTES = 1024 * 1024
 @Composable
 actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
     val context = LocalContext.current.applicationContext
-    val roots = listOf(File(context.filesDir, "attachments").canonicalFile)
+    val roots = listOf(
+        File(context.filesDir, "attachments").canonicalFile,
+        File(context.filesDir, "rikkahub/capsule-attachments/files").canonicalFile,
+    )
     return remember(roots) {
         LocalDocumentResolver { uri, expectedMediaType ->
             runCatching {
                 val parsed = Uri.parse(uri)
                 require(parsed.scheme == "file")
                 val file = File(parsed.path ?: error("Invalid file URI")).canonicalFile
-                require(roots.any { file.path.startsWith(it.path + File.separator) } && file.isFile)
+                require(roots.any { isStrictDescendantPath(file.path, it.path) } && file.isFile)
                 require(file.length() in 1..MAX_DOCUMENT_BYTES.toLong())
                 val bytes = FileInputStream(file).use { input ->
                     val output = ByteArrayOutputStream()

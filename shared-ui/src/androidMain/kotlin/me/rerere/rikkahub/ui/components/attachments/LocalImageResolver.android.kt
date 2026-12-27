@@ -16,14 +16,17 @@ private const val MAX_IMAGE_BYTES = 24 * 1024 * 1024
 @Composable
 actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
     val context = LocalContext.current.applicationContext
-    val root = File(context.filesDir, "attachments").canonicalFile
-    return remember(root) {
+    val roots = listOf(
+        File(context.filesDir, "attachments").canonicalFile,
+        File(context.filesDir, "rikkahub/capsule-attachments/files").canonicalFile,
+    )
+    return remember(roots) {
         LocalImageResolver { uri, expectedMimeType ->
             runCatching {
                 val parsed = Uri.parse(uri)
                 require(parsed.scheme == "file")
                 val file = File(parsed.path ?: error("Invalid file URI")).canonicalFile
-                require(file.path.startsWith(root.path + File.separator) && file.isFile)
+                require(roots.any { isStrictDescendantPath(file.path, it.path) } && file.isFile)
                 require(file.length() in 1..MAX_IMAGE_BYTES.toLong())
                 val bytes = FileInputStream(file).use { input ->
                     val output = ByteArrayOutputStream()

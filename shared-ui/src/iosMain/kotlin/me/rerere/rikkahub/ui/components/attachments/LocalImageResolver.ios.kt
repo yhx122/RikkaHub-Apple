@@ -25,6 +25,7 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
     val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,true)
         .firstOrNull() as? String ?: error("Application Support directory is unavailable")
     val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
+        .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid attachment root") }
     return remember(roots) {
         LocalImageResolver { uri, expectedMimeType ->
             runCatching {
@@ -32,7 +33,7 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
                 require(url.isFileURL())
                 val path = url.path ?: error("Invalid image path")
                 val resolvedPath = NSURL.fileURLWithPath(path).URLByResolvingSymlinksInPath().path ?: error("Invalid image path")
-                require(roots.any { resolvedPath.startsWith("$it/") })
+                require(roots.any { isStrictDescendantPath(resolvedPath, it) })
                 val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(resolvedPath, error = null)
                     ?: error("Image file is unavailable")
                 val size = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: error("Image size is unavailable")
