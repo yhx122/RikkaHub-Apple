@@ -3,6 +3,8 @@ package me.rerere.rikkahub.shared.core.provider
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
 
 /** Non-secret provider setup. Credentials are held by [me.rerere.rikkahub.shared.core.security.CredentialVault]. */
 @Serializable
@@ -11,7 +13,7 @@ data class OpenAiCompatibleProfile(
     val name: String,
     val baseUrl: String,
     val modelId: String,
-    val customHeaders: Map<String, String> = emptyMap(),
+    val customHeaderNames: List<String> = emptyList(),
 )
 
 @Serializable
@@ -32,9 +34,30 @@ class ProviderProfileRepository(
 ) {
     fun load(): ProviderProfileCatalog {
         val stored = store.read() ?: return ProviderProfileCatalog()
-        return json.decodeFromString<ProviderProfileCatalog>(stored)
+        val catalog = json.decodeFromString<ProviderProfileCatalog>(stored)
+        require(catalog.profiles.all(::isValidProfile)) { "Provider profile metadata is invalid." }
+        require(catalog.profiles.map { it.id }.distinct().size == catalog.profiles.size) { "Provider profile IDs must be unique." }
+        require(catalog.activeProfileId == null || catalog.profiles.any { it.id == catalog.activeProfileId }) {
+            "Active provider profile does not exist."
+        }
+        return catalog
     }
 
-    fun save(catalog: ProviderProfileCatalog): Boolean =
-        store.write(json.encodeToString(catalog))
+    fun save(catalog: ProviderProfileCatalog): Boolean {
+        if (catalog.profiles.any { !isValidProfile(it) }) return false
+        if (catalog.profiles.map { it.id }.distinct().size != catalog.profiles.size) return false
+        if (catalog.activeProfileId != null && catalog.profiles.none { it.id == catalog.activeProfileId }) return false
+        return store.write(json.encodeToString(catalog))
+    }
+
+    private fun isValidProfile(profile: OpenAiCompatibleProfile): Boolean =
+        profile.id.isNotBlank() && profile.name.isNotBlank() && profile.modelId.isNotBlank() && isSafeBaseUrl(profile)
+
+    private fun isSafeBaseUrl(profile: OpenAiCompatibleProfile): Boolean = runCatching {
+        val url = Url(profile.baseUrl.trim())
+        (url.protocol == URLProtocol.HTTPS || url.protocol == URLProtocol.HTTP) &&
+            url.host.isNotBlank() && url.user.isEmpty() && url.password.isEmpty() &&
+            url.parameters.isEmpty() && url.fragment.isEmpty()
+    }.getOrDefault(false)
+
 }

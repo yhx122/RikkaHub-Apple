@@ -44,6 +44,28 @@ class StreamingChatSession(
 
     val snapshot: StateFlow<ChatSessionSnapshot> = mutableSnapshot.asStateFlow()
 
+    /** Updates conversation settings without replacing the current message tree. */
+    fun updateConfig(config: ConversationConfig?): Boolean {
+        if (mutableSnapshot.value.isGenerating) return false
+        mutableSnapshot.update { state ->
+            if (state.isGenerating) state else state.copy(conversation = state.conversation.copy(config = config))
+        }
+        return !mutableSnapshot.value.isGenerating
+    }
+
+    /** Selects a message alternative while preserving the rest of the conversation tree. */
+    fun selectBranch(nodeId: String, index: Int): Boolean {
+        if (mutableSnapshot.value.isGenerating) return false
+        return runCatching {
+            mutableSnapshot.update { state ->
+                if (state.isGenerating) state else state.copy(
+                    conversation = state.conversation.selectBranch(nodeId, index, nowMillis()),
+                )
+            }
+            !mutableSnapshot.value.isGenerating
+        }.getOrDefault(false)
+    }
+
     /** Returns null when the input is empty or another generation already owns the session. */
     fun send(parts: List<ChatPart>): Job? {
         if (parts.isEmpty() || mutableSnapshot.value.isGenerating || !generationMutex.tryLock()) return null

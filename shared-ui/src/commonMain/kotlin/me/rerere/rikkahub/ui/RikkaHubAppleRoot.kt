@@ -47,6 +47,7 @@ import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.shared.core.chat.ConversationRepository
 import me.rerere.rikkahub.shared.core.chat.ConversationSnapshotStore
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
@@ -78,14 +79,7 @@ fun RikkaHubAppleRoot(
     val conversationRepository = remember(conversationSnapshotStore) { ConversationRepository(conversationSnapshotStore) }
     val profileLoad = remember(profileRepository) { runCatching(profileRepository::load) }
     var catalog by remember(profileLoad) { mutableStateOf(profileLoad.getOrElse { ProviderProfileCatalog() }) }
-    var activeProfileId by remember(catalog.activeProfileId) { mutableStateOf(catalog.activeProfileId) }
-    val selectProfile: (String?) -> Unit = { id ->
-        val next = catalog.copy(activeProfileId = id)
-        if (profileRepository.save(next)) {
-            catalog = next
-            activeProfileId = id
-        }
-    }
+    val activeProfileId = catalog.activeProfileId
     val profile = catalog.profiles.firstOrNull { it.id == activeProfileId }
     val conversationLoad = remember(conversationRepository) { runCatching { conversationRepository.load("primary") } }
     val initialConversation = remember(conversationLoad) {
@@ -98,21 +92,34 @@ fun RikkaHubAppleRoot(
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
     val scope = rememberCoroutineScope()
-    val transport = remember(profile, credentialVault, client) { createTransport(profile, credentialVault, client) }
-    val sessionConversation = remember(initialConversation, profile) {
-        initialConversation.copy(
-            config = profile?.let {
-                ConversationConfig(providerId = it.id, modelId = it.modelId, modelNameSnapshot = it.modelId)
-            } ?: initialConversation.config,
-        )
+    val transport = remember(credentialVault, client) { createTransport({ catalog }, credentialVault, client) }
+    val session = remember(initialConversation, transport) { StreamingChatSession(initialConversation, scope, transport) }
+    LaunchedEffect(session, profile) {
+        session.updateConfig(profile?.toConversationConfig() ?: initialConversation.config)
     }
-    val session = remember(sessionConversation, transport) { StreamingChatSession(sessionConversation, scope, transport) }
     val snapshot by session.snapshot.collectAsState()
+    val selectProfile: (String?) -> Boolean = { id ->
+        if (!snapshot.isGenerating && !profileLoad.isFailure) {
+            val next = catalog.copy(activeProfileId = id)
+            if (profileRepository.save(next)) {
+                catalog = next
+                session.updateConfig(next.profiles.firstOrNull { it.id == id }?.toConversationConfig() ?: initialConversation.config)
+                true
+            } else false
+        } else false
+    }
+    val saveCatalog: (ProviderProfileCatalog) -> Unit = { next ->
+        catalog = next
+        session.updateConfig(next.profiles.firstOrNull { it.id == next.activeProfileId }?.toConversationConfig() ?: initialConversation.config)
+    }
 
-    LaunchedEffect(session, conversationRepository) {
-        session.snapshot.map { it.conversation }.distinctUntilChanged().collectLatest { conversation ->
-            delay(250)
-            withContext(Dispatchers.Default) { conversationRepository.save(conversation) }
+    var persistenceFailed by remember(conversationRepository) { mutableStateOf(false) }
+    LaunchedEffect(session, conversationRepository, conversationLoad.isSuccess) {
+        if (conversationLoad.isSuccess) {
+            session.snapshot.map { it.conversation }.distinctUntilChanged().collectLatest { conversation ->
+                delay(250)
+                persistenceFailed = !withContext(Dispatchers.Default) { conversationRepository.save(conversation) }
+            }
         }
     }
 
@@ -127,12 +134,9 @@ fun RikkaHubAppleRoot(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Header(darkThemeOverride ?: isSystemInDarkTheme()) { darkThemeOverride = it }
-                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, onSelect = selectProfile) {
-                                catalog = it
-                                activeProfileId = it.activeProfileId
-                            }
+                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure)
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -145,13 +149,10 @@ fun RikkaHubAppleRoot(
                         }
                         if (providerPanelOpen) {
                             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, onSelect = selectProfile) {
-                                    catalog = it
-                                    activeProfileId = it.activeProfileId
-                                }
+                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, conversationLoad.isFailure)
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, conversationLoad.isFailure, persistenceFailed)
                     }
                 }
             }
@@ -160,20 +161,31 @@ fun RikkaHubAppleRoot(
 }
 
 private fun createTransport(
-    profile: OpenAiCompatibleProfile?,
+    profileCatalog: () -> ProviderProfileCatalog,
     credentialVault: CredentialVault,
     client: HttpClient,
-): ChatStreamTransport = OpenAiCompatibleChatTransport(OpenAiCompatibleStreamingProvider(client)) { _, messages ->
-    val selected = profile ?: throw IllegalStateException("Select a provider and model before sending a message.")
-    OpenAiCompatibleRequest(
-        baseUrl = selected.baseUrl,
-        apiKey = credentialVault.getSecret(selected.id, "apiKey"),
-        model = selected.modelId,
-        messages = messages,
-        includeUsage = true,
-        headers = selected.customHeaders,
-    )
+): ChatStreamTransport {
+    val provider = OpenAiCompatibleStreamingProvider(client)
+    return OpenAiCompatibleChatTransport(provider) { conversation, messages ->
+        val catalog = profileCatalog()
+        val selectedId = conversation.config?.providerId ?: catalog.activeProfileId
+        val selected = catalog.profiles.firstOrNull { it.id == selectedId }
+            ?: throw IllegalStateException("Select a provider and model before sending a message.")
+        OpenAiCompatibleRequest(
+            baseUrl = selected.baseUrl,
+            apiKey = credentialVault.getSecret(selected.id, "apiKey"),
+            model = selected.modelId,
+            messages = messages,
+            includeUsage = true,
+            headers = selected.customHeaderNames.mapNotNull { name ->
+                credentialVault.getSecret(selected.id, "header:$name")?.let { value -> name to value }
+            }.toMap(),
+        )
+    }
 }
+
+private fun OpenAiCompatibleProfile.toConversationConfig() =
+    ConversationConfig(providerId = id, modelId = modelId, modelNameSnapshot = modelId)
 
 @Composable
 private fun Header(darkTheme: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -193,7 +205,8 @@ private fun ProviderPanel(
     repository: ProviderProfileRepository,
     vault: CredentialVault,
     loadFailed: Boolean,
-    onSelect: (String?) -> Unit,
+    interactionEnabled: Boolean,
+    onSelect: (String?) -> Boolean,
     onSaved: (ProviderProfileCatalog) -> Unit,
 ) {
     val selected = catalog.profiles.firstOrNull { it.id == activeId }
@@ -207,30 +220,31 @@ private fun ProviderPanel(
     CardGroup(title = { Text("模型提供方") }) {
         catalog.profiles.forEach { item ->
             item(
-                onClick = { onSelect(item.id) },
+                onClick = if (interactionEnabled) ({ if (!onSelect(item.id)) status = "提供方切换未保存。" }) else null,
                 supportingContent = { Text("${item.baseUrl} · ${item.modelId}") },
                 trailingContent = { if (item.id == activeId) Text("使用中") },
                 headlineContent = { Text(item.name) },
             )
         }
-        item(onClick = { onSelect(null) }, headlineContent = { Text("＋ 添加提供方") })
+        item(onClick = if (interactionEnabled) ({ if (!onSelect(null)) status = "无法创建提供方配置。" }) else null, headlineContent = { Text("＋ 添加提供方") })
         formItem(headlineContent = { Text(if (selected == null) "添加 OpenAI Compatible 提供方" else "编辑当前提供方") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     baseUrl, { baseUrl = it }, label = { Text("Base URL") }, singleLine = true,
-                    supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, modifier = Modifier.fillMaxWidth(),
+                    supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     apiKey, { apiKey = it }, label = { Text("API Key") }, singleLine = true,
                     supportingText = { Text(if (configuredKey) "已存入 Keychain；留空保留现有密钥" else "密钥仅写入 Apple Keychain") },
                     visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled && !loadFailed,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        enabled = !loadFailed && name.isNotBlank() && baseUrl.isNotBlank() && modelId.isNotBlank(),
+                        enabled = interactionEnabled && !loadFailed && name.isNotBlank() && baseUrl.isNotBlank() && modelId.isNotBlank(),
                         onClick = {
                             val id = selected?.id ?: Uuid.random().toString()
                             val previousSecret = if (apiKey.isNotBlank()) vault.getSecret(id, "apiKey") else null
@@ -253,7 +267,7 @@ private fun ProviderPanel(
                                     if (previousSecret == null) vault.removeSecret(id, "apiKey")
                                     else vault.setSecret(id, "apiKey", previousSecret)
                                 }
-                                status = "提供方设置无法写入设备。"
+                                status = "提供方设置无效或无法写入设备。"
                             }
                         },
                     ) { Text("保存并使用") }
@@ -263,7 +277,7 @@ private fun ProviderPanel(
                                 configuredKey = false
                                 status = "密钥已从 Keychain 删除。"
                             } else status = "Keychain 删除失败。"
-                        }) { Text("删除密钥") }
+                        }, enabled = interactionEnabled) { Text("删除密钥") }
                     }
                 }
                 status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -279,6 +293,7 @@ private fun ChatPanel(
     snapshot: me.rerere.rikkahub.shared.core.chat.ChatSessionSnapshot,
     session: StreamingChatSession,
     conversationLoadFailed: Boolean,
+    persistenceFailed: Boolean,
 ) {
     var draft by remember { mutableStateOf("") }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -298,9 +313,28 @@ private fun ChatPanel(
             if (snapshot.conversation.selectedMessages.isEmpty()) {
                 item { Text("通过已配置的模型提供方发送真实 API 请求。", modifier = Modifier.padding(16.dp)) }
             }
-            items(snapshot.conversation.selectedMessages, key = ChatMessage::id) { message -> MessageCard(message) }
+            items(snapshot.conversation.nodes, key = MessageNode::id) { node ->
+                val message = node.selected
+                if (message != null) {
+                    MessageCard(message)
+                    if (node.alternatives.size > 1) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(
+                                enabled = !snapshot.isGenerating && node.selectedIndex > 0,
+                                onClick = { session.selectBranch(node.id, node.selectedIndex - 1) },
+                            ) { Text("‹") }
+                            Text("${node.selectedIndex + 1}/${node.alternatives.size}", style = MaterialTheme.typography.labelMedium)
+                            TextButton(
+                                enabled = !snapshot.isGenerating && node.selectedIndex < node.alternatives.lastIndex,
+                                onClick = { session.selectBranch(node.id, node.selectedIndex + 1) },
+                            ) { Text("›") }
+                        }
+                    }
+                }
+            }
         }
         if (conversationLoadFailed) Text("本地会话文件无法读取，发送已停用以保护现有数据。", color = MaterialTheme.colorScheme.error)
+        if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)
         snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(

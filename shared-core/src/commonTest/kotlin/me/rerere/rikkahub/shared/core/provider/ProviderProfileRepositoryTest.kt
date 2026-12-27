@@ -19,7 +19,7 @@ class ProviderProfileRepositoryTest {
         val catalog = ProviderProfileCatalog(
             profiles = listOf(
                 OpenAiCompatibleProfile("remote", "Remote", "https://api.example.test/v1", "example-chat"),
-                OpenAiCompatibleProfile("local", "Local", "http://192.168.1.8:11434/v1", "qwen3"),
+                OpenAiCompatibleProfile("local", "Local", "http://192.168.1.8:11434/v1", "qwen3", customHeaderNames = listOf("X-Provider-Token")),
             ),
             activeProfileId = "local",
         )
@@ -27,5 +27,32 @@ class ProviderProfileRepositoryTest {
         assertTrue(repository.save(catalog))
         assertEquals(catalog, repository.load())
         assertEquals(false, raw.orEmpty().contains("apiKey"))
+        assertTrue(raw.orEmpty().contains("X-Provider-Token"))
+        assertEquals(false, raw.orEmpty().contains("header-value"))
+    }
+
+    @Test
+    fun rejectsCredentialsInBaseUrlAndUnknownActiveProfile() {
+        var writes = 0
+        val repository = ProviderProfileRepository(object : ProviderProfileStore {
+            override fun read(): String? = null
+
+            override fun write(serializedCatalog: String): Boolean {
+                writes++
+                return true
+            }
+        })
+
+        assertEquals(
+            false,
+            repository.save(
+                ProviderProfileCatalog(
+                    profiles = listOf(OpenAiCompatibleProfile("remote", "Remote", "https://user:secret@api.example.test/v1", "model")),
+                    activeProfileId = "remote",
+                )
+            ),
+        )
+        assertEquals(false, repository.save(ProviderProfileCatalog(activeProfileId = "missing")))
+        assertEquals(0, writes)
     }
 }

@@ -11,9 +11,9 @@
 | P4 | 逐模块建立 commonMain/androidMain/iosMain 边界 | P2 | 进行中：新增 `:shared-core`，配置 Android、iOS ARM64 和 Simulator ARM64；commonMain 共享模型/HTTP，Android 用 Ktor OkHttp，Apple 用 Darwin；TLS 校验采用系统默认 | shared-core simulator tests 与 ARM64 framework build |
 | P5 | 复用原版主题、图标资源和通用 Compose 组件 | P2、P4 | `CardGroup` 与纯 Compose Material 3 Expressive color helpers 已迁入 commonMain；其余页面/资源待迁移与许可核验 | 原版页面截图对照、资源许可证记录 |
 | P6 | 保留 BetterText 完整能力并完成流式文本渲染 | P2、P4 | 未开始 | Markdown/GFM、LaTeX、高亮、选择和长流测试 |
-| P7 | 完成聊天核心与多轮消息树 | P4、P6 | 进行中：新 CMP 聊天面板已连上共享 send/regenerate/stop/SSE 状态，支持推理、用量和分支模型；真实 API 与 Xcode 编译尚待 Run #27 后的下一轮构建验证；Markdown/BetterText 仍未接入 | simulator tests、真实 Provider API 与 iPad 测试；完整聊天仍未完成 |
-| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 进行中：新增完整会话 JSON repository 和 Apple app-private atomic snapshot adapter；尚未提供多会话索引、Room schema 兼容或 Android 历史导入，待 CI | repository round-trip 测试、迁移/恢复和中断恢复结果 |
-| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 进行中：新增多 profile 设置界面、UserDefaults 元数据存储与 Keychain 密钥适配；模型 ID 当前手动输入，协议范围仅 OpenAI Compatible；Xcode 编译和真实 API 未验证 | Keychain lifecycle tests、Provider CRUD/API 场景及 iPad 真机结果 |
+| P7 | 完成聊天核心与多轮消息树 | P4、P6 | 进行中：CMP 真实 API 聊天页源码包含 send/regenerate/stop/SSE、推理/用量、分支切换；模型配置更新保留消息树；当前 Run #28 验证较早的 `2191540`，其后的分支/配置改动未验证；Markdown/BetterText 仍未接入 | simulator tests、真实 Provider API 与 iPad 测试；完整聊天仍未完成 |
+| P8 | 数据库、恢复和 Android 历史导入 | P4、P7 | 进行中：会话 JSON repository 和 Apple app-private atomic snapshot adapter 有源码；损坏快照读取失败时跳过默认快照写入；当前 CI 及设备可靠性仍待验证，尚无多会话索引、Room schema 兼容或 Android 历史导入 | repository round-trip 测试、迁移/恢复和中断恢复结果 |
+| P9 | Provider、OAuth、模型与助手设置 | P4、P7 | 进行中：多 OpenAI Compatible profile、UserDefaults 元数据、Keychain 密钥适配和模型切换有源码；模型 ID 当前手动输入，其他原版 Provider 协议和 OAuth 未移植；Xcode 编译和真实 API 未验证 | Keychain lifecycle tests、Provider CRUD/API 场景及 iPad 真机结果 |
 | P10 | 附件、文档、图像、搜索、语音和媒体生成 | P2、P4、平台桥接 | 未开始 | 每类输入/输出和权限真机验收 |
 | P11 | MCP、Agent、Skills、Workspace、Git、SSH、Terminal、Shell | P4、P7、P9、权限设计 | 未开始 | 每个工具的安全边界、错误恢复和平台替代验收 |
 | P12 | iPad 双栏、多窗口、键盘/触控板、VoiceOver | P2、P5、P7 | 未开始 | 指定设备和窗口尺寸测试记录 |

@@ -17,6 +17,47 @@ import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
     @Test
+    fun updateConfigKeepsExistingMessages() = runTest {
+        val user = ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("kept")), 1)
+        val conversation = ChatConversation(
+            id = "conversation",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("user-node", listOf(user))),
+            createdAtEpochMillis = 1,
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+        )
+
+        assertTrue(session.updateConfig(ConversationConfig(providerId = "profile", modelId = "model")))
+        assertEquals(listOf(user), session.snapshot.value.conversation.selectedMessages)
+        assertEquals("profile", session.snapshot.value.conversation.config?.providerId)
+    }
+
+    @Test
+    fun selectBranchChangesOnlyTheSelectedAlternative() = runTest {
+        val first = ChatMessage("first", ChatRole.ASSISTANT, listOf(ChatPart.Text("first")), 1)
+        val second = ChatMessage("second", ChatRole.ASSISTANT, listOf(ChatPart.Text("second")), 2)
+        val conversation = ChatConversation(
+            id = "conversation",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("answer-node", listOf(first, second), selectedIndex = 0)),
+            createdAtEpochMillis = 1,
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+        )
+
+        assertTrue(session.selectBranch("answer-node", 1))
+        assertEquals("second", session.snapshot.value.conversation.selectedMessages.single().textContent())
+        assertEquals(2, session.snapshot.value.conversation.nodes.single().alternatives.size)
+    }
+
+    @Test
     fun sendPersistsStreamedTextReasoningAndUsageWithUserContext() = runTest {
         var contextSeen: List<ChatMessage>? = null
         val transport = ChatStreamTransport { _, messages ->

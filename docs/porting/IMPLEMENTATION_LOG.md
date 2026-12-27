@@ -90,3 +90,9 @@
 - 基于 `bc38cde` 手动运行的 GitHub Actions [Run #27](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52038691996) 成功分配 ARM64 `xcode-27` Runner，主机/JDK 步骤通过；Gradle 在 `:shared-core:compileKotlinIosSimulatorArm64` 和 `:shared-core:compileKotlinIosArm64` 失败，Xcode/IPA 步骤未执行。首个错误是 Kotlin/Native commonMain 上 `HashMap.toSortedMap()` 不可用，其余为连锁推断错误；已替换为 `toList().sortedBy`。
 - 新聊天 CMP 入口接入 Provider profile 编辑、多 profile 选择、Keychain 凭据、真实 OpenAI Compatible SSE 发送/停止/重新生成，以及 app-private 会话 JSON 快照。Profile 元数据进 UserDefaults，密钥单独走 Keychain；会话快照读取失败时禁止发送，避免覆盖损坏文件。新增 repository round-trip 测试。
 - 以上新界面和 Swift adapters 尚未通过云端编译；没有真实 API 密钥，真实服务请求/流式行为和 iPad 交互仍未验收。当前仅实现 OpenAI Compatible wire format，原版 Provider 协议、BetterText、完整会话列表/数据库与 CRUD 仍待迁移；该切片不代表完整聊天产品完成。
+
+## 2026-12-27 — 会话状态保护与消息分支交互
+
+- 继续完善 CMP 聊天界面：Provider profile 切换更新会话配置而不重建/丢弃消息树；生成期间禁止切换，消息节点的多个答案可切换分支。为会话配置和分支选择新增 common tests，尚未运行 CI。
+- 加入会话保存失败状态；如果已有快照无法解码，持久化 collector 不写入新空会话，保护原文件。Apple app-support 快照写入后设置 `completeUntilFirstUserAuthentication` 文件保护。
+- Profile metadata 校验非空唯一 ID、HTTP(S) host 和 active profile；拒绝 URL userinfo/query/fragment，避免把凭据放进 UserDefaults。自定义 header 只持久化名称，值从 CredentialVault/Keychain 读取。此实现和 Swift 文件属性均待 CI 编译验证。

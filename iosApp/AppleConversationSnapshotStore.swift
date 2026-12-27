@@ -22,6 +22,10 @@ final class AppleConversationSnapshotStore: NSObject, ConversationSnapshotStore 
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try serializedConversation.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: url.path
+            )
             return true
         } catch {
             return false
