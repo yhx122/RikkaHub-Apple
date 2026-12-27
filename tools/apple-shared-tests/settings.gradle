@@ -1,0 +1,11 @@
+dependencyResolutionManagement {
+    repositories { mavenCentral() }
+    versionCatalogs {
+        libs {
+            from(files('../../gradle/libs.versions.toml'))
+            plugin('apple-test-jvm', 'org.jetbrains.kotlin.jvm').versionRef('kotlin')
+            library('apple-test-junit', 'org.jetbrains.kotlin', 'kotlin-test-junit').versionRef('kotlin')
+        }
+    }
+}
+rootProject.name = 'apple-shared-tests'

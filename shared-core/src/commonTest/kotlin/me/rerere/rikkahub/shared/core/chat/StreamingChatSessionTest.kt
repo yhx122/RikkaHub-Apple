@@ -3,7 +3,6 @@ package me.rerere.rikkahub.shared.core.chat
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.provider.ChatStreamEvent
@@ -153,12 +152,12 @@ class StreamingChatSessionTest {
             newId = { "stop-${nextId++}" },
         )
 
-        session.send(listOf(ChatPart.Text("question")))
+        val generation = session.send(listOf(ChatPart.Text("question")))
         runCurrent()
         assertTrue(session.snapshot.value.isGenerating)
 
         session.stop()
-        advanceUntilIdle()
+        generation?.join()
 
         val snapshot = session.snapshot.value
         assertFalse(snapshot.isGenerating)

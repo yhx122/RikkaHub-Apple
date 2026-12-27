@@ -17,8 +17,10 @@ class ChatConversationTest {
             .upsert(second)
 
         assertEquals("second", node.selected?.textContent())
-        assertEquals("first", node.select(0).selected?.textContent())
-        assertEquals(0, node.selectedIndex)
+        assertEquals(1, node.selectedIndex)
+        val restored = node.select(0)
+        assertEquals("first", restored.selected?.textContent())
+        assertEquals(0, restored.selectedIndex)
     }
 
     @Test
@@ -32,7 +34,10 @@ class ChatConversationTest {
             .appendAssistantDelta("answer", "reply", " world", 4)
 
         val message = conversation.nodes.single().selected!!
-        assertEquals("hello world", message.textContent())
+        // Preserve the exact streamed text on either side of the reasoning part.
+        assertEquals(listOf("hello", " world"), message.parts.filterIsInstance<ChatPart.Text>().map { it.text })
+        assertEquals("hello world", message.parts.filterIsInstance<ChatPart.Text>().joinToString("") { it.text })
+        assertEquals("hello\n world", message.textContent())
         assertEquals("checking", message.reasoningContent())
         assertEquals(4, conversation.updatedAtEpochMillis)
     }

@@ -106,3 +106,11 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 | [#29 `52042235007`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007) | `9e2bd6d`, ARM64 `macos-26` | 手动 dispatch 后 Runner 约几十秒内启动；实测 ARM64、macOS 26、Xcode 26.6/iOS SDK 26.5、JDK 21 检查通过。`./gradlew :shared-core:iosSimulatorArm64Test :shared-ui:linkReleaseFrameworkIosArm64 --no-daemon --stacktrace` 在 `ProviderProfileRepository.kt:59:46` 和 `:59:72` 失败：`Url.host` 是 nullable `String?`，直接调用 `isNotBlank()` 与 `isEmpty()` 不安全。common tests 未得到通过证据；Framework、Xcode、IPA 未执行。Gradle log artifact [`17948584541`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17948584541)，Runner details [`17949440086`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52042235007/artifacts/17949440086)。 |
 
 当前唯一经用户真机验证的 IPA 仍是 Run #25 / commit `7931501` 的 artifact `17918491479`；没有本地 `.ipa` 文件，没有 Run #26–#29 生成的 IPA。用户签名后的设备副本位置不在仓库/工作区中。Run #29 之后没有触发新 workflow。本次交接未核查新账单；workflow 的 `$0` / `Usage blocked` 保护没有被改动。
+
+## Windows 快速验证（独立 Gradle 工程）
+
+临时设置 JAVA_HOME 指向 JDK 21，仓库根运行 `gradlew.bat -p tools/apple-shared-tests test --no-daemon`。使用同一版本目录与 common 源码，无需 Android SDK 或 Xcode。报告位于 tools/apple-shared-tests/build/reports/tests/test/index.html。范围为 shared-core（排除平台 HttpClient 工厂）和 richtext 纯函数。MockEngine 不访问真实服务。不能验证 Darwin、Compose、Swift、签名或设备行为。
+
+首次 3a3da42 JVM 测试 26 项中 3 项失败。涉及 ChatConversationTest 的不可变选择断言、推理与正文交错，以及 StreamingChatSessionTest 的取消等待。
+
+修正后 JDK 21 + Gradle 9.6.0 离线重跑 26/26 通过，含 3a3da42 的协议回归。分支测试分别检查原节点和返回副本。正文测试分别检查原片段顺序、无分隔符的流内容和 textContent 的换行投影。停止测试 join 生成任务，避免 backgroundScope 尚未完成取消清理。

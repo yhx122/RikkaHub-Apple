@@ -1,0 +1,27 @@
+// Standalone JVM checks for hosts without Xcode. No Android or Apple SDK required.
+plugins {
+    alias(libs.plugins.apple.test.jvm)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+sourceSets {
+    main.kotlin {
+        srcDirs '../../shared-core/src/commonMain/kotlin',
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/richtext'
+        // Transport tests supply a Ktor MockEngine instead of the Darwin/OkHttp factory.
+        exclude '**/PlatformChatHttpClient.kt'
+    }
+    test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext'
+}
+
+dependencies {
+    implementation libs.ktor.client.core
+    implementation libs.kotlinx.serialization.json
+    implementation libs.kotlinx.coroutines.core
+    testImplementation libs.ktor.client.mock
+    testImplementation libs.kotlinx.coroutines.test
+    testImplementation libs.apple.test.junit
+}
+
+test { testLogging { events 'passed', 'failed' } }
