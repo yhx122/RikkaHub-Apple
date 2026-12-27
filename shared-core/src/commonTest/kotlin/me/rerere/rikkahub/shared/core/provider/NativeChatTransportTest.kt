@@ -286,6 +286,58 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun nativeProtocolsGroupParallelToolResultsIntoOneUserTurn() = runTest {
+        val history = listOf(
+            ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("Find two cities")), createdAtEpochMillis = 1),
+            ChatMessage(
+                role = ChatRole.ASSISTANT,
+                parts = listOf(
+                    ChatPart.Tool("call-a", "lookup", "{}", output = "Paris"),
+                    ChatPart.Tool("call-b", "lookup", "{}", output = "Rome"),
+                ),
+                createdAtEpochMillis = 2,
+            ),
+            ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Paris")), createdAtEpochMillis = 3, toolCallId = "call-a"),
+            ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Rome")), createdAtEpochMillis = 4, toolCallId = "call-b"),
+        )
+
+        for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+            val sse = if (protocol == ProviderProtocol.ANTHROPIC) {
+                "data: {\"type\":\"message_stop\"}\n\n"
+            } else {
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"done\"}]},\"finishReason\":\"STOP\"}]}\n\n"
+            }
+            var capturedBody = ""
+            val client = HttpClient(MockEngine { request ->
+                capturedBody = (request.body as TextContent).text
+                respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            })
+            try {
+                NativeChatTransport(client, Vault, profile(protocol, if (protocol == ProviderProtocol.ANTHROPIC) "https://api.anthropic.test" else "https://generativelanguage.googleapis.com"))
+                    .stream(conversation(), history).toList()
+
+                val body = Json.parseToJsonElement(capturedBody).jsonObject
+                val turns = if (protocol == ProviderProtocol.ANTHROPIC) body["messages"]!!.jsonArray else body["contents"]!!.jsonArray
+                assertEquals(3, turns.size, "$protocol should coalesce adjacent tool outputs into one user turn")
+                val callBlocks = if (protocol == ProviderProtocol.ANTHROPIC) {
+                    turns[1].jsonObject["content"]!!.jsonArray
+                } else turns[1].jsonObject["parts"]!!.jsonArray
+                assertEquals(2, callBlocks.size)
+                val resultBlocks = if (protocol == ProviderProtocol.ANTHROPIC) {
+                    turns[2].jsonObject["content"]!!.jsonArray
+                } else turns[2].jsonObject["parts"]!!.jsonArray
+                assertEquals(2, resultBlocks.size)
+                val resultIds = resultBlocks.map { block ->
+                    val field = if (protocol == ProviderProtocol.ANTHROPIC) "tool_use_id" else "id"
+                    val obj = if (protocol == ProviderProtocol.ANTHROPIC) block.jsonObject else block.jsonObject["functionResponse"]!!.jsonObject
+                    obj[field]!!.jsonPrimitive.content
+                }
+                assertEquals(listOf("call-a", "call-b"), resultIds)
+            } finally { client.close() }
+        }
+    }
+
+    @Test
     fun invalidToolSchemaFailsBeforeSendingRequestWithoutEchoingSchema() = runTest {
         var requestCount = 0
         val secretSchemaText = "private schema detail"

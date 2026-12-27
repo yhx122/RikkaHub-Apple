@@ -229,28 +229,39 @@ class NativeChatTransport(
         }.joinToString("\n")
         if (system.isNotBlank()) put("system", system)
         put("messages", buildJsonArray {
-                messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
+            val conversationMessages = messages.filter { it.role != ChatRole.SYSTEM }
+            var messageIndex = 0
+            while (messageIndex < conversationMessages.size) {
+                val message = conversationMessages[messageIndex]
+                if (message.role == ChatRole.TOOL) {
+                    val toolResults = mutableListOf<ChatMessage>()
+                    while (messageIndex < conversationMessages.size && conversationMessages[messageIndex].role == ChatRole.TOOL) {
+                        toolResults += conversationMessages[messageIndex++]
+                    }
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", buildJsonArray { toolResults.forEach { add(anthropicToolResult(it)) } })
+                    })
+                    continue
+                }
                 val role = if (message.role == ChatRole.ASSISTANT) "assistant" else "user"
                 add(buildJsonObject {
                     put("role", role)
                     put("content", buildJsonArray {
-                        if (message.role == ChatRole.TOOL) {
-                            add(anthropicToolResult(message))
-                        } else {
-                            message.parts.forEach { part -> when (part) {
-                                is ChatPart.Text -> add(buildJsonObject { put("type", "text"); put("text", part.text) })
-                                is ChatPart.Image -> add(anthropicImage(part.uri, part.mimeType))
-                                is ChatPart.Document -> add(buildJsonObject {
-                                    put("type", "text")
-                                    put("text", resolveDocumentPrompt(part, documentResolver))
-                                })
-                                is ChatPart.Reasoning -> Unit
-                                is ChatPart.Tool -> add(anthropicToolUse(part))
-                                else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
-                            } }
+                        message.parts.forEach { part -> when (part) {
+                            is ChatPart.Text -> add(buildJsonObject { put("type", "text"); put("text", part.text) })
+                            is ChatPart.Image -> add(anthropicImage(part.uri, part.mimeType))
+                            is ChatPart.Document -> add(buildJsonObject {
+                                put("type", "text")
+                                put("text", resolveDocumentPrompt(part, documentResolver))
+                            })
+                            is ChatPart.Reasoning -> Unit
+                            is ChatPart.Tool -> add(anthropicToolUse(part))
+                            else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
                         }
                     })
                 })
+                messageIndex++
             }
         })
     }
@@ -270,26 +281,37 @@ class NativeChatTransport(
         }.joinToString("\n")
         if (system.isNotBlank()) put("systemInstruction", buildJsonObject { put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) }) })
         put("contents", buildJsonArray {
-                messages.filter { it.role != ChatRole.SYSTEM }.forEach { message ->
+            val conversationMessages = messages.filter { it.role != ChatRole.SYSTEM }
+            var messageIndex = 0
+            while (messageIndex < conversationMessages.size) {
+                val message = conversationMessages[messageIndex]
+                if (message.role == ChatRole.TOOL) {
+                    val toolResults = mutableListOf<ChatMessage>()
+                    while (messageIndex < conversationMessages.size && conversationMessages[messageIndex].role == ChatRole.TOOL) {
+                        toolResults += conversationMessages[messageIndex++]
+                    }
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("parts", buildJsonArray { toolResults.forEach { add(geminiToolResult(it, toolNames)) } })
+                    })
+                    continue
+                }
                 add(buildJsonObject {
                     put("role", if (message.role == ChatRole.ASSISTANT) "model" else "user")
                     put("parts", buildJsonArray {
-                        if (message.role == ChatRole.TOOL) {
-                            add(geminiToolResult(message, toolNames))
-                        } else {
-                            message.parts.forEach { part -> when (part) {
-                                is ChatPart.Text -> add(buildJsonObject { put("text", part.text) })
-                                is ChatPart.Image -> add(geminiImage(part.uri, part.mimeType))
-                                is ChatPart.Document -> add(buildJsonObject {
-                                    put("text", resolveDocumentPrompt(part, documentResolver))
-                                })
-                                is ChatPart.Reasoning -> Unit
-                                is ChatPart.Tool -> add(geminiToolUse(part))
-                                else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
-                            } }
+                        message.parts.forEach { part -> when (part) {
+                            is ChatPart.Text -> add(buildJsonObject { put("text", part.text) })
+                            is ChatPart.Image -> add(geminiImage(part.uri, part.mimeType))
+                            is ChatPart.Document -> add(buildJsonObject {
+                                put("text", resolveDocumentPrompt(part, documentResolver))
+                            })
+                            is ChatPart.Reasoning -> Unit
+                            is ChatPart.Tool -> add(geminiToolUse(part))
+                            else -> throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_PART, part::class.simpleName)
                         }
                     })
                 })
+                messageIndex++
             }
         })
         if (tools.isNotEmpty()) {
