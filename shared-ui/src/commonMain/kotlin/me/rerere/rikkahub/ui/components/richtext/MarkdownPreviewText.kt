@@ -15,6 +15,9 @@ fun markdownPreviewLine(text: String, maxLength: Int = DEFAULT_PREVIEW_MAX_LENGT
     require(maxLength >= 0) { "maxLength must be non-negative" }
     return text.take(maxLength * PREVIEW_SCAN_MULTIPLIER)
         .replace(PREVIEW_MARKDOWN_NOISE) { it.groupValues[1] }
+        // A bounded prefix can cut through a very long link destination. Keep its label rather
+        // than showing a raw URL tail in the conversation list preview.
+        .replace(PREVIEW_DANGLING_LINK) { it.groupValues[1] }
         .replace(PREVIEW_WHITESPACE, " ")
         .trim()
         .take(maxLength)
@@ -30,3 +33,4 @@ private val PREVIEW_MARKDOWN_NOISE =
         RegexOption.MULTILINE,
     )
 private val PREVIEW_WHITESPACE = Regex("\\s+")
+private val PREVIEW_DANGLING_LINK = Regex("!?\\[([^\\]]*)]\\([^)]*$")

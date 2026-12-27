@@ -18,6 +18,13 @@ class RichTextHelpersTest {
     }
 
     @Test
+    fun markdownPreviewKeepsLabelWhenBoundedScanCutsOffLongLinkDestination() {
+        val destination = "https://example.com/" + "a".repeat(3_000)
+
+        assertEquals("Reference read more", markdownPreviewLine("Reference [read more]($destination)", maxLength = 50))
+    }
+
+    @Test
     fun citationDecorationRecognizesCitationLinks() {
         assertEquals(
             CitationDecoration.Render(domain = "example.org", id = "a1b2c3"),
