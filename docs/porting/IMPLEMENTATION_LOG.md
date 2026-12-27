@@ -84,3 +84,9 @@
 - 新增 `:shared-core`，按原版 `Conversation`、`UIMessage`、`UIMessagePart` 和 OpenAI Chat Completions/SSE 实现做 KMP 适配：可序列化消息树与分支、流式文本/推理更新、SSE parser、OpenAI Compatible 请求和流事件；加入 OkHttp/Darwin 平台 HTTP client adapter，保持 TLS 默认校验。
 - 当前 Provider 适配只覆盖通用 Chat Completions 起步面；图片仅接受已物化的 HTTP(S)/data URL，文档/音频/视频需要后续平台 adapter，未连接 UI、Keychain、会话数据库或真实 API，也没有宣称 DeepSeek/Ollama 等通过验收。
 - 增加分支、JSON round-trip、SSE、请求编码和 MockEngine 流式测试；Apple 手动 workflow 将先运行 `:shared-core:iosSimulatorArm64Test`，再链接 Release ARM64 Framework 并构建 App/IPA。该新链路尚待 CI 验证。
+
+## 2026-12-27 — 持久化聊天界面接入与 Run #27 修复
+
+- 基于 `bc38cde` 手动运行的 GitHub Actions [Run #27](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52038691996) 成功分配 ARM64 `xcode-27` Runner，主机/JDK 步骤通过；Gradle 在 `:shared-core:compileKotlinIosSimulatorArm64` 和 `:shared-core:compileKotlinIosArm64` 失败，Xcode/IPA 步骤未执行。首个错误是 Kotlin/Native commonMain 上 `HashMap.toSortedMap()` 不可用，其余为连锁推断错误；已替换为 `toList().sortedBy`。
+- 新聊天 CMP 入口接入 Provider profile 编辑、多 profile 选择、Keychain 凭据、真实 OpenAI Compatible SSE 发送/停止/重新生成，以及 app-private 会话 JSON 快照。Profile 元数据进 UserDefaults，密钥单独走 Keychain；会话快照读取失败时禁止发送，避免覆盖损坏文件。新增 repository round-trip 测试。
+- 以上新界面和 Swift adapters 尚未通过云端编译；没有真实 API 密钥，真实服务请求/流式行为和 iPad 交互仍未验收。当前仅实现 OpenAI Compatible wire format，原版 Provider 协议、BetterText、完整会话列表/数据库与 CRUD 仍待迁移；该切片不代表完整聊天产品完成。

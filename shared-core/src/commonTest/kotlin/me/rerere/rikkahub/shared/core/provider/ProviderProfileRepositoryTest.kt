@@ -1,0 +1,31 @@
+package me.rerere.rikkahub.shared.core.provider
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ProviderProfileRepositoryTest {
+    @Test
+    fun storesMultipleProfilesAndActiveSelectionWithoutCredentials() {
+        var raw: String? = null
+        val repository = ProviderProfileRepository(object : ProviderProfileStore {
+            override fun read(): String? = raw
+
+            override fun write(serializedCatalog: String): Boolean {
+                raw = serializedCatalog
+                return true
+            }
+        })
+        val catalog = ProviderProfileCatalog(
+            profiles = listOf(
+                OpenAiCompatibleProfile("remote", "Remote", "https://api.example.test/v1", "example-chat"),
+                OpenAiCompatibleProfile("local", "Local", "http://192.168.1.8:11434/v1", "qwen3"),
+            ),
+            activeProfileId = "local",
+        )
+
+        assertTrue(repository.save(catalog))
+        assertEquals(catalog, repository.load())
+        assertEquals(false, raw.orEmpty().contains("apiKey"))
+    }
+}

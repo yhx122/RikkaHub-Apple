@@ -4,8 +4,8 @@
 
 | 功能组 | 范围 | 源码线索 | 当前移植状态 |
 |---|---|---|---|
-| 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 部分实现：共享会话协调器包含发送、重新生成、停止、消息分支、SSE 和 OpenAI Compatible 流；新代码待 CI，未接 UI/DB，也无真机 API 验收 |
-| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | 部分实现：一个 OpenAI Chat Completions 适配器和 Apple Keychain adapter 源码已加入；待 CI；其他 Provider、OAuth、Provider/model CRUD 和真实服务均未验证 |
+| 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 部分实现：CMP 聊天输入/消息页已连接共享会话、停止和重新生成；OpenAI Compatible SSE、推理、用量与分支模型已实现；会话 JSON 快照写入 app 私有目录的实现待 CI；尚无真实 API 或真机聊天验收 |
+| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | 部分实现：支持添加/选择多个 OpenAI Compatible profile，非秘密配置保存在 UserDefaults，密钥保存到 Keychain；Provider 发现、Anthropic/Gemini 原生协议、OAuth 和真实服务仍未移植/验证 |
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 尚未移植 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 尚未移植 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 尚未移植 |

@@ -140,7 +140,7 @@ class StreamingChatSession(
             errorMessage = "Provider request failed. Check the connection and provider settings."
         } finally {
             val finishedAt = nowMillis()
-            val toolParts = toolCalls.toSortedMap().map { (_, call) ->
+            val toolParts = toolCalls.toList().sortedBy { (index, _) -> index }.map { (_, call) ->
                 ChatPart.Tool(
                     callId = call.callId ?: "",
                     name = call.name,
