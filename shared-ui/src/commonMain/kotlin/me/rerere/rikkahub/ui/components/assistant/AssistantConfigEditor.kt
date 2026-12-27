@@ -96,6 +96,14 @@ fun AssistantConfigEditor(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedTextField(
+            value = state.workspaceId,
+            onValueChange = { state = state.copy(workspaceId = it) },
+            label = { Text("Workspace ID（留空使用无工作区）") },
+            enabled = !saving,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
         ReasoningLevelPicker(
             level = state.reasoningLevel,
             enabled = !saving,

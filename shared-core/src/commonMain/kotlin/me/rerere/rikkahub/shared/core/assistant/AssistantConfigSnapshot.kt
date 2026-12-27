@@ -34,6 +34,7 @@ class AssistantConfigSnapshot private constructor(
             patch.systemPrompt.writeString("systemPrompt", this)
             patch.messageTemplate.writeString("messageTemplate", this)
             patch.chatModelId.writeNullableString("chatModelId", this)
+            patch.workspaceId.writeNullableString("workspaceId", this)
             patch.reasoningLevel.writeReasoningLevel("reasoningLevel", this)
             patch.temperature.writeNullableFloat("temperature", this)
             patch.topP.writeNullableFloat("topP", this)
@@ -94,6 +95,7 @@ data class AssistantPatch(
     val systemPrompt: PatchField<String> = PatchField.Unchanged,
     val messageTemplate: PatchField<String> = PatchField.Unchanged,
     val chatModelId: PatchField<String?> = PatchField.Unchanged,
+    val workspaceId: PatchField<String?> = PatchField.Unchanged,
     val reasoningLevel: PatchField<ReasoningLevel> = PatchField.Unchanged,
     val temperature: PatchField<Float?> = PatchField.Unchanged,
     val topP: PatchField<Float?> = PatchField.Unchanged,

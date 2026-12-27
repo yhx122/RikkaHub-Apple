@@ -13,12 +13,13 @@ import kotlin.test.assertNull
 class AssistantConfigEditorStateTest {
     @Test
     fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
-        val source = """{"assistant":{"name":"A","chatModelId":"model-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"enableTimeReminder":true,"timeReminderIntervalMinutes":25,"messageTemplate":"User: {{ message }}","temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
+        val source = """{"assistant":{"name":"A","chatModelId":"model-1","workspaceId":"workspace-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"enableTimeReminder":true,"timeReminderIntervalMinutes":25,"messageTemplate":"User: {{ message }}","temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
         val snapshot = AssistantConfigSnapshot.decode(source)
         val state = AssistantConfigEditorState.from(snapshot)
 
         assertEquals("A", state.name)
         assertEquals("model-1", state.chatModelId)
+        assertEquals("workspace-1", state.workspaceId)
         assertEquals(ReasoningLevel.HIGH, state.reasoningLevel)
         assertEquals(setOf("mcp-1"), state.mcpServers)
         assertEquals(listOf("X-Tenant"), state.customHeaders.map { it.name })
@@ -31,6 +32,7 @@ class AssistantConfigEditorStateTest {
 
         val edited = state.copy(
             chatModelId = "model-3",
+            workspaceId = "workspace-2",
             reasoningLevel = ReasoningLevel.MEDIUM,
             maxTokens = "1200",
             mcpServers = setOf("mcp-2"),
@@ -44,6 +46,7 @@ class AssistantConfigEditorStateTest {
         val assistant = result["assistant"]!!.jsonObject
 
         assertEquals("model-3", assistant["chatModelId"]!!.jsonPrimitive.content)
+        assertEquals("workspace-2", assistant["workspaceId"]!!.jsonPrimitive.content)
         assertEquals("medium", assistant["reasoningLevel"]!!.jsonPrimitive.content)
         assertEquals("false", assistant["enableRecentChatsReference"]!!.jsonPrimitive.content)
         assertEquals("false", assistant["allowConversationSystemPrompt"]!!.jsonPrimitive.content)

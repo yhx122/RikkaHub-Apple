@@ -17,6 +17,7 @@ data class AssistantConfigEditorState(
     val systemPrompt: String = "",
     val messageTemplate: String = "{{ message }}",
     val chatModelId: String = "",
+    val workspaceId: String = "",
     val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     val temperature: String = "",
     val topP: String = "",
@@ -49,6 +50,7 @@ data class AssistantConfigEditorState(
             systemPrompt = PatchField.Set(systemPrompt),
             messageTemplate = PatchField.Set(messageTemplate),
             chatModelId = PatchField.Set(chatModelId.trim().ifBlank { null }),
+            workspaceId = PatchField.Set(workspaceId.trim().ifBlank { null }),
             reasoningLevel = PatchField.Set(reasoningLevel),
             temperature = PatchField.Set(parsedTemperature),
             topP = PatchField.Set(parsedTopP),
@@ -80,6 +82,7 @@ data class AssistantConfigEditorState(
                 systemPrompt = assistant.string("systemPrompt").orEmpty(),
                 messageTemplate = assistant.string("messageTemplate") ?: "{{ message }}",
                 chatModelId = assistant.string("chatModelId").orEmpty(),
+                workspaceId = assistant.string("workspaceId").orEmpty(),
                 reasoningLevel = assistant.string("reasoningLevel")?.let { value ->
                     ReasoningLevel.entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: ReasoningLevel.AUTO
                 } ?: ReasoningLevel.AUTO,
