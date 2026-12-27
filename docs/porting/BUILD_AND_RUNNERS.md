@@ -152,3 +152,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 - 当前集成 common JVM suite：141 tests，0 failures、0 errors、0 skipped，BUILD SUCCESSFUL。新增 pin/unpin 状态不变式、Android URI decode 边界和 document local resolver 的 OpenAI/Anthropic/Gemini 请求序列化。
 - 该结果运行时尚未包含之后的 Compose history VoiceOver layout、platform resolver/Root injection 和 iOS Native store/SHA 修复验证；下一次 ARM64 `macos-26` dispatch 应覆盖这些改动。
+
+## 2026-12-27 — ARM64 集成 run #36
+
+- `c58a5f1` 已推送到 `origin/main`；唯一一次新派发的 #36（`52083856742`）使用免费 `macos-26` ARM64 runner，检查时已从 queued 转为 in progress。源码固定在 `c58a5f1`；不会覆盖后续本地提交。
+- 后续提交 `7cfbbba`, `7526090`, `688c994`, `07269db`, `6b76b1a` 与当前 iPad sidebar 改动尚未进入该 run。
+- 本地 shared JVM suite 当前无法执行：默认 Gradle user home 的 wrapper lock 位于沙箱只读路径；改到仓库 `.gradle` 后成功启动 Gradle 9.6.0，但唯一可用 JVM 是 JDK 27，构建脚本报 `Unsupported class file major version 71`。不是 Kotlin 源码编译错误。之前记录的 141 tests 是旧源码、JDK 21 下的通过结果，不代表本批新增测试。
+- 无付费 Runner 或服务启用。等待 #36 完成后，从首个真实错误修复；本批后续 Native/Compose 改动在整合后再用一个 coherent free ARM64 run 验证。

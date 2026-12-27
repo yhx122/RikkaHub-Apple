@@ -146,6 +146,24 @@ fun RikkaHubAppleRoot(
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
         runCatching { conversationRepository.save(next) }.getOrDefault(false)
     }
+    val commitLibrary: (ConversationLibrary) -> Unit = { next ->
+        if (!saving && !session.snapshot.value.isGenerating && library === base) {
+            saving = true
+            scope.launch {
+                try {
+                    writer.withLock {
+                        persistenceFailed = !persist(next)
+                        if (!persistenceFailed) {
+                            library = next
+                            historyOpen = false
+                        }
+                    }
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
     LaunchedEffect(session, conversationRepository) {
         if (conversationLoad.isSuccess) {
             // StateFlow conflates deltas during a write. Never cancel a running file replacement.
@@ -181,32 +199,42 @@ fun RikkaHubAppleRoot(
             val current = remember(base, snapshot.conversation, library.active.draftText) {
                 base.update(snapshot.conversation.copy(draftText = library.active.draftText))
             }
-            ConversationHistory(current, saving, persistenceFailed, dismiss = { historyOpen = false }) { next ->
-                if (!saving && !session.snapshot.value.isGenerating && library === base) {
-                    saving = true
-                    scope.launch {
-                        try {
-                            writer.withLock {
-                                persistenceFailed = !persist(next)
-                                if (!persistenceFailed) {
-                                    library = next
-                                    historyOpen = false
-                                }
-                            }
-                        } finally {
-                            saving = false
-                        }
-                    }
-                }
-            }
+            ConversationHistory(current, saving, persistenceFailed, dismiss = { historyOpen = false }, commit = commitLibrary)
         }
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
                 val wide = maxWidth >= 840.dp
                 if (wide) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxSize()) {
+                        if (maxWidth >= 1100.dp) {
+                            Column(Modifier.width(250.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("会话", style = MaterialTheme.typography.titleLarge)
+                                Button(
+                                    enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                                    onClick = {
+                                        val active = library.active
+                                        val fresh = ChatConversation(
+                                            id = Uuid.random().toString(),
+                                            assistantId = active.assistantId,
+                                            createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                                            config = active.config,
+                                        )
+                                        commitLibrary(library.create(fresh))
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("新建会话") }
+                                ConversationHistoryList(
+                                    conversations = library.conversations,
+                                    selectedId = library.activeId,
+                                    enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                                    onSelect = { chat -> if (chat.id != library.activeId) commitLibrary(library.select(chat.id)) },
+                                    onPinnedChange = { chat, pinned -> commitLibrary(library.setPinned(chat.id, pinned)) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                         Column(
-                            Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                            Modifier.width(if (maxWidth >= 1100.dp) 300.dp else 340.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Header(

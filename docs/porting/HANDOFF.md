@@ -162,3 +162,12 @@
 - 文档 common resolver 已将 UTF-8 文本附件以带文件名标记送到 OpenAI/Anthropic/Gemini，执行 MIME、严格 UTF-8 和大小校验。原版 PDF/DOCX/PPTX/EPUB parser 尚未移植。
 - shared-ui 历史列表已接入会话弹窗，保留搜索、pin/unpin、rename/delete，并暴露 VoiceOver 选中/操作语义；Compose 目标编译待 CI。
 - 仓库仍为 private：已知历史试用密钥没有服务方撤销/确认路径，61 项视觉资源许可与署名仍未核实。只记录这两个已知公开条件阻塞，没有重复做全仓审计；解除阻塞后按授权公开。
+
+## 2026-12-27 — ARM64 集成验证与持续开发
+
+- 已将 `c58a5f1` 推送到 `origin/main`；随后免费 `macos-26` ARM64 workflow #36（run `52083856742`，job `161046660537`）手动派发一次，当前已从 queued 转为 in progress。#36 的源码仍是 `c58a5f1`，不含本批后续提交。
+- #36 前已提交：`7cfbbba` 修复 capsule 未知 conversation 字段导出污染；`7526090` 接通 Apple `rikkahub://oauth/callback` one-shot 交付；`688c994` 建立结构化文档的真实 parser adapter 边界；`07269db` 校验 Provider custom HTTP header；`6b76b1a` 增加 search/scrape shared protocol boundary。各提交 `git diff --check` 通过。
+- 当前仅确实实现到：文档 parser 抽象和错误边界已实现，PDF/DOCX/PPTX/EPUB 的提取 parser 尚无已验证实现；search/scrape common protocol 已实现，Apple/跨平台真实 SearchService adapter 尚未实现；OAuth URL callback 到 one-shot pending session 已接线，完整 Provider 登录 UI/服务配置仍待接。
+- 本轮 UI 新改动：iPad 宽屏加入常驻会话 rail，支持搜索、切换、置顶、新建，并复用会话库持久化提交。尚未纳入 #36，等待下个构建批次验证。
+- 当前 Windows 环境没有可用 JDK 21；仅发现 JDK 27，而 Gradle 9.6 build script 以 `Unsupported class file major version 71` 失败。wrapper 缓存已复制到仓库可写 `.gradle` 以解决沙箱锁权限，但该 JDK 不能替代所需 JVM lane。以 CI #36 作为 native/CMP 验证，不能把 JVM 测试标成通过。
+- 仓库仍保持 private：已知历史试用 key 缺少撤销/服务方确认路径，61 项视觉资源许可/署名仍未核实；无需重复全面审计，解除这两个已知公开阻塞后按授权公开。
