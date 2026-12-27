@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +53,7 @@ import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
 import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
@@ -61,6 +63,8 @@ import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTION
 import me.rerere.rikkahub.ui.components.richtext.markdownTableSource
 import me.rerere.rikkahub.ui.components.richtext.markdownTableCopyLabel
+import me.rerere.rikkahub.ui.components.richtext.markdownTaskCheckboxState
+import me.rerere.rikkahub.ui.components.richtext.taskCheckboxStateDescription
 import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
@@ -243,6 +247,23 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                             node = model.node,
                             style = codeStyle,
                             showHeader = true,
+                        )
+                    }
+                },
+                checkbox = { model ->
+                    MarkdownCheckBox(
+                        content = model.content,
+                        node = model.node,
+                        style = model.typography.text,
+                    ) { checked, modifier ->
+                        val sourceState = markdownTaskCheckboxState(model.content, model.node) ?: checked
+                        Checkbox(
+                            checked = sourceState,
+                            onCheckedChange = null,
+                            enabled = false,
+                            modifier = modifier.semantics {
+                                stateDescription = taskCheckboxStateDescription(sourceState)
+                            },
                         )
                     }
                 },
