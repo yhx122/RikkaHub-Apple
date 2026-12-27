@@ -18,6 +18,14 @@ import kotlin.test.assertTrue
 
 class OpenAiCompatibleModelDiscoveryTest {
     @Test
+    fun openAiDiscoveryTreatsMissingDataAsEmptyLikeAndroid() = runTest {
+        val client = HttpClient(MockEngine { respond("{}") })
+        try {
+            assertTrue(OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(profile()).isEmpty())
+        } finally { client.close() }
+    }
+
+    @Test
     fun rejectedValidOAuthTokenRefreshesAndRetriesModelDiscovery() = runTest {
         val profile = profile().copy(
             baseUrl = "https://example.test/v1",

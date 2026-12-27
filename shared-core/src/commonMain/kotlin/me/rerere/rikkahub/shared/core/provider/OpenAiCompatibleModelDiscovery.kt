@@ -70,7 +70,10 @@ class OpenAiCompatibleModelDiscovery(
             cursor = try {
                 val root = json.parseToJsonElement(body).jsonObject
                 val gemini = profile.protocol == ProviderProtocol.GEMINI
-                root.getValue(if (gemini) "models" else "data").jsonArray.forEach { entry ->
+                val entries = root[if (gemini) "models" else "data"]?.jsonArray
+                    ?: if (profile.protocol == ProviderProtocol.OPENAI) return emptyList()
+                    else throw IllegalArgumentException("Model list is missing")
+                entries.forEach { entry ->
                     val item = entry.jsonObject
                     if (gemini && item["supportedGenerationMethods"]?.jsonArray?.any {
                             it.jsonPrimitive.content == "generateContent"
