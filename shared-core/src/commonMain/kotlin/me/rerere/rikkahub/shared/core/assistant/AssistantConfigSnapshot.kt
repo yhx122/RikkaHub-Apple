@@ -41,6 +41,7 @@ class AssistantConfigSnapshot private constructor(
             patch.autoConsolidateMemory.writeBoolean("autoConsolidateMemory", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
+            patch.customHeaders.writeCustomHeaders("customHeaders", this)
             patch.enabledSkills.writeStringSet("enabledSkills", this)
         },
     )
@@ -94,8 +95,11 @@ data class AssistantPatch(
     val autoConsolidateMemory: PatchField<Boolean> = PatchField.Unchanged,
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
+    val customHeaders: PatchField<List<AssistantCustomHeader>> = PatchField.Unchanged,
     val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
 )
+
+data class AssistantCustomHeader(val name: String, val value: String)
 
 data class ConversationConfigPatch(
     val chatModelId: PatchField<String?> = PatchField.Unchanged,
@@ -133,4 +137,18 @@ private fun PatchField<String?>.writeNullableString(key: String, target: kotlinx
 
 private fun PatchField<Set<String>>.writeStringSet(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
     if (this is PatchField.Set) target.put(key, buildJsonArray { value.forEach { add(JsonPrimitive(it)) } })
+}
+
+private fun PatchField<List<AssistantCustomHeader>>.writeCustomHeaders(
+    key: String,
+    target: kotlinx.serialization.json.JsonObjectBuilder,
+) {
+    if (this is PatchField.Set) target.put(key, buildJsonArray {
+        value.forEach { header ->
+            add(buildJsonObject {
+                put("name", header.name)
+                put("value", header.value)
+            })
+        }
+    })
 }

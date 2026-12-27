@@ -67,6 +67,7 @@ class AssistantConfigSnapshotTest {
                 temperature = PatchField.Set(null),
                 reasoningLevel = PatchField.Set(ReasoningLevel.HIGH),
                 mcpServers = PatchField.Set(setOf("mcp-a", "mcp-b")),
+                customHeaders = PatchField.Set(listOf(AssistantCustomHeader("X-Tenant", "tenant-1"))),
             ),
         )
         val configPatched = assistantPatched.withConversationConfigPatch(
@@ -80,6 +81,8 @@ class AssistantConfigSnapshotTest {
             setOf("mcp-a", "mcp-b"),
             result["assistant"]!!.jsonObject["mcpServers"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet(),
         )
+        assertEquals("X-Tenant", result["assistant"]!!.jsonObject["customHeaders"]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("tenant-1", result["assistant"]!!.jsonObject["customHeaders"]!!.jsonArray.single().jsonObject["value"]!!.jsonPrimitive.content)
         assertEquals("null", result["assistant"]!!.jsonObject["temperature"].toString())
         assertEquals("true", result["assistant"]!!.jsonObject["futureAssistantField"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
         assertEquals("medium", result["conversationConfig"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)
