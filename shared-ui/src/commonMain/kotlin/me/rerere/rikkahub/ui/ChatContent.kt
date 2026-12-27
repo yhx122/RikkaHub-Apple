@@ -1,6 +1,5 @@
 package me.rerere.rikkahub.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,7 +8,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -17,31 +15,11 @@ import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.security.CredentialVault
-import me.rerere.rikkahub.ui.components.richtext.MarkdownStreamSegment
-import me.rerere.rikkahub.ui.components.richtext.segmentStreamingMarkdownCode
 
 @Composable
 internal fun StreamingMessageText(text: String) {
-    val segments = remember(text) { segmentStreamingMarkdownCode(text) }
     SelectionContainer {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            segments.forEach { segment ->
-                when (segment) {
-                    is MarkdownStreamSegment.Text -> Text(segment.content)
-                    is MarkdownStreamSegment.Code -> Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(segment.language ?: "代码", style = MaterialTheme.typography.labelSmall)
-                            Text(segment.content, modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                fontFamily = FontFamily.Monospace, softWrap = false)
-                        }
-                    }
-                }
-            }
-        }
+        ChatMarkdown(content = text)
     }
 }
 

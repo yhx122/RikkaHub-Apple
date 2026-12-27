@@ -48,6 +48,10 @@ kotlin {
             // Use CMP's KMP publication; AndroidX's direct 1.5.0 coordinate has only an Android variant.
             implementation(libs.compose.material3)
             implementation(compose.ui)
+            // BetterText is Android-only; use its verified Compose Multiplatform counterpart here.
+            implementation("com.mikepenz:multiplatform-markdown-renderer:0.43.0")
+            implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.43.0")
+            implementation("com.mikepenz:multiplatform-markdown-renderer-code:0.43.0")
         }
     }
 }
