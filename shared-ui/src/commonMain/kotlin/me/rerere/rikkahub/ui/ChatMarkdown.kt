@@ -52,9 +52,11 @@ import me.rerere.rikkahub.ui.components.richtext.MARKDOWN_TABLE_SCROLL_DESCRIPTI
 import me.rerere.rikkahub.ui.components.richtext.GfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyLabel
 import me.rerere.rikkahub.ui.components.richtext.codeBlockClipboardText
+import me.rerere.rikkahub.ui.components.richtext.codeBlockCopyAccessibilityDescription
 import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
+import me.rerere.rikkahub.ui.components.richtext.markdownCodeBlockLanguage
 import me.rerere.rikkahub.ui.components.richtext.CitationDecoration
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import ru.wertik.orcex.layout.MathLayoutEngine
@@ -178,7 +180,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
             }),
             components = markdownComponents(
                 codeBlock = { model ->
-                    CopyableMarkdownCode(content = model.content) {
+                    CopyableMarkdownCode(content = model.content, language = markdownCodeBlockLanguage(model.content, model.node)) {
                         MarkdownHighlightedCodeBlock(
                             content = model.content,
                             node = model.node,
@@ -188,7 +190,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     }
                 },
                 codeFence = { model ->
-                    CopyableMarkdownCode(content = model.content) {
+                    CopyableMarkdownCode(content = model.content, language = markdownCodeBlockLanguage(model.content, model.node)) {
                         MarkdownHighlightedCodeFence(
                             content = model.content,
                             node = model.node,
@@ -257,7 +259,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
 }
 
 @Composable
-private fun CopyableMarkdownCode(content: String, renderedCode: @Composable () -> Unit) {
+private fun CopyableMarkdownCode(content: String, language: String?, renderedCode: @Composable () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember(content) { mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
@@ -271,7 +273,7 @@ private fun CopyableMarkdownCode(content: String, renderedCode: @Composable () -
                     copied = true
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = codeBlockCopyLabel(copied)
+                    contentDescription = codeBlockCopyAccessibilityDescription(language, copied)
                     if (copied) stateDescription = "代码已复制到剪贴板"
                 },
             ) { Text(codeBlockCopyLabel(copied)) }
