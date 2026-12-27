@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -500,6 +501,7 @@ private fun ProviderPanel(
     var oauthResources by remember(selected?.id) { mutableStateOf(selected?.oauth?.resources?.joinToString(", ").orEmpty()) }
     var oauthClientSecret by remember(selected?.id) { mutableStateOf("") }
     var oauthPending by remember(selected?.id) { mutableStateOf(false) }
+    var confirmDisconnectOAuth by remember(selected?.id) { mutableStateOf(false) }
     var configuredOAuthSecret by remember(selected?.id) {
         mutableStateOf(selected?.let { vault.getSecret(it.id, "oauthClientSecret") != null } == true)
     }
@@ -849,10 +851,37 @@ private fun ProviderPanel(
                             },
                         ) { Text("删除 OAuth 客户端密钥") }
                     }
+                    if (selected?.oauth != null) {
+                        TextButton(
+                            enabled = interactionEnabled && !oauthPending,
+                            onClick = { confirmDisconnectOAuth = true },
+                        ) { Text("断开 OAuth 授权") }
+                    }
                 }
                 status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             }
         }
+    }
+    val profileForDisconnect = selected
+    if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDisconnectOAuth = false },
+            title = { Text("断开 OAuth 授权？") },
+            text = { Text("将从 Keychain 删除此 Provider 的 access、refresh 和 ID token 等令牌。OAuth 端点、客户端配置和客户端密钥会保留；此操作无法撤销。") },
+            confirmButton = {
+                Button(enabled = interactionEnabled, onClick = {
+                    confirmDisconnectOAuth = false
+                    status = if (OAuthCredentialVaultStore(vault).clear(profileForDisconnect.id)) {
+                        "OAuth 令牌已从 Keychain 清除；Provider 配置已保留。"
+                    } else {
+                        "OAuth 令牌清理失败；原令牌已回滚。"
+                    }
+                }) { Text("清除令牌") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDisconnectOAuth = false }) { Text("取消") }
+            },
+        )
     }
 }
 
