@@ -48,6 +48,8 @@ kotlin {
             implementation(compose.runtime)
             implementation(compose.animation)
             implementation(compose.foundation)
+            implementation(libs.coil.compose)
+            implementation("io.coil-kt.coil3:coil-network-ktor3:${libs.versions.coil.get()}")
             // Use CMP's KMP publication; AndroidX's direct 1.5.0 coordinate has only an Android variant.
             implementation(libs.compose.material3)
             implementation(compose.ui)
