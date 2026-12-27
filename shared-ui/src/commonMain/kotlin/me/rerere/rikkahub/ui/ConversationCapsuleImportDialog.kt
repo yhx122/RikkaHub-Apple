@@ -142,6 +142,17 @@ internal fun ConversationCapsuleImportDialog(
         } catch (cancelled: CancellationException) {
             rollbackCapsuleReviewFiles(parsed.mapNotNull { it.stagedFiles })
             throw cancelled
+        } catch (_: Exception) {
+            val cleanupFailed = rollbackCapsuleReviewFiles(parsed.mapNotNull { it.stagedFiles })
+            reviewItems.clear()
+            selectedKeys = emptySet()
+            pickedArchives = emptyList()
+            status = if (cleanupFailed) {
+                "归档预览失败，且部分暂存附件清理失败；重启后会清理遗留数据。请重新选择归档。"
+            } else {
+                "归档预览失败，暂存附件已清理。请重新选择归档后重试。"
+            }
+            statusIsError = true
         } finally {
             loading = false
         }
