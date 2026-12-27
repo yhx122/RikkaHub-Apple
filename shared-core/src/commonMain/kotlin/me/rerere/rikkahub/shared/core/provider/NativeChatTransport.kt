@@ -85,6 +85,7 @@ class NativeChatTransport(
             var cachedInputTokens = 0
             val anthropicToolIndices = mutableSetOf<Int>()
             val anthropicToolArgumentIndices = mutableSetOf<Int>()
+            var geminiToolSequence = 0
             suspend fun decode(data: String, eventName: String? = null) {
                 if (data == "[DONE]") {
                     if (!finished) send(ChatStreamEvent.Finished(null))
@@ -164,7 +165,10 @@ class NativeChatTransport(
                                 } ?: "{}"
                                 send(ChatStreamEvent.ToolCallDelta(
                                     index = index,
-                                    callId = function.str("id"),
+                                    // Gemini permits functionCall.id to be omitted. Android keeps
+                                    // these calls addressable by synthesizing an ID from responseId.
+                                    callId = function.str("id")?.takeIf(String::isNotBlank)
+                                        ?: "${root.str("responseId") ?: "gemini"}:tool-${++geminiToolSequence}",
                                     name = name,
                                     arguments = arguments,
                                 ))

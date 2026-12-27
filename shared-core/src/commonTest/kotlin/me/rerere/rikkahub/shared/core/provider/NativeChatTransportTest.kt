@@ -267,6 +267,25 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun geminiSynthesizesDistinctIdsWhenFunctionCallIdsAreOmitted() = runTest {
+        val sse = "data: {\"responseId\":\"resp-1\",\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"lookup\",\"args\":{}}},{\"functionCall\":{\"name\":\"lookup\",\"args\":{}}}]},\"finishReason\":\"STOP\"}]}\n\n"
+        val client = HttpClient(MockEngine {
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val calls = NativeChatTransport(
+                client,
+                Vault,
+                profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com"),
+            ).stream(conversation(), messages()).toList().filterIsInstance<ChatStreamEvent.ToolCallDelta>()
+
+            assertEquals(2, calls.size)
+            assertEquals(listOf("resp-1:tool-1", "resp-1:tool-2"), calls.map { it.callId })
+            assertTrue(calls.all { it.name == "lookup" })
+        } finally { client.close() }
+    }
+
+    @Test
     fun invalidToolSchemaFailsBeforeSendingRequestWithoutEchoingSchema() = runTest {
         var requestCount = 0
         val secretSchemaText = "private schema detail"
