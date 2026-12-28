@@ -1187,6 +1187,7 @@ private fun MessageCard(
                     )
                 }
             }
+            ChatMessageInitialLoading(message, snapshot.isGenerating)
             if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT) {
                 val speechText = message.parts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }.trim()
                 if (speechText.isNotEmpty()) AssistantMessageSpeechAction(speechText)

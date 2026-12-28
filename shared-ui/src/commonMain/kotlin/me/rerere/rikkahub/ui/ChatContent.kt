@@ -23,11 +23,28 @@ import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
 import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
 import me.rerere.rikkahub.ui.components.chat.shareableMessageText
+import me.rerere.rikkahub.ui.components.chat.shouldShowInitialAssistantLoading
 
 @Composable
 internal fun StreamingMessageText(text: String, latexRenderingEnabled: Boolean = true) {
     SelectionContainer {
         ChatMarkdown(content = text, enableLatexRendering = latexRenderingEnabled)
+    }
+}
+
+@Composable
+internal fun ChatMessageInitialLoading(message: ChatMessage, isGenerating: Boolean) {
+    if (!shouldShowInitialAssistantLoading(message.role, isGenerating, message.parts.size)) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        modifier = Modifier.semantics {
+            contentDescription = "正在等待助手回复"
+            liveRegion = LiveRegionMode.Polite
+        },
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+        Text("等待助手回复…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
