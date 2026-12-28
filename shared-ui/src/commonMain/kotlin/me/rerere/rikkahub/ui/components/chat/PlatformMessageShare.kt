@@ -12,7 +12,5 @@ fun interface MessageShareLauncher {
 @Composable
 expect fun rememberPlatformMessageShareLauncher(): MessageShareLauncher
 
-internal fun shareableMessageText(text: String): String? = text.takeIf(String::isNotBlank)
-
 internal fun shareableMessageText(message: ChatMessage): String? =
     shareableMessageText(message.copyTextForClipboard())

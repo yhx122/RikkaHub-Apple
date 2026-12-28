@@ -23,7 +23,7 @@ sourceSets {
                 '**/AssistantConfigEditor.kt',
                 '**/AssistantProfilesPanel.kt', '**/PlatformAssistantProfileStore.kt',
                 '**/FunctionToolApprovalCard.kt', '**/MessageBranchControls.kt',
-                '**/ProviderModelDiscoveryPanel.kt'
+                '**/ProviderModelDiscoveryPanel.kt', '**/PlatformMessageShare.kt'
     }
     test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext',
