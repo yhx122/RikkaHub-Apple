@@ -7,9 +7,6 @@ fun interface PlatformCapsuleArchiveSaver {
     suspend fun save(suggestedFileName: String, archiveBytes: ByteArray)
 }
 
-/** A user canceled the system save destination picker. */
-class CapsuleArchiveSaveCancelledException : Exception("Archive save was cancelled")
-
 /** Remembers the platform implementation that presents an explicit user-selected save location. */
 @Composable
 expect fun rememberPlatformCapsuleArchiveSaver(): PlatformCapsuleArchiveSaver
