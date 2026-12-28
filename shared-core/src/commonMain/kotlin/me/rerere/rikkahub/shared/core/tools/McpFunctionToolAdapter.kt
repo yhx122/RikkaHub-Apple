@@ -45,8 +45,15 @@ class McpFunctionToolAdapter(
     private val authorization: McpToolAuthorization,
     private val json: Json = Json,
 ) {
-    suspend fun createRegistry(serverIds: List<String>): FunctionToolRegistry {
+    suspend fun createRegistry(serverIds: List<String>): FunctionToolRegistry =
+        FunctionToolRegistry(createTools(serverIds), json)
+
+    suspend fun createTools(
+        serverIds: List<String>,
+        reservedNames: Set<String> = emptySet(),
+    ): List<RegisteredFunctionTool> {
         val registered = mutableListOf<RegisteredFunctionTool>()
+        val usedNames = reservedNames.toMutableSet()
         serverIds.distinct().forEach { serverId ->
             require(serverId.isNotBlank()) { "MCP server ID is required" }
             session.listTools(serverId).filter(McpRemoteTool::enabled).forEach remoteTool@{ remote ->
@@ -54,7 +61,10 @@ class McpFunctionToolAdapter(
                 val sourceSchema = runCatching { json.parseToJsonElement(remote.inputSchemaJson).jsonObject }
                     .getOrNull() ?: return@remoteTool
                 val schema = inlineMcpSchema(sourceSchema)
-                val alias = "mcp_${registered.size}"
+                var aliasIndex = registered.size
+                var alias = "mcp_$aliasIndex"
+                while (alias in usedNames) alias = "mcp_${++aliasIndex}"
+                usedNames += alias
                 registered += RegisteredFunctionTool(
                     definition = OpenAiToolDefinition(alias, remote.description, json.encodeToString(JsonObject.serializer(), schema)),
                 ) { arguments ->
@@ -82,7 +92,7 @@ class McpFunctionToolAdapter(
                 }
             }
         }
-        return FunctionToolRegistry(registered, json)
+        return registered
     }
 }
 
