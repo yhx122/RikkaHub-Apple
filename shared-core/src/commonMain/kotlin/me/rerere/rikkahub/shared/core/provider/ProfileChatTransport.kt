@@ -52,7 +52,7 @@ class ProfileChatTransport(
                 oauthAccessToken = token,
                 imageResolver = imageResolver,
                 documentResolver = documentResolver,
-                customBody = conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+                customBody = mergeCustomRequestBody(conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()), profile.customBody),
             ).stream(conversation, messages)
             ProviderProtocol.OPENAI -> openAi.stream(
                 OpenAiCompatibleRequest(
@@ -69,7 +69,7 @@ class ProfileChatTransport(
                     headers = profile.customHeaderNames.mapNotNull { name ->
                         vault.getSecret(profile.id, "header:$name")?.let { name to it }
                     }.toMap(),
-                    customBody = conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+                    customBody = mergeCustomRequestBody(conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()), profile.customBody),
                 ),
             )
         }

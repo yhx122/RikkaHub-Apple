@@ -5,6 +5,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
+import kotlinx.serialization.json.JsonObject
 
 /** Non-secret provider setup. Credentials are held by [me.rerere.rikkahub.shared.core.security.CredentialVault]. */
 @Serializable
@@ -31,6 +32,8 @@ data class OpenAiCompatibleProfile(
     val customHeaderNames: List<String> = emptyList(),
     val protocol: ProviderProtocol = ProviderProtocol.OPENAI,
     val oauth: OAuthClientConfig? = null,
+    /** Model-level Android customBodies, applied after assistant customBodies. */
+    val customBody: JsonObject = JsonObject(emptyMap()),
 )
 
 @Serializable

@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
@@ -491,6 +493,7 @@ private fun ProviderPanel(
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
+    var customBodyJson by remember(selected?.id) { mutableStateOf(selected?.customBody?.toString() ?: "{}") }
     val modelDiscovery = remember(client, vault) { OpenAiCompatibleModelDiscovery(client, vault) }
     var customHeaders by remember(selected?.id) {
         mutableStateOf(
@@ -570,6 +573,14 @@ private fun ProviderPanel(
                     supportingText = { Text("HTTPS 或你自行配置的局域网 HTTP 服务") }, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(modelId, { modelId = it }, label = { Text("模型 ID") }, singleLine = true, enabled = interactionEnabled && !loadFailed, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    customBodyJson, { customBodyJson = it },
+                    label = { Text("模型自定义请求体（JSON 对象）") },
+                    supportingText = { Text("与助手设置递归合并；同名字段以模型值为准。") },
+                    enabled = interactionEnabled && !loadFailed,
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 if (selected != null) {
                     ProviderModelDiscoveryPanel(
                         profile = selected.copy(name = name, baseUrl = baseUrl, modelId = modelId, protocol = protocol),
@@ -719,6 +730,11 @@ private fun ProviderPanel(
                                 }
                                 is ProviderHeaderValidation.Valid -> validation.headers
                             }
+                            val parsedCustomBody = runCatching { Json.parseToJsonElement(customBodyJson).jsonObject }.getOrNull()
+                            if (parsedCustomBody == null) {
+                                status = "模型自定义请求体必须是有效的 JSON 对象。"
+                                return@Button
+                            }
                             val hasOAuthDraft = authorizationEndpoint.isNotBlank() || tokenEndpoint.isNotBlank() ||
                                 oauthClientId.isNotBlank() || oauthScope.isNotBlank() || oauthResources.isNotBlank() ||
                                 oauthClientSecret.isNotBlank() || selected?.oauth != null
@@ -761,6 +777,7 @@ private fun ProviderPanel(
                                 profiles = catalog.profiles.filterNot { it.id == id } +
                                     OpenAiCompatibleProfile(
                                         id, name.trim(), baseUrl.trim(), modelId.trim(), headerValues.names, protocol, oauth,
+                                        parsedCustomBody,
                                     ),
                                 activeProfileId = id,
                             )

@@ -179,6 +179,7 @@ class ProfileChatTransportTest {
             baseUrl = "https://api.anthropic.test",
             modelId = "claude-test",
             protocol = ProviderProtocol.ANTHROPIC,
+            customBody = kotlinx.serialization.json.Json.parseToJsonElement("""{"metadata":{"model":"custom","shared":"model"}}""").jsonObject,
         )
         val profileStore = MemoryProfileStore()
         val repository = ProviderProfileRepository(profileStore)
@@ -222,7 +223,7 @@ class ProfileChatTransportTest {
                         topP = 0.72,
                         maxTokens = 1200,
                         customBody = kotlinx.serialization.json.Json.parseToJsonElement(
-                            """{"metadata":{"client":"assistant"}}""",
+                            """{"metadata":{"client":"assistant","shared":"assistant"}}""",
                         ).jsonObject,
                     ),
                 ),
@@ -241,7 +242,9 @@ class ProfileChatTransportTest {
             assertTrue(requestBody.contains("\"temperature\":0.35"))
             assertTrue(requestBody.contains("\"top_p\":0.72"))
             assertTrue(requestBody.contains("\"max_tokens\":1200"))
-            assertTrue(requestBody.contains("\"metadata\":{\"client\":\"assistant\"}"))
+            assertTrue(requestBody.contains("\"client\":\"assistant\""))
+            assertTrue(requestBody.contains("\"model\":\"custom\""))
+            assertTrue(requestBody.contains("\"shared\":\"model\""))
             val snapshot = session.snapshot.value
             assertFalse(snapshot.isGenerating)
             assertNull(snapshot.errorMessage)
