@@ -1,7 +1,13 @@
 package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -13,17 +19,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription as setContentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 
@@ -35,6 +52,7 @@ fun ChatImagePreview(
     modifier: Modifier = Modifier,
 ) {
     var retryAttempt by remember(uri) { mutableIntStateOf(0) }
+    var fullScreen by remember(uri) { mutableStateOf(false) }
     if (!isSupportedChatImageUri(uri)) {
         ImagePreviewFailure(modifier, "不支持的图片地址")
         return
@@ -61,7 +79,84 @@ fun ChatImagePreview(
                     onRetry = { retryAttempt++ },
                 )
 
-                else -> SubcomposeAsyncImageContent()
+                else -> SubcomposeAsyncImageContent(
+                    modifier = Modifier.clickable(role = Role.Button, onClick = { fullScreen = true })
+                        .semantics { setContentDescription = contentDescription ?: "打开全屏图片预览" },
+                )
+            }
+        }
+    }
+    if (fullScreen) {
+        FullScreenChatImagePreview(
+            uri = uri,
+            contentDescription = contentDescription ?: "附件图片",
+            retryAttempt = retryAttempt,
+            onRetry = { retryAttempt++ },
+            onDismiss = { fullScreen = false },
+        )
+    }
+}
+
+@Composable
+private fun FullScreenChatImagePreview(
+    uri: String,
+    contentDescription: String,
+    retryAttempt: Int,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var scale by remember(uri) { mutableFloatStateOf(1f) }
+    var translation by remember(uri) { mutableStateOf(Offset.Zero) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val viewport = IntSize(constraints.maxWidth, constraints.maxHeight)
+                val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                    scale = (scale * zoomChange).coerceIn(1f, 6f)
+                    val maxX = viewport.width * (scale - 1f) / 2f
+                    val maxY = viewport.height * (scale - 1f) / 2f
+                    translation = if (scale <= 1f) Offset.Zero else Offset(
+                        x = (translation.x + panChange.x).coerceIn(-maxX, maxX),
+                        y = (translation.y + panChange.y).coerceIn(-maxY, maxY),
+                    )
+                }
+                key(retryAttempt) {
+                    SubcomposeAsyncImage(
+                        model = uri,
+                        contentDescription = contentDescription,
+                        modifier = Modifier.fillMaxSize()
+                            .pointerInput(uri) {
+                                detectTapGestures(onDoubleTap = {
+                                    scale = if (scale > 1f) 1f else 2.5f
+                                    translation = Offset.Zero
+                                })
+                            }
+                            .transformable(transformState)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = translation.x
+                                translationY = translation.y
+                            }
+                            .semantics { setContentDescription = "$contentDescription；双指缩放，拖动查看" },
+                        contentScale = ContentScale.Fit,
+                    ) {
+                        when (painter.state) {
+                            is coil3.compose.AsyncImagePainter.State.Loading -> Box(
+                                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                            ) { CircularProgressIndicator() }
+                            is coil3.compose.AsyncImagePainter.State.Error -> ImagePreviewFailure(
+                                Modifier.fillMaxSize(), "图片加载失败", onRetry,
+                            )
+                            else -> SubcomposeAsyncImageContent()
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                        .semantics { setContentDescription = "关闭图片预览" },
+                ) { Text("关闭") }
             }
         }
     }
