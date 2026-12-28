@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import me.rerere.rikkahub.shared.core.attachments.isSupportedChatImageUri
 
 /** Displays a local app-private image or an HTTP(S) image with real decode and failure states. */
 @Composable
@@ -161,11 +162,6 @@ private fun FullScreenChatImagePreview(
         }
     }
 }
-
-internal fun isSupportedChatImageUri(uri: String): Boolean =
-    uri.startsWith("file://", ignoreCase = true) ||
-        uri.startsWith("http://", ignoreCase = true) ||
-        uri.startsWith("https://", ignoreCase = true)
 
 @Composable
 private fun ImagePreviewFailure(modifier: Modifier, message: String, onRetry: (() -> Unit)? = null) {
