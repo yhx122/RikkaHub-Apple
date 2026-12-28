@@ -65,13 +65,19 @@ class McpChatToolRegistryFactoryTest {
         )
         val registry = McpChatToolRegistryFactory(adapter).createRegistry(catalog, setOf("server"))
 
-        val denied = registry.execute(ChatPart.Tool("denied", "mcp_0", "{}")) as ToolExecutionResult.Success
+        val deniedCall = ChatPart.Tool("denied", "mcp_0", "{}")
+        val deniedPlan = registry.prepare(deniedCall)
+        assertTrue(deniedPlan is ToolExecutionPlan.RequiresApproval)
+        assertTrue(registry.execute(deniedPlan) is ToolExecutionResult.AwaitingApproval)
+        assertEquals(0, remoteCalls)
+        val denied = registry.execute(deniedPlan, approved = true) as ToolExecutionResult.Success
         assertTrue(approvalRequested)
         assertTrue(denied.outputJson.contains("Tool permission was denied"))
         assertEquals(0, remoteCalls)
 
         approvalGranted = true
-        registry.execute(ChatPart.Tool("approved", "mcp_0", "{}"))
+        val approvedCall = ChatPart.Tool("approved", "mcp_0", "{}")
+        assertTrue(registry.execute(registry.prepare(approvedCall), approved = true) is ToolExecutionResult.Success)
         assertEquals(1, remoteCalls)
     }
 }
