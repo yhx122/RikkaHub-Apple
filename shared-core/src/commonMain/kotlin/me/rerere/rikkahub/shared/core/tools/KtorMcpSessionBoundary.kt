@@ -54,24 +54,35 @@ class KtorMcpSessionBoundary(
     private val mutex = Mutex()
 
     override suspend fun listTools(serverId: String): List<McpRemoteTool> = mutex.withLock {
-        val session = session(serverId)
-        val result = rpc(session, "tools/list", buildJsonObject {})
-        val tools = result["tools"] as? JsonArray ?: throw McpProtocolException("MCP tools/list response is invalid")
-        tools.mapNotNull { element ->
-            val item = element as? JsonObject ?: return@mapNotNull null
-            val name = item["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val schema = item["inputSchema"] as? JsonObject ?: buildJsonObject { put("type", "object") }
-            McpRemoteTool(name, item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), json.encodeToString(JsonObject.serializer(), schema))
+        val active = session(serverId)
+        try {
+            val result = rpc(active, "tools/list", buildJsonObject {})
+            val tools = result["tools"] as? JsonArray ?: throw McpProtocolException("MCP tools/list response is invalid")
+            tools.mapNotNull { element ->
+                val item = element as? JsonObject ?: return@mapNotNull null
+                val name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val schema = item["inputSchema"] as? JsonObject ?: buildJsonObject { put("type", "object") }
+                McpRemoteTool(name, item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), json.encodeToString(JsonObject.serializer(), schema))
+            }
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
         }
     }
 
     override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult = mutex.withLock {
         require(toolName.isNotBlank()) { "MCP tool name is required" }
-        val result = rpc(session(serverId), "tools/call", buildJsonObject {
-            put("name", toolName)
-            put("arguments", arguments)
-        })
-        McpRemoteToolResult((result["content"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty(), result["isError"] == JsonPrimitive(true))
+        val active = session(serverId)
+        try {
+            val result = rpc(active, "tools/call", buildJsonObject {
+                put("name", toolName)
+                put("arguments", arguments)
+            })
+            McpRemoteToolResult((result["content"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty(), result["isError"] == JsonPrimitive(true))
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
+        }
     }
 
     private suspend fun session(serverId: String): Session {

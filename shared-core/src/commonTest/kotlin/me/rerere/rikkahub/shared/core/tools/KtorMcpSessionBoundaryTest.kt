@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CancellationException
@@ -76,5 +77,30 @@ class KtorMcpSessionBoundaryTest {
         val cancelled = KtorMcpSessionBoundary(cancelClient, { McpHttpServer("https://mcp.test/rpc") })
         assertFailsWith<CancellationException> { cancelled.listTools("server-cancel") }
         cancelClient.close()
+    }
+
+    @Test
+    fun failedHttpSessionIsDiscardedAndMalformedToolNamesAreIgnored() = runTest {
+        var initializeCount = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializeCount++
+                    if (initializeCount == 1) respond("unauthorized", status = HttpStatusCode.Unauthorized)
+                    else respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                }
+                body.contains("notifications/initialized") -> respond("")
+                else -> respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"  "},{"name":"ok"}]}}""")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        assertFailsWith<McpProtocolException> { boundary.listTools("server-retry") }
+        val retried = boundary.listTools("server-retry")
+
+        assertEquals(2, initializeCount)
+        assertEquals(listOf("ok"), retried.map(McpRemoteTool::name))
+        client.close()
     }
 }
