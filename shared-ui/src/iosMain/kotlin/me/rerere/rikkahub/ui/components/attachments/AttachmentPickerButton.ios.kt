@@ -3,20 +3,42 @@
 package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resumeWithException
+import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
+import platform.Foundation.NSData
 import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSItemProvider
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.NSURL
+import platform.Foundation.dataWithBytes
+import platform.PhotosUI.PHPickerConfiguration
+import platform.PhotosUI.PHPickerFilter
+import platform.PhotosUI.PHPickerResult
+import platform.PhotosUI.PHPickerViewController
+import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
+import platform.UniformTypeIdentifiers.UTTypeImage
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
@@ -33,40 +55,95 @@ actual fun AttachmentPickerButton(
 ) {
     val callback by rememberUpdatedState(onAttachmentPicked)
     val errorCallback by rememberUpdatedState(onError)
+    val scope = rememberCoroutineScope()
     var activeDelegate by remember { mutableStateOf<PickerDelegate?>(null) }
-    Button(
-        enabled = enabled,
-        onClick = {
-            val presenter = topPresenter() ?: return@Button
-            val picker = UIDocumentPickerViewController(
-                forOpeningContentTypes = listOf(UTTypeItem),
-                asCopy = true,
-            )
-            picker.allowsMultipleSelection = true
-            val delegate = PickerDelegate(
-                onPicked = { urls ->
-                    var copiedCount = 0
-                    var failedCount = 0
-                    urls.forEach { url ->
-                        val copied = copyIntoPrivateStorage(url)
-                        if (copied == null) {
-                            failedCount++
-                        } else {
-                            copiedCount++
-                            callback(copied)
-                        }
+    var activePhotoDelegate by remember { mutableStateOf<PhotoPickerDelegate?>(null) }
+    var showPickerOptions by remember { mutableStateOf(false) }
+
+    Box(modifier) {
+        Button(enabled = enabled, onClick = { showPickerOptions = true }) { Text("添加附件") }
+        DropdownMenu(expanded = showPickerOptions, onDismissRequest = { showPickerOptions = false }) {
+            DropdownMenuItem(
+                text = { Text("从照片选择") },
+                onClick = {
+                    showPickerOptions = false
+                    val presenter = topPresenter() ?: run {
+                        errorCallback("照片选择器暂不可用，请关闭其他弹窗后重试。")
+                        return@DropdownMenuItem
                     }
-                    if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
+                    val configuration = PHPickerConfiguration()
+                    configuration.filter = PHPickerFilter.imagesFilter
+                    configuration.selectionLimit = 0
+                    val picker = PHPickerViewController(configuration = configuration)
+                    val delegate = PhotoPickerDelegate(
+                        onPicked = { providers ->
+                            scope.launch {
+                                var copiedCount = 0
+                                var failedCount = 0
+                                providers.forEach { provider ->
+                                    try {
+                                        val data = provider.loadImageData()
+                                        val attachment = withContext(Dispatchers.Default) {
+                                            copyPhotoDataIntoPrivateStorage(data)
+                                        }
+                                        if (attachment == null) {
+                                            failedCount++
+                                        } else {
+                                            copiedCount++
+                                            callback(attachment)
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        failedCount++
+                                    }
+                                }
+                                if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
+                            }
+                        },
+                        clear = { activePhotoDelegate = null },
+                    )
+                    activePhotoDelegate = delegate
+                    picker.delegate = delegate
+                    presenter.presentViewController(picker, animated = true, completion = null)
                 },
-                clear = { activeDelegate = null },
             )
-            activeDelegate = delegate
-            picker.delegate = delegate
-            presenter.presentViewController(picker, animated = true, completion = null)
-        },
-        modifier = modifier,
-    ) {
-        Text("添加文件")
+            DropdownMenuItem(
+                text = { Text("浏览文件") },
+                onClick = {
+                    showPickerOptions = false
+                    val presenter = topPresenter() ?: run {
+                        errorCallback("文件选择器暂不可用，请关闭其他弹窗后重试。")
+                        return@DropdownMenuItem
+                    }
+                    val picker = UIDocumentPickerViewController(
+                        forOpeningContentTypes = listOf(UTTypeItem),
+                        asCopy = true,
+                    )
+                    picker.allowsMultipleSelection = true
+                    val delegate = PickerDelegate(
+                        onPicked = { urls ->
+                            var copiedCount = 0
+                            var failedCount = 0
+                            urls.forEach { url ->
+                                val copied = copyIntoPrivateStorage(url)
+                                if (copied == null) {
+                                    failedCount++
+                                } else {
+                                    copiedCount++
+                                    callback(copied)
+                                }
+                            }
+                            if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
+                        },
+                        clear = { activeDelegate = null },
+                    )
+                    activeDelegate = delegate
+                    picker.delegate = delegate
+                    presenter.presentViewController(picker, animated = true, completion = null)
+                },
+            )
+        }
     }
 }
 
@@ -85,6 +162,26 @@ private class PickerDelegate(
 
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
         clear()
+    }
+}
+
+private class PhotoPickerDelegate(
+    private val onPicked: (List<NSItemProvider>) -> Unit,
+    private val clear: () -> Unit,
+) : NSObject(), PHPickerViewControllerDelegateProtocol {
+    override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
+        picker.dismissViewControllerAnimated(true, completion = null)
+        onPicked(didFinishPicking.mapNotNull { (it as? PHPickerResult)?.itemProvider })
+        clear()
+    }
+}
+
+private suspend fun NSItemProvider.loadImageData(): NSData = suspendCancellableCoroutine { continuation ->
+    loadDataRepresentationForTypeIdentifier(UTTypeImage.identifier) { data, error ->
+        if (continuation.isActive) {
+            if (data != null) continuation.resumeWith(Result.success(data))
+            else continuation.resumeWithException(IllegalStateException(error?.localizedDescription ?: "Photo data unavailable"))
+        }
     }
 }
 
@@ -130,6 +227,56 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
         if (startedAccess) source.stopAccessingSecurityScopedResource()
     }
 }.getOrNull()
+
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+private fun copyPhotoDataIntoPrivateStorage(data: NSData): PickedAttachment? = runCatching {
+    require(data.length in 1uL..MAX_PICKED_IMAGE_BYTES.toULong())
+    val bytes = ByteArray(data.length.toInt())
+    if (bytes.isNotEmpty()) bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+    val mimeType = StagedImageAttachment.sniffMediaType(bytes) ?: error("Unsupported photo format")
+    val extension = when (mimeType) {
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/gif" -> "gif"
+        "image/webp" -> "webp"
+        "image/heic" -> "heic"
+        "image/heif" -> "heif"
+        "image/avif" -> "avif"
+        else -> error("Unsupported photo format")
+    }
+    val supportPath = NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory,
+        NSUserDomainMask,
+        true,
+    ).firstOrNull() as? String ?: error("Application Support directory is unavailable")
+    val folder = "$supportPath/RikkaHub/Attachments"
+    val manager = NSFileManager.defaultManager
+    check(manager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null) ||
+        manager.fileExistsAtPath(folder)) { "Could not create private attachment directory" }
+    val fileName = "Photo-${NSUUID().UUIDString.lowercase()}.$extension"
+    val destination = "$folder/$fileName"
+    try {
+        val imageData = bytes.toNSData()
+        check(manager.createFileAtPath(destination, contents = imageData, attributes = null)) {
+            "Could not copy selected photo into app storage"
+        }
+        PickedAttachment(
+            uri = NSURL.fileURLWithPath(destination).absoluteString.orEmpty(),
+            fileName = fileName,
+            mimeType = mimeType,
+        )
+    } catch (failure: Exception) {
+        if (manager.fileExistsAtPath(destination)) manager.removeItemAtPath(destination, error = null)
+        throw failure
+    }
+}.getOrNull()
+
+@OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+private fun ByteArray.toNSData(): NSData = if (isEmpty()) {
+    NSData.dataWithBytes(bytes = null, length = 0uL)
+} else {
+    usePinned { pinned -> NSData.dataWithBytes(bytes = pinned.addressOf(0), length = size.toULong()) }
+}
 
 private fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
     if (copiedCount == 0) {

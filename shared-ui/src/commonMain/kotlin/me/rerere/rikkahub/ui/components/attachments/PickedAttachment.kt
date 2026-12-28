@@ -2,6 +2,10 @@ package me.rerere.rikkahub.ui.components.attachments
 
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 
+internal const val MAX_PICKED_IMAGE_BYTES = 24 * 1024 * 1024
+
+internal fun isValidPickedImageSize(sizeBytes: Long): Boolean = sizeBytes in 1L..MAX_PICKED_IMAGE_BYTES.toLong()
+
 internal fun attachmentFallbackMimeType(fileName: String): String = when (
     fileName.substringAfterLast('.', "").lowercase()
 ) {

@@ -18,8 +18,6 @@ import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.dataWithContentsOfFile
 
-private const val MAX_IMAGE_BYTES = 24 * 1024 * 1024
-
 @Composable
 actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
     val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory,NSUserDomainMask,true)
@@ -37,9 +35,9 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
                 val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(resolvedPath, error = null)
                     ?: error("Image file is unavailable")
                 val size = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: error("Image size is unavailable")
-                require(size in 1..MAX_IMAGE_BYTES.toLong())
+                require(isValidPickedImageSize(size))
                 val data = NSData.dataWithContentsOfFile(resolvedPath) ?: error("Image file is unavailable")
-                require(data.length.toLong() == size && data.length <= MAX_IMAGE_BYTES.toULong())
+                require(data.length.toLong() == size && isValidPickedImageSize(data.length.toLong()))
                 val bytes = ByteArray(data.length.toInt())
                 bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
                 val sniffed = StagedImageAttachment.sniffMediaType(bytes) ?: error("Unsupported image format")

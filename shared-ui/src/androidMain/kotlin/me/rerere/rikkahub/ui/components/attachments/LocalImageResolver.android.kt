@@ -11,8 +11,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 
-private const val MAX_IMAGE_BYTES = 24 * 1024 * 1024
-
 @Composable
 actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
     val context = LocalContext.current.applicationContext
@@ -27,7 +25,7 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
                 require(parsed.scheme == "file")
                 val file = File(parsed.path ?: error("Invalid file URI")).canonicalFile
                 require(roots.any { isStrictDescendantPath(file.path, it.path) } && file.isFile)
-                require(file.length() in 1..MAX_IMAGE_BYTES.toLong())
+                require(isValidPickedImageSize(file.length()))
                 val bytes = FileInputStream(file).use { input ->
                     val output = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
@@ -36,7 +34,7 @@ actual fun rememberPlatformLocalImageResolver(): LocalImageResolver {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= MAX_IMAGE_BYTES)
+                        require(total <= MAX_PICKED_IMAGE_BYTES)
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
