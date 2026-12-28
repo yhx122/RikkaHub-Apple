@@ -37,6 +37,8 @@
 	<string>用于将您说出的内容转换为聊天输入文本。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于在聊天语音输入时采集语音并进行实时识别。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>用于在聊天中拍摄并添加照片附件。</string>
 	<key>UIApplicationSupportsMultipleScenes</key>
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

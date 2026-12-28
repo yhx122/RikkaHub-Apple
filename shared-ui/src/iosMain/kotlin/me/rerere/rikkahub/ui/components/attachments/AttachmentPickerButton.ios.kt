@@ -40,6 +40,13 @@ import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
 import platform.UniformTypeIdentifiers.UTTypeImage
 import platform.UIKit.UIApplication
+import platform.UIKit.UIImage
+import platform.UIKit.UIImageJPEGRepresentation
+import platform.UIKit.UIImagePickerController
+import platform.UIKit.UIImagePickerControllerDelegateProtocol
+import platform.UIKit.UIImagePickerControllerOriginalImage
+import platform.UIKit.UIImagePickerControllerSourceTypeCamera
+import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
@@ -58,11 +65,41 @@ actual fun AttachmentPickerButton(
     val scope = rememberCoroutineScope()
     var activeDelegate by remember { mutableStateOf<PickerDelegate?>(null) }
     var activePhotoDelegate by remember { mutableStateOf<PhotoPickerDelegate?>(null) }
+    var activeCameraDelegate by remember { mutableStateOf<CameraPickerDelegate?>(null) }
     var showPickerOptions by remember { mutableStateOf(false) }
 
     Box(modifier) {
         Button(enabled = enabled, onClick = { showPickerOptions = true }) { Text("添加附件") }
         DropdownMenu(expanded = showPickerOptions, onDismissRequest = { showPickerOptions = false }) {
+            DropdownMenuItem(
+                text = { Text("拍摄照片") },
+                onClick = {
+                    showPickerOptions = false
+                    if (!UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceTypeCamera)) {
+                        errorCallback("此设备没有可用相机。")
+                        return@DropdownMenuItem
+                    }
+                    val presenter = topPresenter() ?: run {
+                        errorCallback("相机暂不可用，请关闭其他弹窗后重试。")
+                        return@DropdownMenuItem
+                    }
+                    val picker = UIImagePickerController()
+                    picker.sourceType = UIImagePickerControllerSourceTypeCamera
+                    picker.allowsEditing = false
+                    val delegate = CameraPickerDelegate(
+                        onPicked = { image ->
+                            val data = UIImageJPEGRepresentation(image, 0.9)
+                            val attachment = data?.let(::copyPhotoDataIntoPrivateStorage)
+                            if (attachment == null) errorCallback("拍摄照片保存失败，请重试。")
+                            else callback(attachment)
+                        },
+                        clear = { activeCameraDelegate = null },
+                    )
+                    activeCameraDelegate = delegate
+                    picker.delegate = delegate
+                    presenter.presentViewController(picker, animated = true, completion = null)
+                },
+            )
             DropdownMenuItem(
                 text = { Text("从照片选择") },
                 onClick = {
@@ -172,6 +209,26 @@ private class PhotoPickerDelegate(
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
         picker.dismissViewControllerAnimated(true, completion = null)
         onPicked(didFinishPicking.mapNotNull { (it as? PHPickerResult)?.itemProvider })
+        clear()
+    }
+}
+
+private class CameraPickerDelegate(
+    private val onPicked: (UIImage) -> Unit,
+    private val clear: () -> Unit,
+) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
+    override fun imagePickerController(
+        picker: UIImagePickerController,
+        didFinishPickingMediaWithInfo: Map<Any?, *>?,
+    ) {
+        picker.dismissViewControllerAnimated(true, completion = null)
+        val image = didFinishPickingMediaWithInfo?.get(UIImagePickerControllerOriginalImage) as? UIImage
+        if (image != null) onPicked(image)
+        clear()
+    }
+
+    override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
+        picker.dismissViewControllerAnimated(true, completion = null)
         clear()
     }
 }
