@@ -43,4 +43,18 @@ class ProviderHeaderDraftsTest {
         assertIs<ProviderHeaderValidation.Invalid>(validateProviderHeaderDrafts(listOf(ProviderHeaderDraft("Bad Name", "x"))))
         assertIs<ProviderHeaderValidation.Invalid>(validateProviderHeaderDrafts(listOf(ProviderHeaderDraft("X-New"))))
     }
+
+    @Test
+    fun rejectsAllAsciiControlsExceptHttpPermittedHorizontalTab() {
+        listOf("\u0001", "\u001f", "\u007f", "\r\nInjected: yes").forEach { value ->
+            assertIs<ProviderHeaderValidation.Invalid>(
+                validateProviderHeaderDrafts(listOf(ProviderHeaderDraft("X-Trace", value))),
+            )
+        }
+
+        val valid = assertIs<ProviderHeaderValidation.Valid>(
+            validateProviderHeaderDrafts(listOf(ProviderHeaderDraft("X-Trace", "first\tsecond"))),
+        )
+        assertEquals(mapOf("X-Trace" to "first\tsecond"), valid.headers.secretValues)
+    }
 }

@@ -29,7 +29,7 @@ fun validateProviderHeaderDrafts(drafts: List<ProviderHeaderDraft>): ProviderHea
         val trimmedName = draft.name.trim()
         if (trimmedName.isEmpty()) return ProviderHeaderValidation.Invalid("Header 名称不能为空。")
         if (!trimmedName.isValidHeaderName()) return ProviderHeaderValidation.Invalid("Header 名称格式无效。")
-        if (draft.value.any { it == '\r' || it == '\n' || it == '\u0000' }) {
+        if (!draft.value.isValidHeaderValue()) {
             return ProviderHeaderValidation.Invalid("Header 值包含不允许的控制字符。")
         }
         val originalName = draft.originalName
@@ -54,4 +54,9 @@ fun validateProviderHeaderDrafts(drafts: List<ProviderHeaderDraft>): ProviderHea
 private fun String.isValidHeaderName(): Boolean = all { character ->
     character in 'A'..'Z' || character in 'a'..'z' || character in '0'..'9' ||
         character in "!#$%&'*+-.^_`|~"
+}
+
+/** HTAB is permitted in field values; all other ASCII controls and DEL are rejected. */
+private fun String.isValidHeaderValue(): Boolean = none { character ->
+    (character.code < 0x20 && character != '\t') || character.code == 0x7f
 }
