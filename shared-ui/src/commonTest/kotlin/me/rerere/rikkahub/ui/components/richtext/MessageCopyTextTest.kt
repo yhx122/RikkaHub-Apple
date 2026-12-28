@@ -15,6 +15,22 @@ class MessageCopyTextTest {
     }
 
     @Test
+    fun singleMessageShareIncludesOnlyVisibleMarkdownBody() {
+        val message = ChatMessage(
+            role = ChatRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Text("**Answer**"),
+                ChatPart.Reasoning("private reasoning"),
+                ChatPart.Image("file:///private/photo.png"),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals("**Answer**\n\n", shareableMessageText(message))
+        assertEquals(null, shareableMessageText(message.copy(parts = listOf(ChatPart.Reasoning("hidden")))))
+    }
+
+    @Test
     fun preservesMarkdownTextAndExcludesReasoningAndAttachmentsLikeOriginalCopy() {
         val message = ChatMessage(
             role = ChatRole.ASSISTANT,

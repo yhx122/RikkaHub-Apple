@@ -113,7 +113,7 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
 @Composable
 internal fun ChatMessageShareAction(message: ChatMessage) {
     val share = rememberPlatformMessageShareLauncher()
-    val text = shareableMessageText(message.copyTextForClipboard()) ?: return
+    val text = shareableMessageText(message) ?: return
     TextButton(onClick = { share.share(text) }) { Text("分享消息") }
 }
 
