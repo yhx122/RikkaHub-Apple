@@ -164,6 +164,32 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun failedAnswerCanBeRetriedAsAnotherSelectedAlternative() = runTest {
+        var requestCount = 0
+        var nextId = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                requestCount++
+                if (requestCount == 1) flow { throw IllegalStateException("offline") }
+                else flow { emit(ChatStreamEvent.TextDelta("retried")) }
+            },
+            nowMillis = { 10 },
+            newId = { "retry-${nextId++}" },
+        )
+
+        session.send(listOf(ChatPart.Text("question")))!!.join()
+        assertNotNull(session.snapshot.value.errorMessage)
+        session.regenerateLastAnswer()!!.join()
+
+        val answerNode = session.snapshot.value.conversation.nodes.last()
+        assertNull(session.snapshot.value.errorMessage)
+        assertEquals(2, answerNode.alternatives.size)
+        assertEquals("retried", answerNode.selected?.textContent())
+    }
+
+    @Test
     fun editLastUserMessagePreservesBranchesAndStreamsWithEditedContext() = runTest {
         val contextReply = ChatMessage("context", ChatRole.ASSISTANT, listOf(ChatPart.Text("earlier context")), 1)
         val oldUser = ChatMessage("old-user", ChatRole.USER, listOf(ChatPart.Text("old question")), 2)

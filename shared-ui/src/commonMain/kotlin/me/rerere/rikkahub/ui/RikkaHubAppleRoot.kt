@@ -1038,7 +1038,19 @@ private fun ChatPanel(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        snapshot.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        snapshot.errorMessage?.let { error ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                val canRetry = !snapshot.isGenerating && !saving && !conversationLoad.isFailure &&
+                    profile != null && snapshot.conversation.nodes.lastOrNull()?.selected?.role ==
+                    me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT
+                TextButton(enabled = canRetry, onClick = { session.regenerateLastAnswer() }) { Text("重试") }
+            }
+        }
         if (pendingAttachments.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 pendingAttachments.forEachIndexed { index, attachment ->
