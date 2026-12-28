@@ -1163,6 +1163,7 @@ private fun MessageCard(
                 if (speechText.isNotEmpty()) AssistantMessageSpeechAction(speechText)
             }
             ChatMessageCopyAction(message)
+            ChatMessageShareAction(message)
             ChatMessageDeleteAction(
                 enabled = canDelete && !snapshot.isGenerating,
                 onDelete = { session.deleteMessage(message.id) },

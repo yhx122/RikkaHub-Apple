@@ -3,10 +3,17 @@ package me.rerere.rikkahub.ui.components.richtext
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.ui.components.chat.shareableMessageText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MessageCopyTextTest {
+    @Test
+    fun sharePolicyHidesBlankBodiesAndPreservesMessageText() {
+        assertEquals(null, shareableMessageText(" \n "))
+        assertEquals("**Answer**", shareableMessageText("**Answer**"))
+    }
+
     @Test
     fun preservesMarkdownTextAndExcludesReasoningAndAttachmentsLikeOriginalCopy() {
         val message = ChatMessage(

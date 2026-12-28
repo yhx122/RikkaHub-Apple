@@ -21,6 +21,8 @@ import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
+import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
+import me.rerere.rikkahub.ui.components.chat.shareableMessageText
 
 @Composable
 internal fun StreamingMessageText(text: String, latexRenderingEnabled: Boolean = true) {
@@ -106,6 +108,13 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
             }
         }
     }
+}
+
+@Composable
+internal fun ChatMessageShareAction(message: ChatMessage) {
+    val share = rememberPlatformMessageShareLauncher()
+    val text = shareableMessageText(message.copyTextForClipboard()) ?: return
+    TextButton(onClick = { share.share(text) }) { Text("分享消息") }
 }
 
 /** Lets users edit the latest prompt while retaining its supported media attachments. */
