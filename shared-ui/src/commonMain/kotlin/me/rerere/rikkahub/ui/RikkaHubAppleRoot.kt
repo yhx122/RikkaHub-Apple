@@ -430,6 +430,7 @@ fun RikkaHubAppleRoot(
                         }
                         McpServerProfilesPanel(
                             catalog = mcpCatalog,
+                            credentialVault = credentialVault,
                             saving = saving,
                             onSave = { server ->
                                 val saved = runCatching { mcpCatalogRepository.update(server) }.getOrDefault(false)

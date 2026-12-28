@@ -18,6 +18,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,8 @@ import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalog
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.migration.validateMcpServerProfile
 import me.rerere.rikkahub.shared.core.tools.McpHttpTransport
+import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
+import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.JsonObject
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -45,6 +48,7 @@ import kotlin.uuid.Uuid
 @Composable
 fun McpServerProfilesPanel(
     catalog: AndroidMcpServerCatalog,
+    credentialVault: CredentialVault,
     saving: Boolean = false,
     onSave: (AndroidMcpServerConfigRecord) -> Boolean,
     onRemove: (String) -> Boolean,
@@ -59,6 +63,11 @@ fun McpServerProfilesPanel(
     var enabled by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    var headerName by remember { mutableStateOf("") }
+    var headerValue by remember { mutableStateOf("") }
+    var headerError by remember { mutableStateOf<String?>(null) }
+    var credentialActionError by remember { mutableStateOf<String?>(null) }
+    var credentialsRevision by remember { mutableStateOf(0) }
     val editing = catalog.servers.firstOrNull { it.id == editingId }
 
     fun begin(record: AndroidMcpServerConfigRecord?) {
@@ -69,6 +78,9 @@ fun McpServerProfilesPanel(
         transport = record?.transport ?: McpHttpTransport.STREAMABLE_HTTP
         enabled = record?.enabled ?: true
         error = null
+        headerName = ""
+        headerValue = ""
+        headerError = null
     }
 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -77,6 +89,7 @@ fun McpServerProfilesPanel(
             Button(enabled = !saving && !creating && editingId == null, onClick = { begin(null) }) { Text("添加") }
         }
         if (catalog.servers.isEmpty() && !creating) Text("尚未配置 MCP 服务器。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        credentialActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         catalog.servers.forEach { server ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -92,6 +105,25 @@ fun McpServerProfilesPanel(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    server.headerNames.forEach { storedHeaderName ->
+                        val stored = remember(server.id, storedHeaderName, credentialsRevision) {
+                            !credentialVault.getSecret(server.id, McpServerCredentialNames.header(storedHeaderName)).isNullOrBlank()
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(storedHeaderName, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Text(if (stored) "已保存" else "未保存", style = MaterialTheme.typography.labelSmall)
+                            TextButton(enabled = !saving, onClick = {
+                                val credentialName = McpServerCredentialNames.header(storedHeaderName)
+                                val removed = credentialVault.removeSecret(server.id, credentialName)
+                                if (!removed && credentialVault.getSecret(server.id, credentialName) != null) {
+                                    credentialActionError = "请求头密钥移除失败，请重试。"
+                                } else if (onSave(server.copy(headerNames = server.headerNames - storedHeaderName))) {
+                                    credentialActionError = null
+                                    credentialsRevision++
+                                } else credentialActionError = "请求头名称移除失败，请重试。"
+                            }) { Text("移除") }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(enabled = !saving, onClick = { begin(server) }) { Text("编辑") }
@@ -133,7 +165,7 @@ fun McpServerProfilesPanel(
                         Switch(checked = enabled, onCheckedChange = { enabled = it }, enabled = !saving)
                     }
                     Text(
-                        "此页面只保存地址和传输设置。授权请求头值不会在这里收集或保存。",
+                        "请求头名称保存在设置中；对应值只存入设备密钥库。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -166,6 +198,62 @@ fun McpServerProfilesPanel(
                         }) { Text("保存") }
                         TextButton(enabled = !saving, onClick = { creating = false; editingId = null; error = null }) { Text("取消") }
                     }
+                }
+            }
+        }
+        editing?.let { server ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("请求头密钥", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = headerName,
+                        onValueChange = { headerName = it; headerError = null },
+                        label = { Text("请求头名称") },
+                        singleLine = true,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = headerValue,
+                        onValueChange = { headerValue = it; headerError = null },
+                        label = { Text("请求头值") },
+                        supportingText = { Text("只会写入设备密钥库；保存后立即清空输入。") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    headerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(enabled = !saving, onClick = {
+                        val name = headerName.trim()
+                        val value = headerValue
+                        when {
+                            !McpServerCredentialNames.isValidHeaderName(name) -> headerError = "请求头名称无效。"
+                            !McpServerCredentialNames.isValidHeaderValue(value) -> headerError = "请求头值不能为空，也不能包含控制字符。"
+                            else -> {
+                                val storedName = server.headerNames.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
+                                val credentialName = McpServerCredentialNames.header(storedName)
+                                val previous = credentialVault.getSecret(server.id, credentialName)
+                                if (!credentialVault.setSecret(server.id, credentialName, value)) {
+                                    headerError = "密钥库保存失败，请重试。"
+                                } else if (onSave(server.copy(
+                                        headerNames = if (server.headerNames.any { it.equals(name, ignoreCase = true) }) server.headerNames
+                                        else server.headerNames + storedName,
+                                        requiresAuthorization = true,
+                                    ))) {
+                                    headerName = ""
+                                    headerValue = ""
+                                    headerError = null
+                                    credentialsRevision++
+                                } else {
+                                    if (previous == null) credentialVault.removeSecret(server.id, credentialName)
+                                    else credentialVault.setSecret(server.id, credentialName, previous)
+                                    headerValue = ""
+                                    headerError = "请求头名称保存失败，密钥值已从输入中清除。"
+                                }
+                            }
+                        }
+                    }) { Text(if (server.headerNames.any { it.equals(headerName.trim(), ignoreCase = true) }) "更新密钥" else "保存密钥") }
                 }
             }
         }

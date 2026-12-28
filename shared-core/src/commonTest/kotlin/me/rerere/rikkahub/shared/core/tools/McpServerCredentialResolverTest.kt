@@ -9,6 +9,17 @@ import kotlin.test.assertTrue
 
 class McpServerCredentialResolverTest {
     @Test
+    fun headerCredentialNamesAndValuesRejectInjectionAndInvalidNames() {
+        assertEquals("header:authorization", McpServerCredentialNames.header("Authorization"))
+        assertTrue(McpServerCredentialNames.isValidHeaderName("X-Request-Id"))
+        assertFalse(McpServerCredentialNames.isValidHeaderName("X Bad"))
+        assertFalse(McpServerCredentialNames.isValidHeaderName("X-Token\r\nInjected"))
+        assertTrue(McpServerCredentialNames.isValidHeaderValue("Bearer sample-value"))
+        assertFalse(McpServerCredentialNames.isValidHeaderValue("  "))
+        assertFalse(McpServerCredentialNames.isValidHeaderValue("safe\r\nInjected: yes"))
+    }
+
+    @Test
     fun resolvesDeclaredHeadersFromVaultAndMapsTransport() {
         val server = AndroidMcpServerConfigJsonDecoder.decode(
             """[{"type":"sse","id":"mcp-a","url":"https://mcp.example/sse","commonOptions":{"headers":[["Authorization","discarded"],["X-Team","discarded"],["X-Empty","discarded"]]}}]""",
