@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.provider
 
 import io.ktor.http.Url
 import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowResult
 
 sealed interface OAuthRedirectUriCheck {
     data object Empty : OAuthRedirectUriCheck
@@ -45,6 +46,22 @@ fun OAuthRedirectUriCheck.setupMessage(): String? = when (this) {
     OAuthRedirectUriCheck.Empty -> "请填写 OAuth 回调 URI。"
     is OAuthRedirectUriCheck.Invalid -> message
     is OAuthRedirectUriCheck.Valid -> "回调目标：$scheme://$host。请确保该 URI 与 OAuth 应用注册值完全一致。"
+}
+
+internal data class ProviderOAuthAttemptFeedback(
+    val message: String,
+    val canRetry: Boolean,
+)
+
+/** Keep callback failures actionable without exposing authorization codes or token responses. */
+internal fun providerOAuthAttemptFeedback(result: OAuthFlowResult): ProviderOAuthAttemptFeedback = when (result) {
+    OAuthFlowResult.Cancelled -> ProviderOAuthAttemptFeedback("OAuth 授权已取消。", canRetry = true)
+    OAuthFlowResult.Stored -> ProviderOAuthAttemptFeedback("OAuth 授权成功，令牌已安全保存。", canRetry = false)
+    OAuthFlowResult.StateMismatch -> ProviderOAuthAttemptFeedback("OAuth 回调 state 不匹配；请重新授权。", canRetry = true)
+    OAuthFlowResult.ProviderRejected -> ProviderOAuthAttemptFeedback("OAuth 提供方拒绝了授权。", canRetry = true)
+    OAuthFlowResult.InvalidCallback -> ProviderOAuthAttemptFeedback("OAuth 回调无效或已处理。", canRetry = true)
+    OAuthFlowResult.TokenExchangeFailed -> ProviderOAuthAttemptFeedback("OAuth token exchange 失败；请检查端点和客户端配置。", canRetry = true)
+    OAuthFlowResult.SecureStoreFailed -> ProviderOAuthAttemptFeedback("OAuth 令牌无法安全写入设备。", canRetry = true)
 }
 
 /** OAuth launch always uses the saved profile; do not start from stale or concurrently pending UI state. */
