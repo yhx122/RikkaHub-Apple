@@ -49,10 +49,10 @@ class McpFunctionToolAdapter(
         val registered = mutableListOf<RegisteredFunctionTool>()
         serverIds.distinct().forEach { serverId ->
             require(serverId.isNotBlank()) { "MCP server ID is required" }
-            session.listTools(serverId).filter(McpRemoteTool::enabled).forEach { remote ->
-                require(remote.name.isNotBlank()) { "MCP tool name is required" }
+            session.listTools(serverId).filter(McpRemoteTool::enabled).forEach remoteTool@{ remote ->
+                if (remote.name.isBlank()) return@remoteTool
                 val sourceSchema = runCatching { json.parseToJsonElement(remote.inputSchemaJson).jsonObject }
-                    .getOrElse { throw IllegalArgumentException("MCP tool schema is invalid") }
+                    .getOrNull() ?: return@remoteTool
                 val schema = inlineMcpSchema(sourceSchema)
                 val alias = "mcp_${registered.size}"
                 registered += RegisteredFunctionTool(

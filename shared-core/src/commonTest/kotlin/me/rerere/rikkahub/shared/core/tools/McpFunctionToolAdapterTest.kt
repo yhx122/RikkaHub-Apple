@@ -102,4 +102,22 @@ class McpFunctionToolAdapterTest {
         assertTrue(failed.contains("MCP tool call failed"))
         assertFalse(failed.contains("token and server body"))
     }
+
+    @Test
+    fun skipsMalformedRemoteToolsAndKeepsValidToolsAvailable() = runTest {
+        val adapter = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(
+                    McpRemoteTool("", inputSchemaJson = "{}"),
+                    McpRemoteTool("invalid-schema", inputSchemaJson = "not-json"),
+                    McpRemoteTool("valid", inputSchemaJson = "{\"type\":\"object\"}"),
+                )
+
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject) = McpRemoteToolResult(emptyList())
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        )
+
+        assertEquals(listOf("mcp_0"), adapter.createRegistry(listOf("server-a")).definitions.map { it.name })
+    }
 }
