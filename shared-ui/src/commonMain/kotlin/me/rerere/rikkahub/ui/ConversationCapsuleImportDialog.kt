@@ -29,8 +29,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
@@ -94,7 +96,10 @@ internal fun ConversationCapsuleImportDialog(
         val parsed = mutableListOf<CapsuleReviewItem>()
         try {
             pickedArchives.forEachIndexed { index, archive ->
-                val result = withContext(Dispatchers.Default) {
+                // Keep the result delivery atomic with registering its staged files below. If the
+                // caller is cancelled while switching dispatchers, a completed import result can
+                // otherwise be dropped before `parsed` owns the rollback handle.
+                val result = withContext(NonCancellable + Dispatchers.Default) {
                     OriginalConversationCapsuleZipImporter.importZip(archive.bytes, fileStore)
                 }
                 parsed += when (result) {
@@ -134,6 +139,7 @@ internal fun ConversationCapsuleImportDialog(
                         }
                     }
                 }
+                coroutineContext.ensureActive()
             }
             reviewItems.clear()
             reviewItems.addAll(parsed)
