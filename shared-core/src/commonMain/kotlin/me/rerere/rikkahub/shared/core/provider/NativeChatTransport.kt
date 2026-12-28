@@ -90,7 +90,9 @@ class NativeChatTransport(
             setBody(json.encodeToString(JsonObject.serializer(), body))
             timeout { requestTimeoutMillis = 120_000 }
         }.execute { response ->
-            if (response.status.value !in 200..299) throw ProviderHttpException(response.status.value)
+            if (response.status.value !in 200..299) {
+                throw ProviderHttpException(response.status.value, response.safeProviderErrorCode())
+            }
             val parser = me.rerere.rikkahub.shared.core.chat.SseParser()
             val channel = response.bodyAsChannel()
             var finished = false

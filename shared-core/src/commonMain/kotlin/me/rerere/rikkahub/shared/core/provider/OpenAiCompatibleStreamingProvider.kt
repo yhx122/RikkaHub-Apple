@@ -11,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.utils.io.readUTF8Line
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
@@ -84,7 +85,55 @@ class ProviderRequestException(
     }
 )
 
-class ProviderHttpException(val statusCode: Int) : Exception("Provider request failed (HTTP $statusCode)")
+class ProviderHttpException(
+    val statusCode: Int,
+    /** Optional allowlisted provider error category; arbitrary response text is never exposed. */
+    val safeErrorCode: String? = null,
+) : Exception(
+    "Provider request failed (HTTP $statusCode)" + safeErrorCode?.let { ": $it" }.orEmpty(),
+)
+
+private const val MAX_PROVIDER_ERROR_BODY_CHARS = 8_192
+private val SAFE_PROVIDER_ERROR_CODES = setOf(
+    "invalid_request_error",
+    "authentication_error",
+    "permission_error",
+    "rate_limit_error",
+    "server_error",
+    "model_not_found",
+    "invalid_api_key",
+    "insufficient_quota",
+    "context_length_exceeded",
+    "unsupported_parameter",
+    "not_found_error",
+    "overloaded_error",
+)
+
+/** Extracts only a known provider category from a bounded JSON prefix, never arbitrary body text. */
+internal fun safeProviderErrorCode(body: String): String? {
+    if (body.length > MAX_PROVIDER_ERROR_BODY_CHARS) return null
+    val root = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+    val error = root["error"] as? JsonObject
+    val candidate = listOfNotNull(
+        (error?.get("code") as? JsonPrimitive)?.contentOrNull,
+        (error?.get("type") as? JsonPrimitive)?.contentOrNull,
+        (root["code"] as? JsonPrimitive)?.contentOrNull,
+    ).firstOrNull { it in SAFE_PROVIDER_ERROR_CODES }
+    return candidate
+}
+
+internal suspend fun io.ktor.client.statement.HttpResponse.safeProviderErrorCode(): String? {
+    val bytes = ByteArray(MAX_PROVIDER_ERROR_BODY_CHARS + 1)
+    val channel = bodyAsChannel()
+    var count = 0
+    while (count < bytes.size) {
+        val read = channel.readAvailable(bytes, count, bytes.size - count)
+        if (read <= 0) break
+        count += read
+    }
+    if (count > MAX_PROVIDER_ERROR_BODY_CHARS) return null
+    return safeProviderErrorCode(bytes.decodeToString(0, count))
+}
 
 class ProviderStreamException : Exception("Provider returned an invalid streaming response")
 
@@ -144,7 +193,9 @@ class OpenAiCompatibleStreamingProvider(
             setBody(json.encodeToString(JsonObject.serializer(), body))
             timeout { requestTimeoutMillis = 120_000 }
         }.execute { response ->
-            if (response.status.value !in 200..299) throw ProviderHttpException(response.status.value)
+            if (response.status.value !in 200..299) {
+                throw ProviderHttpException(response.status.value, response.safeProviderErrorCode())
+            }
             val parser = SseParser()
             val channel = response.bodyAsChannel()
             var finished = false

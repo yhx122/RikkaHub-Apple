@@ -429,14 +429,38 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
-    fun nonSuccessResponseExposesOnlyStatus() = runTest {
-        val client = HttpClient(MockEngine { respond("secret body", HttpStatusCode.Unauthorized) })
+    fun nonSuccessResponseIncludesOnlyAnAllowlistedErrorCategory() = runTest {
+        val client = HttpClient(MockEngine {
+            respond(
+                """{"error":{"code":"invalid_api_key","message":"raw-secret-value https://private.test/path"}}""",
+                HttpStatusCode.Unauthorized,
+            )
+        })
         try {
             val error = assertFailsWith<ProviderHttpException> {
                 NativeChatTransport(client, Vault, profile(ProviderProtocol.ANTHROPIC, "https://api.anthropic.test")).stream(conversation(), emptyList()).toList()
             }
             assertEquals(401, error.statusCode)
-            assertEquals("Provider request failed (HTTP 401)", error.message)
+            assertEquals("invalid_api_key", error.safeErrorCode)
+            assertEquals("Provider request failed (HTTP 401): invalid_api_key", error.message)
+            assertTrue(!error.message.orEmpty().contains("raw-secret-value"))
+            assertTrue(!error.message.orEmpty().contains("private.test"))
+        } finally { client.close() }
+    }
+
+    @Test
+    fun nonSuccessResponseRejectsUnknownCodesAndOversizedErrorBodies() = runTest {
+        val privateCode = "x".repeat(20)
+        val body = """{"error":{"code":"$privateCode","message":"${"private-body".repeat(900)}"}}"""
+        val client = HttpClient(MockEngine { respond(body, HttpStatusCode.TooManyRequests) })
+        try {
+            val error = assertFailsWith<ProviderHttpException> {
+                NativeChatTransport(client, Vault, profile(ProviderProtocol.ANTHROPIC, "https://api.anthropic.test")).stream(conversation(), emptyList()).toList()
+            }
+            assertEquals(429, error.statusCode)
+            assertEquals(null, error.safeErrorCode)
+            assertEquals("Provider request failed (HTTP 429)", error.message)
+            assertTrue(!error.message.orEmpty().contains("private-body"))
         } finally { client.close() }
     }
 
