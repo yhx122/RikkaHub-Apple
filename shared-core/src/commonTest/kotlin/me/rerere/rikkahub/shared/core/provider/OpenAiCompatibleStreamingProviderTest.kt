@@ -237,6 +237,7 @@ class OpenAiCompatibleStreamingProviderTest {
                             parts = listOf(
                                 ChatPart.Text("checking"),
                                 ChatPart.Tool("call-1", "lookup", "{\"query\":\"weather\"}", output = "sunny"),
+                                ChatPart.Tool("call-2", "lookup", "{\"query\":\"forecast\"}", output = "rainy"),
                                 ChatPart.Text("It is sunny."),
                             ),
                             createdAtEpochMillis = 2,
@@ -247,17 +248,48 @@ class OpenAiCompatibleStreamingProviderTest {
             )
 
             val messages = body.getValue("messages").jsonArray
-            assertEquals(listOf("user", "assistant", "tool", "assistant"), messages.map {
+            assertEquals(listOf("user", "assistant", "tool", "tool", "assistant"), messages.map {
                 it.jsonObject.getValue("role").jsonPrimitive.content
             })
             assertEquals(2, messages[0].jsonObject.getValue("content").jsonArray.size)
             assertEquals(
-                "call-1",
-                messages[1].jsonObject.getValue("tool_calls").jsonArray.single()
-                    .jsonObject.getValue("id").jsonPrimitive.content,
+                listOf("call-1", "call-2"),
+                messages[1].jsonObject.getValue("tool_calls").jsonArray.map {
+                    it.jsonObject.getValue("id").jsonPrimitive.content
+                },
             )
             assertEquals("call-1", messages[2].jsonObject.getValue("tool_call_id").jsonPrimitive.content)
-            assertEquals("It is sunny.", messages[3].jsonObject.getValue("content").jsonPrimitive.content)
+            assertEquals("sunny", messages[2].jsonObject.getValue("content").jsonPrimitive.content)
+            assertEquals("call-2", messages[3].jsonObject.getValue("tool_call_id").jsonPrimitive.content)
+            assertEquals("rainy", messages[3].jsonObject.getValue("content").jsonPrimitive.content)
+            assertEquals("It is sunny.", messages[4].jsonObject.getValue("content").jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun requestEncodingRejectsParallelToolCallsWithoutIds() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            val error = assertFailsWith<ProviderRequestException> {
+                provider.encodeRequestBody(
+                    OpenAiCompatibleRequest(
+                        baseUrl = "https://api.example.test/v1",
+                        apiKey = null,
+                        model = "test-model",
+                        messages = listOf(
+                            ChatMessage(
+                                role = ChatRole.ASSISTANT,
+                                parts = listOf(ChatPart.Tool("", "lookup", "{}", output = "done")),
+                                createdAtEpochMillis = 1,
+                            ),
+                        ),
+                    ),
+                )
+            }
+            assertEquals(ProviderRequestProblem.MISSING_TOOL_CALL_ID, error.problem)
         } finally {
             client.close()
         }
@@ -296,6 +328,39 @@ class OpenAiCompatibleStreamingProviderTest {
                 ),
                 events,
             )
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun streamKeepsParallelToolCallIdsAndArgumentsInProviderOrder() = runTest {
+        val eventStream = """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-a","function":{"name":"lookup","arguments":"{\"query\":\"Paris\"}"}},{"index":1,"id":"call-b","function":{"name":"weather","arguments":"{\"city\":\"Rome\"}"}}]}}]}
+
+data: [DONE]
+
+"""
+        val client = HttpClient(MockEngine {
+            respond(
+                content = ByteReadChannel(eventStream.encodeToByteArray()),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        })
+        try {
+            val toolCalls = OpenAiCompatibleStreamingProvider(client).stream(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "test-model",
+                    messages = emptyList(),
+                ),
+            ).toList().filterIsInstance<ChatStreamEvent.ToolCallDelta>()
+
+            assertEquals(listOf(0, 1), toolCalls.map { it.index })
+            assertEquals(listOf("call-a", "call-b"), toolCalls.map { it.callId })
+            assertEquals(listOf("lookup", "weather"), toolCalls.map { it.name })
+            assertEquals(listOf("{\"query\":\"Paris\"}", "{\"city\":\"Rome\"}"), toolCalls.map { it.arguments })
         } finally {
             client.close()
         }

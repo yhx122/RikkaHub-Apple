@@ -324,6 +324,9 @@ class OpenAiCompatibleStreamingProvider(
                 if (tools.isNotEmpty()) {
                     put("tool_calls", buildJsonArray {
                         tools.forEach { tool ->
+                            if (tool.callId.isBlank()) {
+                                throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+                            }
                             if (tool.output == null) {
                                 throw ProviderRequestException(ProviderRequestProblem.UNFINISHED_TOOL_CALL)
                             }

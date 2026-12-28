@@ -352,6 +352,11 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                     turns[1].jsonObject["content"]!!.jsonArray
                 } else turns[1].jsonObject["parts"]!!.jsonArray
                 assertEquals(2, callBlocks.size)
+                val callIds = callBlocks.map { block ->
+                    val obj = if (protocol == ProviderProtocol.ANTHROPIC) block.jsonObject else block.jsonObject["functionCall"]!!.jsonObject
+                    obj["id"]!!.jsonPrimitive.content
+                }
+                assertEquals(listOf("call-a", "call-b"), callIds)
                 val resultBlocks = if (protocol == ProviderProtocol.ANTHROPIC) {
                     turns[2].jsonObject["content"]!!.jsonArray
                 } else turns[2].jsonObject["parts"]!!.jsonArray
