@@ -58,9 +58,11 @@ object AndroidMcpServerConfigJsonDecoder {
         val url = server.string("url")?.takeIf(::isHttpUrl) ?: return null
         val options = server["commonOptions"] as? JsonObject ?: JsonObject(emptyMap())
         val headers = options["headers"] as? JsonArray ?: JsonArray(emptyList())
-        val headerNames = headers.mapNotNull { header ->
+        val headerNames = (headers.mapNotNull { header ->
             (header as? JsonArray)?.getOrNull(0)?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
-        }.distinct()
+        } + (server[REDACTED_HEADER_NAMES] as? JsonArray).orEmpty().mapNotNull {
+            it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank)
+        }).distinct()
         val tools = (options["tools"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
         val oauth = options["oauth"] as? JsonObject
         val oauthEnabled = oauth?.get("enabled")?.jsonPrimitive?.booleanOrNull == true
@@ -73,7 +75,8 @@ object AndroidMcpServerConfigJsonDecoder {
             enabled = options["enable"]?.jsonPrimitive?.booleanOrNull ?: true,
             headerNames = headerNames,
             tools = tools,
-            requiresAuthorization = oauthEnabled || hasAuthHeader || oauth?.keys?.any(::isSensitiveField) == true,
+            requiresAuthorization = oauthEnabled || hasAuthHeader || oauth?.keys?.any(::isSensitiveField) == true ||
+                server[AUTHORIZATION_REQUIRED]?.jsonPrimitive?.booleanOrNull == true,
             unknownFields = removeSensitiveFields(JsonObject(server.filterKeys { it !in SERVER_FIELDS })).jsonObject,
             unknownCommonOptions = removeSensitiveFields(JsonObject(options.filterKeys { it !in COMMON_OPTION_FIELDS })).jsonObject,
         )
@@ -104,6 +107,8 @@ object AndroidMcpServerConfigJsonDecoder {
         return listOf("authorization", "credential", "password", "secret", "token", "apikey", "accesskey").any(key::contains)
     }
 
-    private val SERVER_FIELDS = setOf("type", "id", "commonOptions", "url")
+    private val SERVER_FIELDS = setOf("type", "id", "commonOptions", "url", REDACTED_HEADER_NAMES, AUTHORIZATION_REQUIRED)
     private val COMMON_OPTION_FIELDS = setOf("enable", "name", "headers", "tools", "oauth")
+    internal const val REDACTED_HEADER_NAMES = "redactedHeaderNames"
+    internal const val AUTHORIZATION_REQUIRED = "authorizationRequired"
 }
