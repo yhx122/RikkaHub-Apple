@@ -20,6 +20,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -53,6 +56,9 @@ fun ProviderModelDiscoveryPanel(
                     scope.launch {
                         isLoading = true
                         errorMessage = null
+                        hasLoaded = false
+                        models = emptyList()
+                        filterQuery = ""
                         try {
                             models = discovery.discover(profile)
                             hasLoaded = true
@@ -77,7 +83,9 @@ fun ProviderModelDiscoveryPanel(
             else if (hasLoaded && models.isEmpty()) Text("未发现可用模型")
             else if (models.isNotEmpty()) Text("发现 ${models.size} 个模型")
         }
-        errorMessage?.let { Text(it) }
+        errorMessage?.let { message ->
+            Text(message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         if (models.isNotEmpty()) {
             OutlinedTextField(
                 value = filterQuery,
