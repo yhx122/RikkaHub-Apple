@@ -1,0 +1,77 @@
+package me.rerere.rikkahub.shared.core.tools
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class KtorMcpSessionBoundaryTest {
+    @Test
+    fun initializesListsToolsAndCallsRemoteToolOverStreamableHttp() = runTest {
+        val requests = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer test", request.headers[HttpHeaders.Authorization])
+            val body = (request.body as TextContent).text
+            requests += body
+            val response = when {
+                body.contains("\"method\":\"initialize\"") -> """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}"""
+                body.contains("notifications/initialized") -> ""
+                body.contains("tools/list") -> """{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","description":"Search","inputSchema":{"type":"object","properties":{"query":{"type":"string"}}}}]}}"""
+                else -> """{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"found"}]}}"""
+            }
+            respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json", "Mcp-Session-Id", "sid-1"))
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc", headers = mapOf("Authorization" to "Bearer test")) })
+
+        val listed = boundary.listTools("server-a")
+        val result = boundary.callTool("server-a", "search", Json.parseToJsonElement("""{"query":"hello"}""").let { it as kotlinx.serialization.json.JsonObject })
+
+        assertEquals("search", listed.single().name)
+        assertTrue(listed.single().inputSchemaJson.contains("query"))
+        assertEquals("found", result.content.single()["text"]?.jsonPrimitive?.content)
+        assertEquals(4, requests.size)
+        assertTrue(requests[0].contains("initialize"))
+        assertTrue(requests[1].contains("notifications/initialized"))
+        assertTrue(requests[2].contains("tools/list"))
+        assertTrue(requests[3].contains("tools/call"))
+        client.close()
+    }
+
+    @Test
+    fun supportsLegacySseEndpointHandshakeAndPropagatesCancellation() = runTest {
+        val methods = mutableListOf<HttpMethod>()
+        val client = HttpClient(MockEngine { request ->
+            methods += request.method
+            if (request.method == HttpMethod.Get) {
+                respond("event: endpoint\ndata: https://mcp.test/messages\n\n", headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            } else {
+                val body = (request.body as TextContent).text
+                val payload = if (body.contains("initialize")) """{"jsonrpc":"2.0","id":1,"result":{}}"""
+                else if (body.contains("notifications/initialized")) ""
+                else """{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}"""
+                respond(payload)
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/sse", McpHttpTransport.SSE) })
+        assertTrue(boundary.listTools("server-sse").isEmpty())
+        assertEquals(HttpMethod.Get, methods.first())
+        assertEquals(3, methods.count { it == HttpMethod.Post })
+        client.close()
+
+        val cancelClient = HttpClient(MockEngine { throw CancellationException("cancel") })
+        val cancelled = KtorMcpSessionBoundary(cancelClient, { McpHttpServer("https://mcp.test/rpc") })
+        assertFailsWith<CancellationException> { cancelled.listTools("server-cancel") }
+        cancelClient.close()
+    }
+}
