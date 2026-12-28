@@ -292,6 +292,9 @@ fun RikkaHubAppleRoot(
     var capsuleExportOpen by remember { mutableStateOf(false) }
     var assistantSettingsOpen by remember { mutableStateOf(false) }
     var mcpServersOpen by remember { mutableStateOf(false) }
+    var renameConversation by remember { mutableStateOf<ChatConversation?>(null) }
+    var renameConversationTitle by remember { mutableStateOf("") }
+    var deleteConversation by remember { mutableStateOf<ChatConversation?>(null) }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
         runCatching { conversationRepository.save(next) }.getOrDefault(false)
@@ -474,6 +477,53 @@ fun RikkaHubAppleRoot(
                 onImport = importCapsuleBatch,
             )
         }
+        renameConversation?.let { conversation ->
+            AlertDialog(
+                onDismissRequest = { renameConversation = null },
+                title = { Text("重命名会话") },
+                text = {
+                    OutlinedTextField(
+                        value = renameConversationTitle,
+                        onValueChange = { renameConversationTitle = it },
+                        label = { Text("会话名称") },
+                        singleLine = true,
+                        enabled = !saving && !snapshot.isGenerating,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !saving && !snapshot.isGenerating && renameConversationTitle.isNotBlank(),
+                        onClick = {
+                            val title = renameConversationTitle.trim()
+                            if (title.isNotEmpty()) commitLibrary(library.rename(conversation.id, title))
+                            renameConversation = null
+                        },
+                    ) { Text("保存") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameConversation = null }) { Text("取消") }
+                },
+            )
+        }
+        deleteConversation?.let { conversation ->
+            AlertDialog(
+                onDismissRequest = { deleteConversation = null },
+                title = { Text("删除会话？") },
+                text = { Text("“${conversation.title.ifBlank { "新对话" }}”及其消息将从此设备移除。") },
+                confirmButton = {
+                    TextButton(
+                        enabled = !saving && !snapshot.isGenerating && library.conversations.size > 1,
+                        onClick = {
+                            if (library.conversations.size > 1) commitLibrary(library.delete(conversation.id))
+                            deleteConversation = null
+                        },
+                    ) { Text("删除") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteConversation = null }) { Text("取消") }
+                },
+            )
+        }
         if (historyOpen) {
             val current = remember(base, snapshot.conversation, library.active.draftText) {
                 base.update(snapshot.conversation.copy(draftText = library.active.draftText))
@@ -540,6 +590,8 @@ fun RikkaHubAppleRoot(
                                     enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
                                     onSelect = { chat -> if (chat.id != library.activeId) commitLibrary(library.select(chat.id)) },
                                     onPinnedChange = { chat, pinned -> commitLibrary(library.setPinned(chat.id, pinned)) },
+                                    onRename = { chat -> renameConversation = chat; renameConversationTitle = chat.title },
+                                    onDelete = { chat -> if (library.conversations.size > 1) deleteConversation = chat },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
