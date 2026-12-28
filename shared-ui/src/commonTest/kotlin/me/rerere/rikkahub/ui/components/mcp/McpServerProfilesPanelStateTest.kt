@@ -33,4 +33,14 @@ class McpServerProfilesPanelStateTest {
         assertEquals(McpAuthenticationState.NOT_REQUIRED, mcpAuthenticationStatus(publicServer, emptySet()).state)
         assertEquals("导入的授权令牌已移除，请重新配置认证", McpAuthenticationState.REAUTHENTICATION_REQUIRED.label())
     }
+
+    @Test
+    fun connectionResultsContainOnlySafeStatusAndToolCount() {
+        assertEquals(
+            "连接成功，发现 3 个工具；未执行任何工具。",
+            McpProfileConnectionTestResult.Connected(3).label(),
+        )
+        assertEquals("认证失败；请检查密钥并重试。", McpProfileConnectionTestResult.AuthenticationRequired.label())
+        assertEquals("连接失败；请检查服务器地址和网络后重试。", McpProfileConnectionTestResult.Failed.label())
+    }
 }

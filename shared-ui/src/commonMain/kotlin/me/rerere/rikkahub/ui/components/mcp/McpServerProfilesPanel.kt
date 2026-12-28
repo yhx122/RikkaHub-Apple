@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import me.rerere.rikkahub.shared.core.tools.McpHttpTransport
 import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.launch
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -52,6 +54,7 @@ fun McpServerProfilesPanel(
     saving: Boolean = false,
     onSave: (AndroidMcpServerConfigRecord) -> Boolean,
     onRemove: (String) -> Boolean,
+    onTestConnection: suspend (AndroidMcpServerConfigRecord) -> McpProfileConnectionTestResult,
     modifier: Modifier = Modifier,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -68,6 +71,9 @@ fun McpServerProfilesPanel(
     var headerError by remember { mutableStateOf<String?>(null) }
     var credentialActionError by remember { mutableStateOf<String?>(null) }
     var credentialsRevision by remember { mutableStateOf(0) }
+    var testingServerId by remember { mutableStateOf<String?>(null) }
+    var connectionResults by remember { mutableStateOf<Map<String, McpProfileConnectionTestResult>>(emptyMap()) }
+    val scope = rememberCoroutineScope()
     val editing = catalog.servers.firstOrNull { it.id == editingId }
 
     fun begin(record: AndroidMcpServerConfigRecord?) {
@@ -108,6 +114,33 @@ fun McpServerProfilesPanel(
                         style = MaterialTheme.typography.labelSmall,
                     )
                     Text(authStatus.state.label(), style = MaterialTheme.typography.bodySmall)
+                    connectionResults[server.id]?.let { result ->
+                        Text(
+                            result.label(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (result is McpProfileConnectionTestResult.Connected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    TextButton(enabled = !saving && testingServerId == null, onClick = {
+                        testingServerId = server.id
+                        connectionResults = connectionResults - server.id
+                        scope.launch {
+                            try {
+                                val result = try {
+                                    onTestConnection(server)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    McpProfileConnectionTestResult.Failed
+                                }
+                                connectionResults = connectionResults + (server.id to result)
+                            } finally {
+                                testingServerId = null
+                            }
+                        }
+                    }) { Text(if (testingServerId == server.id) "正在测试…" else "测试连接") }
                     if (authStatus.state == McpAuthenticationState.MISSING_HEADER_CREDENTIALS ||
                         authStatus.state == McpAuthenticationState.REAUTHENTICATION_REQUIRED
                     ) {

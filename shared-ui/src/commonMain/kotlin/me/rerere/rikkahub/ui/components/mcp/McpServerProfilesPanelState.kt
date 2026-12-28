@@ -37,3 +37,15 @@ fun McpAuthenticationState.label(): String = when (this) {
     McpAuthenticationState.MISSING_HEADER_CREDENTIALS -> "部分请求头密钥缺失"
     McpAuthenticationState.REAUTHENTICATION_REQUIRED -> "导入的授权令牌已移除，请重新配置认证"
 }
+
+sealed interface McpProfileConnectionTestResult {
+    data class Connected(val toolCount: Int) : McpProfileConnectionTestResult
+    data object AuthenticationRequired : McpProfileConnectionTestResult
+    data object Failed : McpProfileConnectionTestResult
+}
+
+fun McpProfileConnectionTestResult.label(): String = when (this) {
+    is McpProfileConnectionTestResult.Connected -> "连接成功，发现 $toolCount 个工具；未执行任何工具。"
+    McpProfileConnectionTestResult.AuthenticationRequired -> "认证失败；请检查密钥并重试。"
+    McpProfileConnectionTestResult.Failed -> "连接失败；请检查服务器地址和网络后重试。"
+}

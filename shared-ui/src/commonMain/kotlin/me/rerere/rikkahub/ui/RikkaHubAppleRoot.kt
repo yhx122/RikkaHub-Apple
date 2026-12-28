@@ -92,6 +92,7 @@ import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.tools.KtorMcpSessionBoundary
 import me.rerere.rikkahub.shared.core.tools.McpChatToolRegistryFactory
+import me.rerere.rikkahub.shared.core.tools.McpProtocolException
 import me.rerere.rikkahub.shared.core.tools.McpFunctionToolAdapter
 import me.rerere.rikkahub.shared.core.tools.McpToolAuthorization
 import me.rerere.rikkahub.shared.core.tools.toMcpHttpServer
@@ -125,6 +126,7 @@ import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
 import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.mcp.McpServerProfilesPanel
+import me.rerere.rikkahub.ui.components.mcp.McpProfileConnectionTestResult
 import me.rerere.rikkahub.ui.components.mcp.rememberPlatformMcpServerCatalogStore
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderDraft
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderValidation
@@ -450,6 +452,22 @@ fun RikkaHubAppleRoot(
                                     mcpCatalogFailed = false
                                 }
                                 saved
+                            },
+                            onTestConnection = { server ->
+                                try {
+                                    McpProfileConnectionTestResult.Connected(mcpBoundary.listTools(server.id).size)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (failure: McpProtocolException) {
+                                    val message = failure.message.orEmpty()
+                                    if (message.endsWith("HTTP 401") || message.endsWith("HTTP 403")) {
+                                        McpProfileConnectionTestResult.AuthenticationRequired
+                                    } else {
+                                        McpProfileConnectionTestResult.Failed
+                                    }
+                                } catch (_: Exception) {
+                                    McpProfileConnectionTestResult.Failed
+                                }
                             },
                             modifier = Modifier.weight(1f),
                         )
