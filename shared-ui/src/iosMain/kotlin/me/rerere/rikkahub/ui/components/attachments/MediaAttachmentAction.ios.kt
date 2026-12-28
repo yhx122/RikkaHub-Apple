@@ -41,15 +41,14 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
                 .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid media root") }
             require(roots.any { path.startsWith(it.trimEnd('/') + "/") })
             require(NSFileManager.defaultManager.fileExistsAtPath(path))
-            require(resolveLocalMediaMimeType(mimeType, path.substringAfterLast('.', ""), isVideo) != null)
+            val extension = path.substringAfterLast('.', "")
+            require(localMediaPlaybackRoute(mimeType, extension, isVideo) == MediaPlaybackRoute.AVKitPlayer)
             val presenter = topPresenter() ?: error("No view controller available")
             val player = AVPlayer(uRL = NSURL.fileURLWithPath(path))
             val controller = AVPlayerViewController()
             controller.modalPresentationStyle = UIModalPresentationFullScreen
             controller.player = player
-            presenter.presentViewController(controller, animated = true, completion = {
-                player.play()
-            })
+            presenter.presentViewController(controller, animated = true, completion = null)
         }.isFailure
     }, modifier = modifier.semantics { contentDescription = "播放$label附件" }) { Text("播放$label") }
     if (failed) AlertDialog(

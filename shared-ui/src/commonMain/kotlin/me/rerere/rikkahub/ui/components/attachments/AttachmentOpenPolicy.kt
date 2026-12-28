@@ -39,6 +39,15 @@ internal fun resolveLocalMediaMimeType(mimeType: String?, extension: String, isV
     return resolved
 }
 
+internal enum class MediaPlaybackRoute { AVKitPlayer, Unsupported }
+
+internal fun localMediaPlaybackRoute(mimeType: String?, extension: String, isVideo: Boolean): MediaPlaybackRoute =
+    if (resolveLocalMediaMimeType(mimeType, extension, isVideo) != null) {
+        MediaPlaybackRoute.AVKitPlayer
+    } else {
+        MediaPlaybackRoute.Unsupported
+    }
+
 /** PDFs use the native Quick Look reader; other documents keep the platform share/open path. */
 internal fun shouldPreviewPdfDocument(fileName: String): Boolean =
     fileName.substringAfterLast('.', "").equals("pdf", ignoreCase = true)

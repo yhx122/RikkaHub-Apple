@@ -68,4 +68,12 @@ class AttachmentOpenPolicyTest {
         assertFalse(shouldPreviewPdfDocument("pdf"))
         assertFalse(shouldPreviewPdfDocument("report.pdf.exe"))
     }
+
+    @Test
+    fun mediaRouteUsesAvKitOnlyForValidatedLocalAudioOrVideoTypes() {
+        assertEquals(MediaPlaybackRoute.AVKitPlayer, localMediaPlaybackRoute("audio/mpeg", "mp3", isVideo = false))
+        assertEquals(MediaPlaybackRoute.AVKitPlayer, localMediaPlaybackRoute("video/mp4", "mp4", isVideo = true))
+        assertEquals(MediaPlaybackRoute.Unsupported, localMediaPlaybackRoute(null, "bin", isVideo = false))
+        assertEquals(MediaPlaybackRoute.Unsupported, localMediaPlaybackRoute("audio/aac", "aac", isVideo = true))
+    }
 }
