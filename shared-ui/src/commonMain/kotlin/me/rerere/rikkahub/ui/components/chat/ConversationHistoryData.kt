@@ -25,6 +25,23 @@ data class ConversationMessageSearchResult(
     val snippet: String,
 )
 
+/** One-shot request for the chat list to reveal a message selected from history search. */
+data class ChatMessageScrollTarget(
+    val conversationId: String,
+    val nodeId: String,
+    val messageId: String,
+    val requestId: Long,
+)
+
+/** Resolve a target only in its owning conversation and only while its message still exists. */
+fun ChatConversation.messageNodeIndex(target: ChatMessageScrollTarget): Int? {
+    if (id != target.conversationId) return null
+    val index = nodes.indexOfFirst { node ->
+        node.id == target.nodeId && node.alternatives.any { it.id == target.messageId }
+    }
+    return index.takeIf { it >= 0 }
+}
+
 /** Searches every message part in every conversation and every branch alternative. */
 fun searchConversationMessages(
     conversations: List<ChatConversation>,
@@ -72,6 +89,12 @@ fun messageSearchSnippet(text: String, query: String, contextCharacters: Int = 7
 /** Select the exact branch represented by a search hit before handing the conversation to UI state. */
 fun ConversationMessageSearchResult.selectMatchingBranch(nowEpochMillis: Long): ChatConversation =
     conversation.selectBranch(nodeId, alternativeIndex, nowEpochMillis)
+
+fun ConversationMessageSearchResult.scrollTarget(requestId: Long): ChatMessageScrollTarget =
+    ChatMessageScrollTarget(conversation.id, nodeId, message.id, requestId)
+
+fun ConversationMessageSearchResult.scrollTarget(requestId: Long): ChatMessageScrollTarget =
+    ChatMessageScrollTarget(conversation.id, nodeId, message.id, requestId)
 
 fun messageSearchRoleLabel(role: ChatRole): String = when (role) {
     ChatRole.USER -> "用户"

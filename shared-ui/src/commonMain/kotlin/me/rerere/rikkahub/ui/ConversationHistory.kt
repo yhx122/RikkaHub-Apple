@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
+import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -19,6 +20,7 @@ internal fun ConversationHistory(
     failed: Boolean,
     dismiss: () -> Unit,
     commit: (ConversationLibrary) -> Unit,
+    onMessageSelected: (ChatMessageScrollTarget) -> Unit,
 ) {
     var editing by remember { mutableStateOf<ChatConversation?>(null) }
     var deleting by remember { mutableStateOf<ChatConversation?>(null) }
@@ -57,6 +59,11 @@ internal fun ConversationHistory(
                             selectedId = library.activeId,
                             enabled = !saving,
                             enableMessageSearch = true,
+                            onMessageSelect = { chat, target ->
+                                commit(library.update(chat).select(chat.id))
+                                onMessageSelected(target)
+                                dismiss()
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             onSelect = { chat ->
                                 val selected = library.update(chat).select(chat.id)

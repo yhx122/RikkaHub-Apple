@@ -30,12 +30,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import me.rerere.rikkahub.ui.components.chat.ConversationHistorySection
 import me.rerere.rikkahub.ui.components.chat.conversationHistoryPreview
 import me.rerere.rikkahub.ui.components.chat.conversationHistorySections
 import me.rerere.rikkahub.ui.components.chat.searchConversationMessages
 import me.rerere.rikkahub.ui.components.chat.selectMatchingBranch
 import me.rerere.rikkahub.ui.components.chat.messageSearchRoleLabel
+import me.rerere.rikkahub.ui.components.chat.scrollTarget
 import kotlin.time.Clock
 
 @Composable
@@ -47,12 +49,14 @@ fun ConversationHistoryList(
     enabled: Boolean = true,
     initialQuery: String = "",
     enableMessageSearch: Boolean = false,
+    onMessageSelect: ((ChatConversation, ChatMessageScrollTarget) -> Unit)? = null,
     onRename: ((ChatConversation) -> Unit)? = null,
     onDelete: ((ChatConversation) -> Unit)? = null,
     onPinnedChange: ((ChatConversation, Boolean) -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf(initialQuery) }
     var messageSearch by remember { mutableStateOf(false) }
+    var nextScrollRequestId by remember { mutableStateOf(0L) }
     val sections = remember(conversations, query) { conversationHistorySections(conversations, query) }
     val messageResults = remember(conversations, query, messageSearch) {
         if (messageSearch) searchConversationMessages(conversations, query) else emptyList()
@@ -79,7 +83,9 @@ fun ConversationHistoryList(
                     val chatTitle = result.conversation.title.ifBlank { "新对话" }
                     Surface(
                         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) {
-                            onSelect(result.selectMatchingBranch(Clock.System.now().toEpochMilliseconds()))
+                            val selected = result.selectMatchingBranch(Clock.System.now().toEpochMilliseconds())
+                            val target = result.scrollTarget(++nextScrollRequestId)
+                            if (onMessageSelect == null) onSelect(selected) else onMessageSelect(selected, target)
                         },
                         color = MaterialTheme.colorScheme.surface,
                     ) {

@@ -61,6 +61,25 @@ class ConversationMessageSearchTest {
         assertEquals(1, result.selectMatchingBranch(2).nodes.single().selectedIndex)
     }
 
+    @Test
+    fun scrollTargetResolvesOnlyInOwningConversationAndNode() {
+        val conversation = ChatConversation(
+            id = "target",
+            assistantId = "assistant",
+            createdAtEpochMillis = 1,
+            nodes = listOf(
+                MessageNode("first", listOf(message("m1", "one"))),
+                MessageNode("second", listOf(message("m2", "needle"))),
+            ),
+        )
+        val result = searchConversationMessages(listOf(conversation), "needle").single()
+        val target = result.scrollTarget(7)
+
+        assertEquals(1, conversation.messageNodeIndex(target))
+        assertEquals(null, conversation.copy(id = "other").messageNodeIndex(target))
+        assertEquals(null, conversation.copy(nodes = conversation.nodes.dropLast(1)).messageNodeIndex(target))
+    }
+
     private fun message(id: String, text: String, role: ChatRole = ChatRole.ASSISTANT) =
         ChatMessage(id, role, listOf(ChatPart.Text(text)), createdAtEpochMillis = 1)
 }
