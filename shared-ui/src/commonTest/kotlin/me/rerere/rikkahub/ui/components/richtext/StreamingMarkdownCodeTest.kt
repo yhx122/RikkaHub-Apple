@@ -9,7 +9,7 @@ class StreamingMarkdownCodeTest {
         assertEquals(
             listOf(
                 MarkdownStreamSegment.Text("Before\n"),
-                MarkdownStreamSegment.Code("kotlin", "val answer = 42\n", isComplete = true),
+                MarkdownStreamSegment.Code("kotlin", "val answer = 42\n", isComplete = true, closingFence = "```"),
                 MarkdownStreamSegment.Text("After"),
             ),
             segmentStreamingMarkdownCode("Before\n```kotlin\nval answer = 42\n```\nAfter"),
@@ -19,7 +19,7 @@ class StreamingMarkdownCodeTest {
     @Test
     fun unfinishedFenceIsReturnedAsStreamingCode() {
         assertEquals(
-            listOf(MarkdownStreamSegment.Code("python", "print('hi')\n", isComplete = false)),
+            listOf(MarkdownStreamSegment.Code("python", "print('hi')\n", isComplete = false, closingFence = "~~~")),
             segmentStreamingMarkdownCode("~~~python\nprint('hi')\n"),
         )
     }
@@ -27,7 +27,7 @@ class StreamingMarkdownCodeTest {
     @Test
     fun recognizesAnOpeningFenceBeforeItsBodyArrives() {
         assertEquals(
-            listOf(MarkdownStreamSegment.Code("rust", "", isComplete = false)),
+            listOf(MarkdownStreamSegment.Code("rust", "", isComplete = false, closingFence = "```")),
             segmentStreamingMarkdownCode("```rust"),
         )
     }
@@ -37,7 +37,7 @@ class StreamingMarkdownCodeTest {
         assertEquals(
             listOf(
                 MarkdownStreamSegment.Text("`inline`\n``\n"),
-                MarkdownStreamSegment.Code(null, "body\n~~~\n", isComplete = false),
+                MarkdownStreamSegment.Code(null, "body\n~~~\n", isComplete = false, closingFence = "```"),
             ),
             segmentStreamingMarkdownCode("`inline`\n``\n```\nbody\n~~~\n"),
         )
@@ -47,7 +47,7 @@ class StreamingMarkdownCodeTest {
     fun acceptsIndentedLongerClosingFenceAndKeepsMetadataOutOfLanguage() {
         assertEquals(
             listOf(
-                MarkdownStreamSegment.Code("kotlin", "val answer = 42\n", isComplete = true),
+                MarkdownStreamSegment.Code("kotlin", "val answer = 42\n", isComplete = true, closingFence = "~~~~"),
                 MarkdownStreamSegment.Text("Done"),
             ),
             segmentStreamingMarkdownCode("   ~~~kotlin title=answer\nval answer = 42\n  ~~~~\nDone"),
@@ -58,7 +58,7 @@ class StreamingMarkdownCodeTest {
     fun treatsFourSpaceIndentedFenceAsCodeContentAndPreservesCrLf() {
         assertEquals(
             listOf(
-                MarkdownStreamSegment.Code("text", "line\r\n    ```\r\n", isComplete = true),
+                MarkdownStreamSegment.Code("text", "line\r\n    ```\r\n", isComplete = true, closingFence = "```"),
             ),
             segmentStreamingMarkdownCode("```text\r\nline\r\n    ```\r\n```\r\n"),
         )
@@ -68,7 +68,7 @@ class StreamingMarkdownCodeTest {
     fun shorterSameMarkerRunDoesNotCloseLongFence() {
         assertEquals(
             listOf(
-                MarkdownStreamSegment.Code("text", "inside\n~~~\n", isComplete = true),
+                MarkdownStreamSegment.Code("text", "inside\n~~~\n", isComplete = true, closingFence = "~~~~"),
             ),
             segmentStreamingMarkdownCode("~~~~text\ninside\n~~~\n~~~~\n"),
         )
@@ -78,5 +78,21 @@ class StreamingMarkdownCodeTest {
     fun backtickInBacktickFenceInfoDoesNotStartFence() {
         val source = "```kotlin`invalid\nbody\n"
         assertEquals(listOf(MarkdownStreamSegment.Text(source)), segmentStreamingMarkdownCode(source))
+    }
+
+    @Test
+    fun addsOnlyAnInvisibleClosingFenceToAnUnfinishedStreamingBlock() {
+        assertEquals(
+            "Answer:\n~~~~kotlin\nval answer = 42\n~~~~",
+            renderableStreamingMarkdown("Answer:\n~~~~kotlin\nval answer = 42\n"),
+        )
+    }
+
+    @Test
+    fun leavesCompleteFencesAndOrdinaryMarkdownUnchanged() {
+        val complete = "```kotlin\nval answer = 42\n```"
+        val prose = "A paragraph with `inline code`."
+        assertEquals(complete, renderableStreamingMarkdown(complete))
+        assertEquals(prose, renderableStreamingMarkdown(prose))
     }
 }

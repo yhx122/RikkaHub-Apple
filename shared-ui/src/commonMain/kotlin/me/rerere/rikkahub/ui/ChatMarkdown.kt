@@ -93,6 +93,7 @@ import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownCodeBlockLanguage
+import me.rerere.rikkahub.ui.components.richtext.renderableStreamingMarkdown
 import me.rerere.rikkahub.ui.components.richtext.gfmInlineColorSpans
 import me.rerere.rikkahub.ui.components.richtext.gfmTextColorSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownImageSource
@@ -108,6 +109,7 @@ import ru.wertik.orcex.render.compose.rememberComposeMathRenderer
 /** Shared Compose Multiplatform Markdown renderer for assistant replies. */
 @Composable
 internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true) {
+    val markdownContent = remember(content) { renderableStreamingMarkdown(content) }
     val platformUriHandler = LocalUriHandler.current
     var linkOpenFeedback by remember(content) { mutableStateOf<String?>(null) }
     val codeStyle = chatCodeTextStyle(LocalTextStyle.current)
@@ -230,7 +232,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
         Column(Modifier.fillMaxWidth()) {
             Markdown(
-                content = content,
+                content = markdownContent,
                 modifier = Modifier.fillMaxWidth(),
                 colors = markdownColor(inlineCodeBackground = Color.Transparent),
                 typography = markdownTypography(

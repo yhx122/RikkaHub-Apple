@@ -9,6 +9,8 @@ sealed interface MarkdownStreamSegment {
         val language: String?,
         val content: String,
         val isComplete: Boolean,
+        /** Exact closing marker needed to make an unfinished block render as code. */
+        val closingFence: String,
     ) : MarkdownStreamSegment
 }
 
@@ -57,7 +59,12 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
                 plain.append(line)
             }
         } else if (marker != null && marker.char == fenceChar && marker.length >= fenceLength && marker.info.isBlank()) {
-            result += MarkdownStreamSegment.Code(language, code.toString(), isComplete = true)
+            result += MarkdownStreamSegment.Code(
+                language,
+                code.toString(),
+                isComplete = true,
+                closingFence = marker.char.toString().repeat(marker.length),
+            )
             inCode = false
             code.clear()
             language = null
@@ -68,11 +75,32 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
     }
 
     if (inCode) {
-        result += MarkdownStreamSegment.Code(language, code.toString(), isComplete = false)
+        result += MarkdownStreamSegment.Code(
+            language,
+            code.toString(),
+            isComplete = false,
+            closingFence = fenceChar.toString().repeat(fenceLength),
+        )
     } else {
         flushText()
     }
     return result
+}
+
+/**
+ * Compose's Markdown parser waits for a closing fence before creating a code-block node. While a
+ * response is streaming, append a synthetic close only for parsing; the visible code payload and
+ * clipboard contents remain unchanged because the renderer removes Markdown fence markers.
+ */
+fun renderableStreamingMarkdown(text: String): String {
+    val lastSegment = segmentStreamingMarkdownCode(text).lastOrNull() as? MarkdownStreamSegment.Code
+        ?: return text
+    if (lastSegment.isComplete) return text
+    return buildString(text.length + lastSegment.closingFence.length + 1) {
+        append(text)
+        if (isNotEmpty() && last() != '\n') append('\n')
+        append(lastSegment.closingFence)
+    }
 }
 
 private data class Fence(val char: Char, val length: Int, val info: String)
