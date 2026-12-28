@@ -37,6 +37,12 @@ internal fun ProviderModelDiscoveryUiState.failed(message: String): ProviderMode
     errorMessage = message,
 )
 
+internal fun ProviderModelDiscoveryUiState.actionLabel(): String = when {
+    errorMessage != null -> "重试发现"
+    hasLoaded -> "刷新模型"
+    else -> "发现模型"
+}
+
 /** Matches Android's stable model-ID ordering, then filters by display name or identifier. */
 internal fun filterDiscoveredModels(models: List<DiscoveredModel>, query: String): List<DiscoveredModel> {
     val ordered = models.sortedBy { it.id.lowercase() }

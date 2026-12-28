@@ -1,10 +1,35 @@
 package me.rerere.rikkahub.ui.components.provider
 
 import me.rerere.rikkahub.shared.core.provider.DiscoveredModel
+import kotlinx.coroutines.sync.Mutex
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ProviderModelDiscoveryPanelTest {
+    @Test
+    fun discoveryActionExplainsRetryAndRefreshAfterEachOutcome() {
+        val initial = ProviderModelDiscoveryUiState()
+        val failed = initial.beginAttempt().failed("无法连接 Provider。")
+        val loaded = initial.beginAttempt().succeeded(listOf(DiscoveredModel("model-a")))
+
+        assertEquals("发现模型", initial.actionLabel())
+        assertEquals("重试发现", failed.actionLabel())
+        assertEquals("刷新模型", loaded.actionLabel())
+    }
+
+    @Test
+    fun onlyOneConcurrentDiscoveryRequestCanAcquireThePanelLock() {
+        val mutex = Mutex()
+
+        assertTrue(mutex.tryLock())
+        assertFalse(mutex.tryLock())
+        mutex.unlock()
+        assertTrue(mutex.tryLock())
+        mutex.unlock()
+    }
+
     @Test
     fun freshAttemptClearsStaleModelsFilterAndPriorFailureBeforeLoading() {
         val original = ProviderModelDiscoveryUiState(

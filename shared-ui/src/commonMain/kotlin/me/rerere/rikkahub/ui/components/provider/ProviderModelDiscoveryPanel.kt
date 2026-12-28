@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.provider.ModelDiscoveryException
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
@@ -44,6 +45,7 @@ fun ProviderModelDiscoveryPanel(
     }
     val visibleModels = remember(state.models, state.filterQuery) { filterDiscoveredModels(state.models, state.filterQuery) }
     val scope = rememberCoroutineScope()
+    val requestMutex = remember(profile.id, profile.baseUrl, profile.protocol) { Mutex() }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,27 +53,30 @@ fun ProviderModelDiscoveryPanel(
                 enabled = enabled && !state.isLoading,
                 onClick = {
                     scope.launch {
-                        state = state.beginAttempt()
-                        try {
-                            state = state.succeeded(discovery.discover(profile))
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: ModelDiscoveryException) {
-                            val message = when {
-                                failure.statusCode != null -> "模型发现失败（HTTP ${failure.statusCode}）；检查凭据后可重试。"
-                                failure.problem == me.rerere.rikkahub.shared.core.provider.ModelDiscoveryProblem.NETWORK_UNAVAILABLE ->
-                                    "无法连接 Provider；检查地址或网络后可重试。"
-                                else -> "Provider 返回的模型列表格式无效；修正配置后可重试。"
+                        if (requestMutex.tryLock()) {
+                            state = state.beginAttempt()
+                            try {
+                                state = state.succeeded(discovery.discover(profile))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: ModelDiscoveryException) {
+                                val message = when {
+                                    failure.statusCode != null -> "模型发现失败（HTTP ${failure.statusCode}）；检查凭据后可重试。"
+                                    failure.problem == me.rerere.rikkahub.shared.core.provider.ModelDiscoveryProblem.NETWORK_UNAVAILABLE ->
+                                        "无法连接 Provider；检查地址或网络后可重试。"
+                                    else -> "Provider 返回的模型列表格式无效；修正配置后可重试。"
+                                }
+                                state = state.failed(message)
+                            } catch (_: Exception) {
+                                state = state.failed("无法连接 Provider。请检查地址、凭据和网络后重试。")
+                            } finally {
+                                state = state.copy(isLoading = false)
+                                requestMutex.unlock()
                             }
-                            state = state.failed(message)
-                        } catch (_: Exception) {
-                            state = state.failed("无法连接 Provider。请检查地址、凭据和网络后重试。")
-                        } finally {
-                            state = state.copy(isLoading = false)
                         }
                     }
                 },
-            ) { Text("发现模型") }
+            ) { Text(state.actionLabel()) }
             if (state.isLoading) CircularProgressIndicator()
             else if (state.hasLoaded && state.models.isEmpty()) Text("未发现可用模型")
             else if (state.models.isNotEmpty()) Text("发现 ${state.models.size} 个模型")
