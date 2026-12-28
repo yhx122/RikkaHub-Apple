@@ -39,6 +39,10 @@ internal fun resolveLocalMediaMimeType(mimeType: String?, extension: String, isV
     return resolved
 }
 
+/** PDFs use the native Quick Look reader; other documents keep the platform share/open path. */
+internal fun shouldPreviewPdfDocument(fileName: String): Boolean =
+    fileName.substringAfterLast('.', "").equals("pdf", ignoreCase = true)
+
 internal enum class DocumentAttachmentActionFailure {
     FileUnavailable,
     NoCompatibleViewer,

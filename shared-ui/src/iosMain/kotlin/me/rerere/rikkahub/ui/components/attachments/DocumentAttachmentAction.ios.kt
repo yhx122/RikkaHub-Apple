@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -19,6 +21,9 @@ import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
 import platform.UIKit.UIViewController
 import platform.CoreGraphics.CGRectMake
+import platform.QuickLook.QLPreviewController
+import platform.QuickLook.QLPreviewControllerDataSourceProtocol
+import platform.QuickLook.QLPreviewItemProtocol
 
 @Composable
 actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Modifier) {
@@ -34,25 +39,47 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
                 .firstOrNull() as? String ?: error("Application Support unavailable")
             val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
             require(roots.any { path.startsWith("$it/") } && NSFileManager.defaultManager.fileExistsAtPath(path))
+            val safeUrl = NSURL.fileURLWithPath(path)
             validatedAttachment = true
             val presenter = topPresenter() ?: error("No view controller available")
-            val activity = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
-            activity.popoverPresentationController()?.let { popover ->
-                popover.sourceView = presenter.view
-                popover.sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
+            if (shouldPreviewPdfDocument(fileName)) {
+                presenter.presentViewController(SingleDocumentPreviewController(safeUrl), animated = true, completion = null)
+            } else {
+                val activity = UIActivityViewController(activityItems = listOf(safeUrl), applicationActivities = null)
+                activity.popoverPresentationController()?.let { popover ->
+                    popover.sourceView = presenter.view
+                    popover.sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
+                }
+                presenter.presentViewController(activity, animated = true, completion = null)
             }
-            presenter.presentViewController(activity, animated = true, completion = null)
             null
         } catch (_: Exception) {
             if (validatedAttachment) DocumentAttachmentActionFailure.ShareInterfaceUnavailable
             else DocumentAttachmentActionFailure.FileUnavailable
         }
-    }, modifier = modifier) { Text("分享：$fileName") }
+    }, modifier = modifier.semantics { contentDescription = if (shouldPreviewPdfDocument(fileName)) "预览 PDF：$fileName" else "分享附件：$fileName" }) {
+        Text(if (shouldPreviewPdfDocument(fileName)) "预览：$fileName" else "分享：$fileName")
+    }
     failure?.let { reason ->
         androidx.compose.material3.AlertDialog(onDismissRequest = { failure = null },
             title = { Text("无法分享附件") }, text = { Text(documentAttachmentActionFailureMessage(reason)) },
             confirmButton = { TextButton(onClick = { failure = null }) { Text("关闭") } })
     }
+}
+
+private class SingleDocumentPreviewController(
+    private val fileUrl: NSURL,
+) : QLPreviewController(), QLPreviewControllerDataSourceProtocol {
+    init {
+        dataSource = this
+    }
+
+    override fun numberOfPreviewItemsInPreviewController(controller: QLPreviewController): Long = 1
+
+    override fun previewController(
+        controller: QLPreviewController,
+        previewItemAtIndex: Long,
+    ): QLPreviewItemProtocol? = fileUrl
 }
 
 private fun topPresenter(): UIViewController? {

@@ -59,4 +59,13 @@ class AttachmentOpenPolicyTest {
         assertNull(resolveLocalMediaMimeType("video/mp4/extra", "mp4", isVideo = true))
         assertNull(resolveLocalMediaMimeType("video/ bad", "mp4", isVideo = true))
     }
+
+    @Test
+    fun onlyPdfNamesUseTheNativeDocumentPreviewRoute() {
+        assertTrue(shouldPreviewPdfDocument("report.pdf"))
+        assertTrue(shouldPreviewPdfDocument("REPORT.PDF"))
+        assertFalse(shouldPreviewPdfDocument("report.docx"))
+        assertFalse(shouldPreviewPdfDocument("pdf"))
+        assertFalse(shouldPreviewPdfDocument("report.pdf.exe"))
+    }
 }
