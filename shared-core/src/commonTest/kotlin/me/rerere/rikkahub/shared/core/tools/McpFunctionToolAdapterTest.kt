@@ -49,7 +49,8 @@ class McpFunctionToolAdapterTest {
         assertFalse(schema.contains("\$ref"))
         assertFalse(schema.contains("\$defs"))
         assertTrue(schema.contains("minLength"))
-        val result = registry.execute(ChatPart.Tool("call-1", "mcp_0", """{"query":"hello"}"""))
+        val firstCall = ChatPart.Tool("call-1", "mcp_0", """{"query":"hello"}""")
+        val result = registry.execute(registry.prepare(firstCall), approved = true)
         assertTrue(result is ToolExecutionResult.Success)
         assertEquals("server-a", routedServer)
         assertEquals("search", routedName)
@@ -75,7 +76,8 @@ class McpFunctionToolAdapterTest {
             authorization = McpToolAuthorization { _, _, _ -> false },
         ).createRegistry(listOf("server-a"))
 
-        val result = registry.execute(ChatPart.Tool("call-2", "mcp_0", "{}")) as ToolExecutionResult.Success
+        val call = ChatPart.Tool("call-2", "mcp_0", "{}")
+        val result = registry.execute(registry.prepare(call), approved = true) as ToolExecutionResult.Success
         assertEquals(0, calls)
         assertTrue(result.outputJson.contains("\"isError\":true"))
         assertTrue(result.outputJson.contains("Tool permission was denied"))
@@ -95,10 +97,12 @@ class McpFunctionToolAdapterTest {
             authorization = McpToolAuthorization { _, _, _ -> true },
         ).createRegistry(listOf("server-a"))
 
-        val serverError = (registry.execute(ChatPart.Tool("call-3", "mcp_0", "{}")) as ToolExecutionResult.Success).outputJson
+        val serverErrorCall = ChatPart.Tool("call-3", "mcp_0", "{}")
+        val serverError = (registry.execute(registry.prepare(serverErrorCall), approved = true) as ToolExecutionResult.Success).outputJson
         assertTrue(serverError.contains("\"isError\":true"))
         failCall = true
-        val failed = (registry.execute(ChatPart.Tool("call-4", "mcp_0", "{}")) as ToolExecutionResult.Success).outputJson
+        val failedCall = ChatPart.Tool("call-4", "mcp_0", "{}")
+        val failed = (registry.execute(registry.prepare(failedCall), approved = true) as ToolExecutionResult.Success).outputJson
         assertTrue(failed.contains("MCP tool call failed"))
         assertFalse(failed.contains("token and server body"))
     }
@@ -119,5 +123,37 @@ class McpFunctionToolAdapterTest {
         )
 
         assertEquals(listOf("mcp_0"), adapter.createRegistry(listOf("server-a")).definitions.map { it.name })
+    }
+
+    @Test
+    fun everyRemoteMcpCallWaitsForOuterChatApprovalBeforeAuthorizationOrExecution() = runTest {
+        var authorizationChecks = 0
+        var remoteCalls = 0
+        val registry = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(
+                    McpRemoteTool("read-public-data", inputSchemaJson = "{}", requiresApproval = false),
+                )
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
+                    remoteCalls++
+                    return McpRemoteToolResult(emptyList())
+                }
+            },
+            authorization = McpToolAuthorization { _, _, _ ->
+                authorizationChecks++
+                true
+            },
+        ).createRegistry(listOf("server-a"))
+        val call = ChatPart.Tool("approval-call", "mcp_0", "{}")
+        val plan = registry.prepare(call)
+
+        assertTrue(plan is ToolExecutionPlan.RequiresApproval)
+        assertTrue(registry.execute(plan) is ToolExecutionResult.AwaitingApproval)
+        assertEquals(0, authorizationChecks)
+        assertEquals(0, remoteCalls)
+
+        assertTrue(registry.execute(plan, approved = true) is ToolExecutionResult.Success)
+        assertEquals(1, authorizationChecks)
+        assertEquals(1, remoteCalls)
     }
 }

@@ -67,6 +67,7 @@ class McpFunctionToolAdapter(
                 usedNames += alias
                 registered += RegisteredFunctionTool(
                     definition = OpenAiToolDefinition(alias, remote.description, json.encodeToString(JsonObject.serializer(), schema)),
+                    requiresApproval = { true },
                 ) { arguments ->
                     val result = try {
                         if (!authorization.authorize(serverId, remote.name, remote.requiresApproval)) {
