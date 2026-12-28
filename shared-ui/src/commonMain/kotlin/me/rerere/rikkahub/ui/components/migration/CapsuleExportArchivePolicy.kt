@@ -6,6 +6,9 @@ internal fun capsuleExportArchiveIssue(size: Long): String? = when {
     else -> null
 }
 
+internal fun isCapsuleArchiveSaveCancelled(failure: Throwable): Boolean =
+    failure is CapsuleArchiveSaveCancelledException
+
 internal fun capsuleExportFailureMessage(issues: List<String>): String = issues.distinct().joinToString("；") { issue ->
     when (issue) {
         "a referenced attachment is unavailable" -> "会话中引用的附件文件不可用，无法生成完整归档。请恢复附件文件后重试。"

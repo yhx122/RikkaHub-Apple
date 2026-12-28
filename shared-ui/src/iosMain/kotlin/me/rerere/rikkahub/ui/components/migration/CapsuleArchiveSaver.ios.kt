@@ -11,6 +11,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
@@ -35,7 +36,9 @@ actual fun rememberPlatformCapsuleArchiveSaver(): PlatformCapsuleArchiveSaver {
             val issue = capsuleExportArchiveIssue(archiveBytes.size.toLong())
             require(issue == null) { issue ?: "Archive is invalid" }
             val safeName = capsuleArchiveSuggestedFileName(suggestedFileName)
-            val tempPath = withContext(Dispatchers.Default) {
+            // Once creation succeeds the caller must receive the path so picker completion or
+            // cancellation can remove it. A cancellable dispatcher handoff could orphan it.
+            val tempPath = withContext(NonCancellable + Dispatchers.Default) {
                 val directory = NSTemporaryDirectory().trimEnd('/')
                 val path = "$directory/${NSUUID().UUIDString.lowercase()}-$safeName"
                 val data = archiveBytes.toNSData()
