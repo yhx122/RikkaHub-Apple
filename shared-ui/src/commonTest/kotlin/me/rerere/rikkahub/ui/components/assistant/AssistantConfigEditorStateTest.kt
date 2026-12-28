@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 class AssistantConfigEditorStateTest {
     @Test
     fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
-        val source = """{"assistant":{"name":"A","chatModelId":"model-1","workspaceId":"workspace-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"enableTimeReminder":true,"timeReminderIntervalMinutes":25,"messageTemplate":"User: {{ message }}","temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
+        val source = """{"assistant":{"name":"A","chatModelId":"model-1","workspaceId":"workspace-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"customBodies":[{"key":"metadata","value":{"client":"old"},"futureBodyField":8}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"enableTimeReminder":true,"timeReminderIntervalMinutes":25,"messageTemplate":"User: {{ message }}","temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
         val snapshot = AssistantConfigSnapshot.decode(source)
         val state = AssistantConfigEditorState.from(snapshot)
 
@@ -23,6 +23,8 @@ class AssistantConfigEditorStateTest {
         assertEquals(ReasoningLevel.HIGH, state.reasoningLevel)
         assertEquals(setOf("mcp-1"), state.mcpServers)
         assertEquals(listOf("X-Tenant"), state.customHeaders.map { it.name })
+        assertEquals("metadata", state.customBodies.single().key)
+        assertEquals("{\"client\":\"old\"}", state.customBodies.single().valueJson)
         assertEquals(true, state.enableWebSearch)
         assertEquals(true, state.enableRecentChatsReference)
         assertEquals(true, state.allowConversationSystemPrompt)
@@ -37,6 +39,7 @@ class AssistantConfigEditorStateTest {
             maxTokens = "1200",
             mcpServers = setOf("mcp-2"),
             customHeaders = listOf(state.customHeaders.single().copy(value = "new")),
+            customBodies = listOf(state.customBodies.single().copy(valueJson = "{\"client\":\"new\",\"version\":2}")),
             enableRecentChatsReference = false,
             allowConversationSystemPrompt = false,
             messageTemplate = "Input: {{ message }}",
@@ -58,6 +61,9 @@ class AssistantConfigEditorStateTest {
         val customHeader = assistant["customHeaders"]!!.jsonArray.single().jsonObject
         assertEquals("new", customHeader["value"]!!.jsonPrimitive.content)
         assertEquals("7", customHeader["futureHeaderField"]!!.jsonPrimitive.content)
+        val customBody = assistant["customBodies"]!!.jsonArray.single().jsonObject
+        assertEquals("{\"client\":\"new\",\"version\":2}", customBody["value"].toString())
+        assertEquals("8", customBody["futureBodyField"]!!.jsonPrimitive.content)
         assertEquals("9", result["conversationConfig"]!!.jsonObject["futureConfig"]!!.jsonPrimitive.content)
         assertEquals("keep", result["futureEnvelope"]!!.jsonPrimitive.content)
     }
@@ -69,5 +75,6 @@ class AssistantConfigEditorStateTest {
         assertNull(state.copy(contextMessageLimit = "0", temperature = "not a float").toPatchOrNull())
         assertNull(state.copy(contextMessageLimit = "0", maxTokens = "-1").toPatchOrNull())
         assertNull(state.copy(contextMessageLimit = "0", timeReminderIntervalMinutes = "0").toPatchOrNull())
+        assertNull(state.copy(contextMessageLimit = "0", customBodies = listOf(AssistantCustomBodyDraft("key", "{broken"))).toPatchOrNull())
     }
 }

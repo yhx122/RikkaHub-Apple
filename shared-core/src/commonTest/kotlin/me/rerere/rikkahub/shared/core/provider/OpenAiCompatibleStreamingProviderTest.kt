@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
@@ -96,6 +97,29 @@ class OpenAiCompatibleStreamingProviderTest {
 
             assertEquals(null, mistral["stream_options"])
             assertEquals("true", other["stream_options"]!!.jsonObject["include_usage"]!!.jsonPrimitive.content)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun mergesAssistantCustomBodyIntoGeneratedRequestRecursively() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            val body = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "compatible-model",
+                    messages = emptyList(),
+                    customBody = Json.parseToJsonElement(
+                        """{"metadata":{"client":"assistant","nested":{"custom":true}},"custom_flag":17}""",
+                    ).jsonObject,
+                ),
+            )
+            val metadata = body["metadata"]!!.jsonObject
+            assertEquals("assistant", metadata["client"]!!.jsonPrimitive.content)
+            assertEquals("true", metadata["nested"]!!.jsonObject["custom"]!!.jsonPrimitive.content)
+            assertEquals("17", body["custom_flag"]!!.jsonPrimitive.content)
         } finally { client.close() }
     }
 

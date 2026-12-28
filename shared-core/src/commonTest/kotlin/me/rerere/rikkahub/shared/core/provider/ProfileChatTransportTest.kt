@@ -10,6 +10,7 @@ import io.ktor.http.content.TextContent
 import kotlinx.coroutines.flow.toList
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
@@ -220,6 +221,9 @@ class ProfileChatTransportTest {
                         temperature = 0.35,
                         topP = 0.72,
                         maxTokens = 1200,
+                        customBody = kotlinx.serialization.json.Json.parseToJsonElement(
+                            """{"metadata":{"client":"assistant"}}""",
+                        ).jsonObject,
                     ),
                 ),
                 scope = backgroundScope,
@@ -237,6 +241,7 @@ class ProfileChatTransportTest {
             assertTrue(requestBody.contains("\"temperature\":0.35"))
             assertTrue(requestBody.contains("\"top_p\":0.72"))
             assertTrue(requestBody.contains("\"max_tokens\":1200"))
+            assertTrue(requestBody.contains("\"metadata\":{\"client\":\"assistant\"}"))
             val snapshot = session.snapshot.value
             assertFalse(snapshot.isGenerating)
             assertNull(snapshot.errorMessage)

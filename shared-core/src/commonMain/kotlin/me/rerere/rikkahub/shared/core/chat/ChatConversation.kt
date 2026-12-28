@@ -2,6 +2,7 @@ package me.rerere.rikkahub.shared.core.chat
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -165,6 +166,8 @@ data class ConversationConfig(
     val temperature: Double? = null,
     val topP: Double? = null,
     val maxTokens: Int? = null,
+    /** Assistant-level Android customBodies captured when the conversation is created. */
+    val customBody: JsonObject = JsonObject(emptyMap()),
     val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     /** Old Apple snapshots stored only this switch; false maps to OFF, true maps to AUTO. */
     val reasoningEnabled: Boolean? = null,

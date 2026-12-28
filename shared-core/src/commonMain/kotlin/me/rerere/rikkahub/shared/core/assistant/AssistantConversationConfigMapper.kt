@@ -3,6 +3,7 @@ package me.rerere.rikkahub.shared.core.assistant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.contentOrNull
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
@@ -27,6 +28,7 @@ fun AssistantConfigSnapshot.initialConversationConfig(
         temperature = assistant.string("temperature")?.toDoubleOrNull(),
         topP = assistant.string("topP")?.toDoubleOrNull(),
         maxTokens = assistant.string("maxTokens")?.toIntOrNull()?.takeIf { it > 0 },
+        customBody = assistant.customBody(),
         reasoningLevel = reasoning,
         reasoningEnabled = null,
         webSearchEnabled = assistant.boolean("enableWebSearch") ?: false,
@@ -46,3 +48,23 @@ private fun JsonObject.boolean(name: String): Boolean? = string(name)?.toBoolean
 
 private fun JsonObject.stringSet(name: String): Set<String> =
     (this[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
+
+private fun JsonObject.customBody(): JsonObject {
+    val values = (this["customBodies"] as? JsonArray).orEmpty().mapNotNull { entry ->
+        val body = entry as? JsonObject ?: return@mapNotNull null
+        val key = (body["key"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+            ?: return@mapNotNull null
+        val value = body["value"] ?: return@mapNotNull null
+        key to value
+    }
+    return values.fold(JsonObject(emptyMap())) { accumulated, (key, value) ->
+        JsonObject(accumulated + (key to accumulated[key].mergeCustomBodyValue(value)))
+    }
+}
+
+private fun JsonElement?.mergeCustomBodyValue(next: JsonElement): JsonElement =
+    if (this is JsonObject && next is JsonObject) {
+        next.entries.fold(this) { merged, (key, value) ->
+            JsonObject(merged + (key to merged[key].mergeCustomBodyValue(value)))
+        }
+    } else next

@@ -113,6 +113,7 @@ data class OpenAiCompatibleRequest(
     val toolChoice: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val topP: Double? = null,
+    val customBody: JsonObject = JsonObject(emptyMap()),
 )
 
 /**
@@ -173,7 +174,8 @@ class OpenAiCompatibleStreamingProvider(
         }
     }.buffer(0) // Preserve backpressure while sending from the Ktor response context.
 
-    internal fun encodeRequestBody(request: OpenAiCompatibleRequest): JsonObject = buildJsonObject {
+    internal fun encodeRequestBody(request: OpenAiCompatibleRequest): JsonObject {
+        val generated = buildJsonObject {
         put("model", request.model)
         put("stream", true)
         if (request.reasoningLevel != ReasoningLevel.AUTO) {
@@ -212,6 +214,8 @@ class OpenAiCompatibleStreamingProvider(
                 }
             }
         })
+        }
+        return mergeCustomRequestBody(generated, request.customBody)
     }
 
     private fun kotlinx.serialization.json.JsonArrayBuilder.addNonAssistantMessage(message: ChatMessage) {
@@ -402,6 +406,15 @@ class OpenAiCompatibleStreamingProvider(
             ChatRole.TOOL -> "tool"
         }
 }
+
+internal fun mergeCustomRequestBody(base: JsonObject, custom: JsonObject): JsonObject =
+    custom.entries.fold(base) { merged, (key, value) ->
+        val existing = merged[key]
+        val result = if (existing is JsonObject && value is JsonObject) {
+            mergeCustomRequestBody(existing, value)
+        } else value
+        JsonObject(merged + (key to result))
+    }
 
 /** Adapter that leaves provider/model settings and prompt assembly outside the wire transport. */
 class OpenAiCompatibleChatTransport(

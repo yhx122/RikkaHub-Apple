@@ -1,16 +1,19 @@
 package me.rerere.rikkahub.ui.components.assistant
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
 import me.rerere.rikkahub.shared.core.assistant.AssistantCustomHeader
+import me.rerere.rikkahub.shared.core.assistant.AssistantCustomBody
 import me.rerere.rikkahub.shared.core.assistant.AssistantPatch
 import me.rerere.rikkahub.shared.core.assistant.PatchField
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 
 data class AssistantMcpServerOption(val id: String, val name: String)
+data class AssistantCustomBodyDraft(val key: String, val valueJson: String)
 
 data class AssistantConfigEditorState(
     val name: String = "",
@@ -34,6 +37,7 @@ data class AssistantConfigEditorState(
     val enableWebSearch: Boolean = false,
     val mcpServers: Set<String> = emptySet(),
     val customHeaders: List<AssistantCustomHeader> = emptyList(),
+    val customBodies: List<AssistantCustomBodyDraft> = emptyList(),
     val enabledSkills: Set<String> = emptySet(),
 ) {
     fun toPatchOrNull(): AssistantPatch? {
@@ -45,6 +49,11 @@ data class AssistantConfigEditorState(
         val parsedMaxTokens = maxTokens.trim().takeIf(String::isNotBlank)?.toIntOrNull()
         if (maxTokens.isNotBlank() && (parsedMaxTokens == null || parsedMaxTokens <= 0)) return null
         val parsedReminderInterval = timeReminderIntervalMinutes.toIntOrNull()?.takeIf { it >= 1 } ?: return null
+        val parsedCustomBodies = customBodies.map { body ->
+            if (body.key.isBlank()) return null
+            val value = runCatching { Json.parseToJsonElement(body.valueJson) }.getOrNull() ?: return null
+            AssistantCustomBody(body.key.trim(), value)
+        }
         return AssistantPatch(
             name = PatchField.Set(name),
             systemPrompt = PatchField.Set(systemPrompt),
@@ -67,6 +76,7 @@ data class AssistantConfigEditorState(
             enableWebSearch = PatchField.Set(enableWebSearch),
             mcpServers = PatchField.Set(mcpServers),
             customHeaders = PatchField.Set(customHeaders),
+            customBodies = PatchField.Set(parsedCustomBodies),
             enabledSkills = PatchField.Set(enabledSkills),
         )
     }
@@ -101,6 +111,7 @@ data class AssistantConfigEditorState(
                 enableWebSearch = assistant.boolean("enableWebSearch") ?: false,
                 mcpServers = assistant.stringSet("mcpServers"),
                 customHeaders = assistant.customHeaders(),
+                customBodies = assistant.customBodies(),
                 enabledSkills = assistant.stringSet("enabledSkills"),
             )
         }
@@ -120,5 +131,13 @@ private fun JsonObject.customHeaders(): List<AssistantCustomHeader> =
         val name = header.string("name") ?: return@mapNotNull null
         val content = header.string("value") ?: return@mapNotNull null
         AssistantCustomHeader(name, content)
+    }.orEmpty()
+
+private fun JsonObject.customBodies(): List<AssistantCustomBodyDraft> =
+    (this["customBodies"] as? JsonArray)?.mapNotNull { value ->
+        val body = value as? JsonObject ?: return@mapNotNull null
+        val key = body.string("key") ?: return@mapNotNull null
+        val content = body["value"] ?: return@mapNotNull null
+        AssistantCustomBodyDraft(key, content.toString())
     }.orEmpty()
 

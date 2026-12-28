@@ -47,6 +47,7 @@ class NativeChatTransport(
     private val topP: Double? = null,
     private val maxTokens: Int? = null,
     private val oauthAccessToken: String? = null,
+    private val customBody: JsonObject = JsonObject(emptyMap()),
 ) : ChatStreamTransport {
     private val oauthTokens = OAuthAccessTokenResolver(client, vault)
 
@@ -72,7 +73,8 @@ class NativeChatTransport(
             require(model.isNotBlank() && model.all { it.isLetterOrDigit() || it in "._-" }) { "Gemini model ID is invalid" }
             "$endpointBase/models/$model:streamGenerateContent?alt=sse"
         }
-        val body = if (anthropic) anthropicBody(messages) else geminiBody(messages)
+        val generatedBody = if (anthropic) anthropicBody(messages) else geminiBody(messages)
+        val body = mergeCustomRequestBody(generatedBody, customBody)
         client.preparePost(endpoint) {
             contentType(ContentType.Application.Json)
             if (anthropic) {

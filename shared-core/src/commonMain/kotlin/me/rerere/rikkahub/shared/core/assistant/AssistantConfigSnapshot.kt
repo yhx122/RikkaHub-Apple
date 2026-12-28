@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.encodeToString
@@ -51,6 +52,7 @@ class AssistantConfigSnapshot private constructor(
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
             patch.customHeaders.writeCustomHeaders("customHeaders", this, assistant["customHeaders"])
+            patch.customBodies.writeCustomBodies("customBodies", this, assistant["customBodies"])
             patch.enabledSkills.writeStringSet("enabledSkills", this)
         },
     )
@@ -112,10 +114,12 @@ data class AssistantPatch(
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
     val customHeaders: PatchField<List<AssistantCustomHeader>> = PatchField.Unchanged,
+    val customBodies: PatchField<List<AssistantCustomBody>> = PatchField.Unchanged,
     val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
 )
 
 data class AssistantCustomHeader(val name: String, val value: String)
+data class AssistantCustomBody(val key: String, val value: JsonElement)
 
 data class ConversationConfigPatch(
     val chatModelId: PatchField<String?> = PatchField.Unchanged,
@@ -176,6 +180,28 @@ private fun PatchField<List<AssistantCustomHeader>>.writeCustomHeaders(
                 put("value", header.value)
             }
             add(JsonObject((previousByName[header.name] ?: JsonObject(emptyMap())) + fields))
+        }
+    })
+}
+
+private fun PatchField<List<AssistantCustomBody>>.writeCustomBodies(
+    key: String,
+    target: kotlinx.serialization.json.JsonObjectBuilder,
+    previousValue: kotlinx.serialization.json.JsonElement?,
+) {
+    if (this !is PatchField.Set) return
+    val previousByKey = (previousValue as? JsonArray).orEmpty().mapNotNull { value ->
+        val body = value as? JsonObject ?: return@mapNotNull null
+        val bodyKey = (body["key"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        bodyKey to body
+    }.toMap()
+    target.put(key, buildJsonArray {
+        value.forEach { body ->
+            val fields = buildJsonObject {
+                put("key", body.key)
+                put("value", body.value)
+            }
+            add(JsonObject((previousByKey[body.key] ?: JsonObject(emptyMap())) + fields))
         }
     })
 }

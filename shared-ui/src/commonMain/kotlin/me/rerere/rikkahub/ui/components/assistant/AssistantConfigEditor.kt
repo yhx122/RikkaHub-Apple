@@ -200,6 +200,46 @@ fun AssistantConfigEditor(
             state = state.copy(customHeaders = state.customHeaders + AssistantCustomHeader("", ""))
         }) { Text("添加请求头") }
 
+        HorizontalDivider()
+        Text("自定义请求体字段")
+        state.customBodies.forEachIndexed { index, body ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = body.key,
+                        onValueChange = { value ->
+                            state = state.copy(customBodies = state.customBodies.toMutableList().also {
+                                it[index] = it[index].copy(key = value)
+                            })
+                        },
+                        label = { Text("JSON 字段名") },
+                        enabled = !saving,
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(enabled = !saving, onClick = {
+                        state = state.copy(customBodies = state.customBodies.filterIndexed { current, _ -> current != index })
+                    }) { Text("移除") }
+                }
+                OutlinedTextField(
+                    value = body.valueJson,
+                    onValueChange = { value ->
+                        state = state.copy(customBodies = state.customBodies.toMutableList().also {
+                            it[index] = it[index].copy(valueJson = value)
+                        })
+                    },
+                    label = { Text("JSON 值") },
+                    supportingText = { Text("可输入字符串、数字、布尔值、数组或对象。") },
+                    enabled = !saving,
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        TextButton(enabled = !saving, onClick = {
+            state = state.copy(customBodies = state.customBodies + AssistantCustomBodyDraft("", "null"))
+        }) { Text("添加请求体字段") }
+
         OutlinedTextField(
             value = state.enabledSkills.sorted().joinToString(", "),
             onValueChange = { value -> state = state.copy(enabledSkills = value.split(',').map(String::trim).filter(String::isNotEmpty).toSet()) },
