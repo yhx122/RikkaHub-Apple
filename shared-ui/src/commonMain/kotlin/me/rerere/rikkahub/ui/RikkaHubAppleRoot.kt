@@ -81,6 +81,10 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
+import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
+import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
+import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowCoordinator
@@ -165,6 +169,19 @@ fun RikkaHubAppleRoot(
     val scope = rememberCoroutineScope()
     val imageResolver = rememberPlatformLocalImageResolver()
     val documentResolver = rememberPlatformLocalDocumentResolver()
+    val exaTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            ExaSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL) }),
+        )
+    }
+    var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
+    val exaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val activeSearchTools = remember(exaTools, exaKeyConfigured) {
+        if (exaKeyConfigured) exaTools else emptyList()
+    }
+    val latestSearchTools = rememberUpdatedState(activeSearchTools)
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val transport = remember(credentialVault, client, imageResolver, documentResolver) {
@@ -173,9 +190,20 @@ fun RikkaHubAppleRoot(
             credentialVault,
             imageResolver = imageResolver,
             documentResolver = documentResolver,
+            toolDefinitions = { conversation, _ ->
+                if (conversation.config?.webSearchEnabled == true) latestSearchTools.value.map { it.definition } else emptyList()
+            },
         ) { catalog }
     }
-    val session = remember(initialConversation.id, transport) { StreamingChatSession(initialConversation, scope, transport) }
+    val session = remember(initialConversation.id, transport) {
+        StreamingChatSession(
+            initialConversation,
+            scope,
+            transport,
+            toolRegistry = activeSearchTools.takeIf { initialConversation.config?.webSearchEnabled == true }
+                ?.let(::FunctionToolRegistry),
+        )
+    }
     LaunchedEffect(session, profile) {
         val currentLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel
             ?: initialConversation.config?.effectiveReasoningLevel
@@ -183,6 +211,10 @@ fun RikkaHubAppleRoot(
         session.updateConfig(profile?.toConversationConfig(currentLevel) ?: initialConversation.config)
     }
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
+    LaunchedEffect(session, snapshot.conversation.config?.webSearchEnabled, exaKeyConfigured) {
+        val tools = activeSearchTools.takeIf { snapshot.conversation.config?.webSearchEnabled == true }.orEmpty()
+        session.updateToolRegistry(if (tools.isEmpty()) null else FunctionToolRegistry(tools))
+    }
     val selectProfile: (String?) -> Boolean = { id ->
         if (!snapshot.isGenerating && !profileLoad.isFailure) {
             val next = catalog.copy(activeProfileId = id)
@@ -420,7 +452,7 @@ fun RikkaHubAppleRoot(
                                 latexEnabled = latexRendering.enabled,
                                 onLatexToggle = latexRendering.onEnabledChange,
                             )
-                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
+                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true })
                     }
@@ -435,7 +467,7 @@ fun RikkaHubAppleRoot(
                         }
                         if (providerPanelOpen) {
                             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog)
+                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true })
@@ -484,6 +516,7 @@ private fun ProviderPanel(
     interactionEnabled: Boolean,
     onSelect: (String?) -> Boolean,
     onSaved: (ProviderProfileCatalog) -> Unit,
+    onSearchCredentialChanged: () -> Unit,
 ) {
     val selected = catalog.profiles.firstOrNull { it.id == activeId }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -510,6 +543,10 @@ private fun ProviderPanel(
     }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
+    var exaApiKey by remember(vault) { mutableStateOf("") }
+    var exaKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
     var tokenEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.tokenEndpoint.orEmpty()) }
     var oauthClientId by remember(selected?.id) { mutableStateOf(selected?.oauth?.clientId.orEmpty()) }
@@ -917,6 +954,39 @@ private fun ProviderPanel(
             }
         }
     }
+    CardGroup(title = { Text("网页搜索") }) {
+        formItem(headlineContent = { Text("Exa API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("密钥仅保存在 Apple Keychain，用于助手启用网页搜索后的 search_web 和 scrape_web 工具。")
+                OutlinedTextField(
+                    value = exaApiKey,
+                    onValueChange = { exaApiKey = it },
+                    label = { Text("Exa API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && exaApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL, exaApiKey.trim())) {
+                            exaApiKey = ""
+                            exaKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (exaKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL)) {
+                            exaApiKey = ""
+                            exaKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (exaKeyConfigured) "Exa 已配置" else "未配置 Exa 密钥")
+            }
+        }
+    }
     val profileForDisconnect = selected
     if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
         AlertDialog(
@@ -939,6 +1009,9 @@ private fun ProviderPanel(
         )
     }
 }
+
+private const val EXA_CREDENTIAL_ID = "exa"
+private const val EXA_API_KEY_CREDENTIAL = "apiKey"
 
 private fun rollbackProviderSecrets(
     vault: CredentialVault,

@@ -23,6 +23,23 @@ import kotlin.test.assertIs
 
 class SearchFunctionToolsTest {
     @Test
+    fun searchToolsAreUnavailableUntilAssistantAndCredentialAreEnabled() {
+        val provider = object : SearchProviderBoundary {
+            override val name = "test"
+            override val searchParameters = buildJsonObject { put("type", "object") }
+            override val scrapeParameters = buildJsonObject { put("type", "object") }
+            override suspend fun search(request: SearchProviderRequest) = SearchProviderResult.Success(SearchResult(items = emptyList()))
+            override suspend fun scrape(request: SearchProviderRequest) = SearchProviderResult.Success(ScrapedSearchResult(emptyList()))
+        }
+        assertEquals(emptyList(), SearchFunctionTools.createWhenAvailable(provider, assistantEnabled = false, credentialAvailable = true))
+        assertEquals(emptyList(), SearchFunctionTools.createWhenAvailable(provider, assistantEnabled = true, credentialAvailable = false))
+        assertEquals(
+            listOf(SearchFunctionTools.SEARCH_WEB, SearchFunctionTools.SCRAPE_WEB),
+            SearchFunctionTools.createWhenAvailable(provider, assistantEnabled = true, credentialAvailable = true).map { it.definition.name },
+        )
+    }
+
+    @Test
     fun searchAndScrapeFunctionCallsExecuteThroughRegistryAndReturnProviderResults() = runTest {
         val paths = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->

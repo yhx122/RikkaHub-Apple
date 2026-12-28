@@ -20,6 +20,20 @@ object SearchFunctionTools {
     const val SEARCH_WEB = "search_web"
     const val SCRAPE_WEB = "scrape_web"
 
+    /** Keeps advertised definitions and the executable allowlist aligned with assistant settings. */
+    fun createWhenAvailable(
+        provider: SearchProviderBoundary,
+        assistantEnabled: Boolean,
+        credentialAvailable: Boolean,
+        commonOptions: SearchCommonOptions = SearchCommonOptions(),
+        serviceOptions: JsonObject = JsonObject(emptyMap()),
+        json: Json = Json,
+    ): List<RegisteredFunctionTool> = if (assistantEnabled && credentialAvailable) {
+        create(provider, commonOptions, serviceOptions, json)
+    } else {
+        emptyList()
+    }
+
     fun create(
         provider: SearchProviderBoundary,
         commonOptions: SearchCommonOptions = SearchCommonOptions(),
