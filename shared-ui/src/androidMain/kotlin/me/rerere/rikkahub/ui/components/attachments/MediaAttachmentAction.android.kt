@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -37,14 +39,14 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
             require(roots.any { file.path.startsWith(it.path + File.separator) } && file.isFile)
             val suppliedMime = mimeType?.takeIf(String::isNotBlank)
             val extensionMime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
-            val resolvedMime = suppliedMime ?: extensionMime ?: if (isVideo) "video/*" else "audio/*"
-            require(isCompatibleLocalMediaType(resolvedMime, isVideo))
+            val resolvedMime = resolveLocalMediaMimeType(suppliedMime ?: extensionMime, file.extension, isVideo)
+                ?: error("Unsupported media type")
             val shared = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(shared, resolvedMime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             context.startActivity(Intent.createChooser(view, "播放$label附件"))
         }.isFailure
-    }, modifier = modifier) { Text("播放$label") }
+    }, modifier = modifier.semantics { contentDescription = "播放$label附件" }) { Text("播放$label") }
     if (failed) AlertDialog(
         onDismissRequest = { failed = false },
         title = { Text("无法播放$label附件") },

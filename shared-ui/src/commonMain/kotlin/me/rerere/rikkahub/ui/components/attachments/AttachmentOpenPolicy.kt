@@ -14,6 +14,31 @@ internal fun isCompatibleLocalMediaType(mimeType: String?, isVideo: Boolean): Bo
     return if (isVideo) normalized.startsWith("video/") else normalized.startsWith("audio/")
 }
 
+/** Resolves a safe playback type from picker/import metadata or a conservative local extension map. */
+internal fun resolveLocalMediaMimeType(mimeType: String?, extension: String, isVideo: Boolean): String? {
+    val supplied = mimeType?.substringBefore(';')?.trim()?.lowercase()?.takeIf(String::isNotEmpty)
+    val byExtension = when (extension.trimStart('.').lowercase()) {
+        "mp3" -> "audio/mpeg"
+        "m4a", "mp4a" -> "audio/mp4"
+        "aac" -> "audio/aac"
+        "wav" -> "audio/wav"
+        "ogg", "oga", "opus" -> "audio/ogg"
+        "flac" -> "audio/flac"
+        "mp4", "m4v" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        "webm" -> "video/webm"
+        "mkv" -> "video/x-matroska"
+        "avi" -> "video/x-msvideo"
+        "mpg", "mpeg" -> "video/mpeg"
+        else -> null
+    }
+    val resolved = supplied ?: byExtension ?: return null
+    if (!isCompatibleLocalMediaType(resolved, isVideo)) return null
+    val subtype = resolved.substringAfter('/', "")
+    if (subtype.isEmpty() || subtype.any { !(it.isLetterOrDigit() || it in "!#$&^_.+-") }) return null
+    return resolved
+}
+
 internal enum class DocumentAttachmentActionFailure {
     FileUnavailable,
     NoCompatibleViewer,

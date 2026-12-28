@@ -2,6 +2,8 @@ package me.rerere.rikkahub.ui.components.attachments
 
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AttachmentOpenPolicyTest {
@@ -45,5 +47,16 @@ class AttachmentOpenPolicyTest {
         assertTrue(isCompatibleLocalMediaType(null, isVideo = true))
         assertFalse(isCompatibleLocalMediaType("audio/wav", isVideo = true))
         assertFalse(isCompatibleLocalMediaType("video/mp4", isVideo = false))
+    }
+
+    @Test
+    fun playbackMimeMustBeWellFormedAndMatchTheMediaKind() {
+        assertEquals("audio/mpeg", resolveLocalMediaMimeType(null, "mp3", isVideo = false))
+        assertEquals("video/quicktime", resolveLocalMediaMimeType(null, ".mov", isVideo = true))
+        assertEquals("audio/mp4", resolveLocalMediaMimeType("audio/mp4; codecs=aac", "m4a", isVideo = false))
+        assertNull(resolveLocalMediaMimeType(null, "bin", isVideo = false))
+        assertNull(resolveLocalMediaMimeType("audio/wav", "wav", isVideo = true))
+        assertNull(resolveLocalMediaMimeType("video/mp4/extra", "mp4", isVideo = true))
+        assertNull(resolveLocalMediaMimeType("video/ bad", "mp4", isVideo = true))
     }
 }

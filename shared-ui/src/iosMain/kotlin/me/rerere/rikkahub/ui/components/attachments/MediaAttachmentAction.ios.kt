@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import platform.AVFoundation.AVPlayer
 import platform.AVKit.AVPlayerViewController
 import platform.Foundation.NSApplicationSupportDirectory
@@ -30,7 +32,6 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
     }
     TextButton(onClick = {
         failed = runCatching {
-            require(isCompatibleLocalMediaType(mimeType, isVideo))
             val url = NSURL.URLWithString(uri) ?: error("Invalid media URI")
             require(url.isFileURL())
             val path = url.URLByResolvingSymlinksInPath().path ?: error("Invalid media path")
@@ -40,6 +41,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
                 .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid media root") }
             require(roots.any { path.startsWith(it.trimEnd('/') + "/") })
             require(NSFileManager.defaultManager.fileExistsAtPath(path))
+            require(resolveLocalMediaMimeType(mimeType, path.substringAfterLast('.', ""), isVideo) != null)
             val presenter = topPresenter() ?: error("No view controller available")
             val player = AVPlayer(uRL = NSURL.fileURLWithPath(path))
             val controller = AVPlayerViewController()
@@ -49,7 +51,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
                 player.play()
             })
         }.isFailure
-    }, modifier = modifier) { Text("播放$label") }
+    }, modifier = modifier.semantics { contentDescription = "播放$label附件" }) { Text("播放$label") }
     if (failed) AlertDialog(
         onDismissRequest = { failed = false },
         title = { Text("无法播放$label附件") },
