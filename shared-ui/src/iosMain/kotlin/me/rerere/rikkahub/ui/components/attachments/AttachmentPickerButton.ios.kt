@@ -19,9 +19,12 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resumeWithException
 import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
 import platform.Foundation.NSData
@@ -120,7 +123,9 @@ actual fun AttachmentPickerButton(
                                 providers.forEach { provider ->
                                     try {
                                         val data = provider.loadImageData()
-                                        val attachment = withContext(Dispatchers.Default) {
+                                        // Do not let cancellation discard the result after bytes
+                                        // have been copied; callback immediately transfers ownership.
+                                        val attachment = withContext(NonCancellable + Dispatchers.Default) {
                                             copyPhotoDataIntoPrivateStorage(data)
                                         }
                                         if (attachment == null) {
@@ -129,6 +134,7 @@ actual fun AttachmentPickerButton(
                                             copiedCount++
                                             callback(attachment)
                                         }
+                                        coroutineContext.ensureActive()
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
                                     } catch (_: Exception) {
@@ -334,10 +340,3 @@ private fun ByteArray.toNSData(): NSData = if (isEmpty()) {
 } else {
     usePinned { pinned -> NSData.dataWithBytes(bytes = pinned.addressOf(0), length = size.toULong()) }
 }
-
-private fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
-    if (copiedCount == 0) {
-        "所选附件未能读取或复制到应用存储。请检查文件访问权限和设备空间后重试。"
-    } else {
-        "$failedCount 个附件未能读取或复制；已添加的附件已保留。请检查设备空间或重新选择失败文件。"
-    }

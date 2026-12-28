@@ -6,6 +6,13 @@ internal const val MAX_PICKED_IMAGE_BYTES = 24 * 1024 * 1024
 
 internal fun isValidPickedImageSize(sizeBytes: Long): Boolean = sizeBytes in 1L..MAX_PICKED_IMAGE_BYTES.toLong()
 
+internal fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
+    if (copiedCount == 0) {
+        "所选附件未能读取或复制到应用存储。请检查文件访问权限和设备空间后重试。"
+    } else {
+        "$failedCount 个附件未能读取或复制；已添加的附件已保留。请检查设备空间或重新选择失败文件。"
+    }
+
 internal fun attachmentFallbackMimeType(fileName: String): String = when (
     fileName.substringAfterLast('.', "").lowercase()
 ) {

@@ -4,6 +4,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class PickedAttachmentTest {
     @Test
@@ -12,6 +13,14 @@ class PickedAttachmentTest {
         assertEquals(true, isValidPickedImageSize(1))
         assertEquals(true, isValidPickedImageSize(MAX_PICKED_IMAGE_BYTES.toLong()))
         assertEquals(false, isValidPickedImageSize(MAX_PICKED_IMAGE_BYTES.toLong() + 1))
+    }
+
+    @Test
+    fun pickerFailureExplainsWhetherEarlierSelectionsWereKept() {
+        assertTrue(attachmentPickerFailureMessage(0, 2).contains("请检查文件访问权限"))
+        val partial = attachmentPickerFailureMessage(1, 1)
+        assertTrue(partial.contains("已添加的附件已保留"))
+        assertTrue(partial.contains("重新选择失败文件"))
     }
 
     @Test
