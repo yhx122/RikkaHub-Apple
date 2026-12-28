@@ -12,4 +12,3 @@ internal fun assistantSpeechActionLabel(speaking: Boolean, failed: Boolean): Str
     speaking -> "停止朗读"
     else -> "系统朗读"
 }
-
