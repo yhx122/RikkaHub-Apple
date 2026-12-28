@@ -35,7 +35,11 @@ data class McpHttpServer(
     val headers: Map<String, String> = emptyMap(),
     val clientName: String = "RikkaHub Apple",
     val clientVersion: String = "1.0",
-)
+) {
+    /** Requests can contain endpoint and authentication data; never print those values by default. */
+    override fun toString(): String =
+        "McpHttpServer(transport=$transport, configuredHeaders=${headers.size}, endpoint=<redacted>)"
+}
 
 /** Stateful MCP 2025-03-26 HTTP boundary. One instance owns sessions keyed by the app's server ID. */
 class KtorMcpSessionBoundary(
