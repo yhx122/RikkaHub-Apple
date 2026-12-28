@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.components.chat
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.ui.components.richtext.markdownPreviewLine
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -14,6 +15,70 @@ import kotlin.time.Instant
 
 /** Stable section data for the conversation history surface. */
 data class ConversationHistorySection(val label: String, val conversations: List<ChatConversation>)
+
+/** A text match in one concrete message alternative, including an excerpt suitable for a result row. */
+data class ConversationMessageSearchResult(
+    val conversation: ChatConversation,
+    val nodeId: String,
+    val alternativeIndex: Int,
+    val message: ChatMessage,
+    val snippet: String,
+)
+
+/** Searches every message part in every conversation and every branch alternative. */
+fun searchConversationMessages(
+    conversations: List<ChatConversation>,
+    query: String,
+    contextCharacters: Int = 72,
+): List<ConversationMessageSearchResult> {
+    val needle = query.trim()
+    if (needle.isEmpty()) return emptyList()
+    return buildList {
+        conversations.forEach { conversation ->
+            conversation.nodes.forEach { node ->
+                node.alternatives.forEachIndexed { alternativeIndex, message ->
+                    message.parts.filterIsInstance<ChatPart.Text>().forEach { part ->
+                        if (part.text.contains(needle, ignoreCase = true)) {
+                            add(ConversationMessageSearchResult(
+                                conversation = conversation,
+                                nodeId = node.id,
+                                alternativeIndex = alternativeIndex,
+                                message = message,
+                                snippet = messageSearchSnippet(part.text, needle, contextCharacters),
+                            ))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Returns the matching line context without changing the matched text or its case. */
+fun messageSearchSnippet(text: String, query: String, contextCharacters: Int = 72): String {
+    val needle = query.trim()
+    if (needle.isEmpty()) return ""
+    val matchStart = text.indexOf(needle, ignoreCase = true)
+    if (matchStart < 0) return ""
+    val start = (matchStart - contextCharacters.coerceAtLeast(0)).coerceAtLeast(0)
+    val end = (matchStart + needle.length + contextCharacters.coerceAtLeast(0)).coerceAtMost(text.length)
+    return buildString {
+        if (start > 0) append("…")
+        append(text.substring(start, end).replace('\n', ' '))
+        if (end < text.length) append("…")
+    }
+}
+
+/** Select the exact branch represented by a search hit before handing the conversation to UI state. */
+fun ConversationMessageSearchResult.selectMatchingBranch(nowEpochMillis: Long): ChatConversation =
+    conversation.selectBranch(nodeId, alternativeIndex, nowEpochMillis)
+
+fun messageSearchRoleLabel(role: ChatRole): String = when (role) {
+    ChatRole.USER -> "用户"
+    ChatRole.ASSISTANT -> "助手"
+    ChatRole.SYSTEM -> "系统"
+    ChatRole.TOOL -> "工具"
+}
 
 /** Pinned conversations come first; remaining conversations are grouped by the device's local date. */
 fun conversationHistorySections(

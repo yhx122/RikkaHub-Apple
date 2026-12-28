@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,10 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.ui.components.chat.ConversationHistorySection
 import me.rerere.rikkahub.ui.components.chat.conversationHistoryPreview
 import me.rerere.rikkahub.ui.components.chat.conversationHistorySections
+import me.rerere.rikkahub.ui.components.chat.searchConversationMessages
+import me.rerere.rikkahub.ui.components.chat.selectMatchingBranch
+import me.rerere.rikkahub.ui.components.chat.messageSearchRoleLabel
+import kotlin.time.Clock
 
 @Composable
 fun ConversationHistoryList(
@@ -41,22 +46,57 @@ fun ConversationHistoryList(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     initialQuery: String = "",
+    enableMessageSearch: Boolean = false,
     onRename: ((ChatConversation) -> Unit)? = null,
     onDelete: ((ChatConversation) -> Unit)? = null,
     onPinnedChange: ((ChatConversation, Boolean) -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf(initialQuery) }
+    var messageSearch by remember { mutableStateOf(false) }
     val sections = remember(conversations, query) { conversationHistorySections(conversations, query) }
+    val messageResults = remember(conversations, query, messageSearch) {
+        if (messageSearch) searchConversationMessages(conversations, query) else emptyList()
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (enableMessageSearch) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(enabled = enabled, onClick = { messageSearch = false }) { Text("会话") }
+                TextButton(enabled = enabled, onClick = { messageSearch = true }) { Text("搜索消息") }
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             enabled = enabled,
-            label = { Text("搜索标题或消息") },
+            label = { Text(if (messageSearch) "搜索所有会话及消息分支" else "搜索会话标题或消息") },
         )
-        LazyColumn(modifier = Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (messageSearch) {
+            LazyColumn(modifier = Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (query.isBlank()) item { Text("输入关键字以搜索消息", modifier = Modifier.padding(12.dp)) }
+                items(messageResults, key = { "${it.conversation.id}:${it.nodeId}:${it.alternativeIndex}:${it.message.id}" }) { result ->
+                    val chatTitle = result.conversation.title.ifBlank { "新对话" }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) {
+                            onSelect(result.selectMatchingBranch(Clock.System.now().toEpochMilliseconds()))
+                        },
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(chatTitle, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${messageSearchRoleLabel(result.message.role)} · 分支 ${result.alternativeIndex + 1}/${result.conversation.nodes.firstOrNull { it.id == result.nodeId }?.alternatives?.size ?: 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(result.snippet, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (query.isNotBlank() && messageResults.isEmpty()) item { Text("没有匹配的消息", modifier = Modifier.padding(12.dp)) }
+            }
+        } else LazyColumn(modifier = Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             sections.forEach { section ->
                 item(key = "section:${section.label}") {
                     Text(

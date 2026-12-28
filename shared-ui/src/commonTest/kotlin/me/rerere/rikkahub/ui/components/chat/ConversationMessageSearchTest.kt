@@ -1,0 +1,66 @@
+package me.rerere.rikkahub.ui.components.chat
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.MessageNode
+
+class ConversationMessageSearchTest {
+    @Test
+    fun searchesAllConversationsAndUnselectedAlternatives() {
+        val first = ChatConversation(
+            id = "first",
+            assistantId = "assistant",
+            createdAtEpochMillis = 1,
+            nodes = listOf(
+                MessageNode("answer", listOf(
+                    message("selected", "ordinary response"),
+                    message("other-branch", "needle is in this branch"),
+                )),
+            ),
+        )
+        val second = ChatConversation("second", "assistant", createdAtEpochMillis = 1).append(
+            message("user", "another NEEDLE here", ChatRole.USER), "question", 1,
+        )
+
+        val results = searchConversationMessages(listOf(first, second), "needle")
+
+        assertEquals(listOf("first", "second"), results.map { it.conversation.id })
+        assertEquals(1, results.first().alternativeIndex)
+        assertEquals("other-branch", results.first().message.id)
+        assertEquals(ChatRole.USER, results.last().message.role)
+    }
+
+    @Test
+    fun snippetPreservesMatchAndMarksTruncatedContext() {
+        val snippet = messageSearchSnippet("prefix ${"x".repeat(20)} Match ${"y".repeat(20)} suffix", "match", 8)
+
+        assertTrue(snippet.startsWith("…"))
+        assertTrue(snippet.contains("Match"))
+        assertTrue(snippet.endsWith("…"))
+    }
+
+    @Test
+    fun resultSelectsMatchingAlternativeForNavigation() {
+        val conversation = ChatConversation(
+            id = "branching",
+            assistantId = "assistant",
+            createdAtEpochMillis = 1,
+            nodes = listOf(MessageNode("answer", listOf(
+                message("a", "no hit"),
+                message("b", "needle hit"),
+            ))),
+        )
+        val result = searchConversationMessages(listOf(conversation), "needle").single()
+
+        assertEquals(0, conversation.nodes.single().selectedIndex)
+        assertEquals(1, result.selectMatchingBranch(2).nodes.single().selectedIndex)
+    }
+
+    private fun message(id: String, text: String, role: ChatRole = ChatRole.ASSISTANT) =
+        ChatMessage(id, role, listOf(ChatPart.Text(text)), createdAtEpochMillis = 1)
+}

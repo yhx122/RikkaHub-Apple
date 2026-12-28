@@ -56,9 +56,12 @@ internal fun ConversationHistory(
                             conversations = library.conversations,
                             selectedId = library.activeId,
                             enabled = !saving,
+                            enableMessageSearch = true,
                             modifier = Modifier.fillMaxWidth(),
                             onSelect = { chat ->
-                                if (chat.id == library.activeId) dismiss() else commit(library.select(chat.id))
+                                val selected = library.update(chat).select(chat.id)
+                                commit(selected)
+                                dismiss()
                             },
                             onRename = { chat -> editing = chat; title = chat.title },
                             onDelete = { chat -> deleting = chat },
