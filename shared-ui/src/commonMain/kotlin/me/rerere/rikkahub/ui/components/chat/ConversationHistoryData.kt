@@ -93,9 +93,6 @@ fun ConversationMessageSearchResult.selectMatchingBranch(nowEpochMillis: Long): 
 fun ConversationMessageSearchResult.scrollTarget(requestId: Long): ChatMessageScrollTarget =
     ChatMessageScrollTarget(conversation.id, nodeId, message.id, requestId)
 
-fun ConversationMessageSearchResult.scrollTarget(requestId: Long): ChatMessageScrollTarget =
-    ChatMessageScrollTarget(conversation.id, nodeId, message.id, requestId)
-
 fun messageSearchRoleLabel(role: ChatRole): String = when (role) {
     ChatRole.USER -> "用户"
     ChatRole.ASSISTANT -> "助手"

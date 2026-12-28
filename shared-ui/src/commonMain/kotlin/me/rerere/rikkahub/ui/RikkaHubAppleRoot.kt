@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -62,6 +63,8 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.ui.components.speech.AssistantMessageSpeechAction
 import me.rerere.rikkahub.shared.core.chat.MessageNode
+import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
+import me.rerere.rikkahub.ui.components.chat.messageNodeIndex
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
@@ -247,6 +250,7 @@ fun RikkaHubAppleRoot(
     val latestLibrary = rememberUpdatedState(library)
     var persistenceFailed by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
+    var pendingChatScrollTarget by remember { mutableStateOf<ChatMessageScrollTarget?>(null) }
     var capsuleImportOpen by remember { mutableStateOf(false) }
     var capsuleExportOpen by remember { mutableStateOf(false) }
     var assistantSettingsOpen by remember { mutableStateOf(false) }
@@ -394,7 +398,25 @@ fun RikkaHubAppleRoot(
             val current = remember(base, snapshot.conversation, library.active.draftText) {
                 base.update(snapshot.conversation.copy(draftText = library.active.draftText))
             }
-            ConversationHistory(current, saving, persistenceFailed, dismiss = { historyOpen = false }, commit = commitLibrary)
+            ConversationHistory(
+                current,
+                saving,
+                persistenceFailed,
+                dismiss = { historyOpen = false },
+                commit = commitLibrary,
+                onMessageSelected = { target ->
+                    val activeConversation = session.snapshot.value.conversation
+                    if (activeConversation.id == target.conversationId) {
+                        val alternativeIndex = activeConversation.nodes
+                            .firstOrNull { it.id == target.nodeId }
+                            ?.alternatives
+                            ?.indexOfFirst { it.id == target.messageId }
+                            ?: -1
+                        if (alternativeIndex >= 0) session.selectBranch(target.nodeId, alternativeIndex)
+                    }
+                    pendingChatScrollTarget = target
+                },
+            )
         }
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
@@ -454,7 +476,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -470,7 +492,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1054,6 +1076,8 @@ private fun ChatPanel(
     onImportCapsule: () -> Unit,
     onExportCapsule: () -> Unit,
     onAssistants: () -> Unit,
+    pendingScrollTarget: ChatMessageScrollTarget?,
+    onScrollTargetConsumed: (ChatMessageScrollTarget) -> Unit,
 ) {
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
@@ -1069,6 +1093,13 @@ private fun ChatPanel(
         }
     }
     var speechError by remember(chatId) { mutableStateOf<SpeechCaptureError?>(null) }
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(pendingScrollTarget, chatId, snapshot.conversation.nodes) {
+        val target = pendingScrollTarget ?: return@LaunchedEffect
+        val index = snapshot.conversation.messageNodeIndex(target) ?: return@LaunchedEffect
+        chatListState.animateScrollToItem(index)
+        onScrollTargetConsumed(target)
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1089,7 +1120,7 @@ private fun ChatPanel(
             enabled = !snapshot.isGenerating && !saving && !conversationLoadFailed,
             onSelected = onReasoningLevelChange,
         )
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(state = chatListState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (snapshot.conversation.selectedMessages.isEmpty()) {
                 item { Text("通过已配置的模型提供方发送真实 API 请求。", modifier = Modifier.padding(16.dp)) }
             }

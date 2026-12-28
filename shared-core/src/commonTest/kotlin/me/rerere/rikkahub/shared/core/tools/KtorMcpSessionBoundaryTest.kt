@@ -30,7 +30,10 @@ class KtorMcpSessionBoundaryTest {
                 body.contains("tools/list") -> """{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","description":"Search","inputSchema":{"type":"object","properties":{"query":{"type":"string"}}}}]}}"""
                 else -> """{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"found"}]}}"""
             }
-            respond(response, headers = headersOf(HttpHeaders.ContentType, "application/json", "Mcp-Session-Id", "sid-1"))
+            respond(response, headers = headersOf(
+                HttpHeaders.ContentType to listOf("application/json"),
+                "Mcp-Session-Id" to listOf("sid-1"),
+            ))
         })
         val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc", headers = mapOf("Authorization" to "Bearer test")) })
 
