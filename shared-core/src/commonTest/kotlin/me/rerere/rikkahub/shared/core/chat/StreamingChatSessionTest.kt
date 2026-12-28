@@ -20,6 +20,21 @@ import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
     @Test
+    fun toolRegistryCanBeReboundBetweenTurns() = runTest {
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+        )
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("search_web", "search", "{\"type\":\"object\"}")) { JsonObject(emptyMap()) }),
+        )
+
+        assertTrue(session.updateToolRegistry(registry))
+        assertTrue(session.updateToolRegistry(null))
+    }
+
+    @Test
     fun conversationSystemPromptIsPrependedToProviderContextWithoutChangingHistory() = runTest {
         var sent: List<ChatMessage>? = null
         val session = StreamingChatSession(

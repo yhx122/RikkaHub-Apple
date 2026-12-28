@@ -44,7 +44,7 @@ class StreamingChatSession(
     private val transport: ChatStreamTransport,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val newId: () -> String = { Uuid.random().toString() },
-    private val toolRegistry: FunctionToolRegistry? = null,
+    toolRegistry: FunctionToolRegistry? = null,
     private val maxToolRounds: Int = 4,
 ) {
     init { require(maxToolRounds > 0) { "Maximum tool rounds must be positive" } }
@@ -53,6 +53,14 @@ class StreamingChatSession(
     private val generationMutex = Mutex()
     private var activeGeneration: Job? = null
     private var pendingToolBatch: PendingToolBatch? = null
+    private var toolRegistry: FunctionToolRegistry? = toolRegistry
+
+    /** Rebinds tools when assistant settings or service credentials change between turns. */
+    fun updateToolRegistry(registry: FunctionToolRegistry?): Boolean {
+        if (mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
+        toolRegistry = registry
+        return true
+    }
 
     val snapshot: StateFlow<ChatSessionSnapshot> = mutableSnapshot.asStateFlow()
 
