@@ -70,6 +70,8 @@ import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
 import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
+import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalog
+import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalogRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
 import me.rerere.rikkahub.shared.core.provider.ProfileChatTransport
 import me.rerere.rikkahub.shared.core.chat.ConversationSnapshotStore
@@ -88,6 +90,11 @@ import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.KtorMcpSessionBoundary
+import me.rerere.rikkahub.shared.core.tools.McpChatToolRegistryFactory
+import me.rerere.rikkahub.shared.core.tools.McpFunctionToolAdapter
+import me.rerere.rikkahub.shared.core.tools.McpToolAuthorization
+import me.rerere.rikkahub.shared.core.tools.toMcpHttpServer
 import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowCoordinator
@@ -117,6 +124,8 @@ import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
 import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
+import me.rerere.rikkahub.ui.components.mcp.McpServerProfilesPanel
+import me.rerere.rikkahub.ui.components.mcp.rememberPlatformMcpServerCatalogStore
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderDraft
 import me.rerere.rikkahub.ui.components.provider.ProviderHeaderValidation
 import me.rerere.rikkahub.ui.components.provider.validateProviderHeaderDrafts
@@ -152,6 +161,11 @@ fun RikkaHubAppleRoot(
     val assistantRepository = remember(assistantStore) { AssistantProfileRepository(assistantStore) }
     val profileRepository = remember(providerProfileStore) { ProviderProfileRepository(providerProfileStore) }
     val conversationRepository = remember(conversationSnapshotStore) { ConversationLibraryRepository(conversationSnapshotStore) }
+    val mcpCatalogStore = rememberPlatformMcpServerCatalogStore()
+    val mcpCatalogRepository = remember(mcpCatalogStore) { AndroidMcpServerCatalogRepository(mcpCatalogStore) }
+    val mcpCatalogLoad = remember(mcpCatalogRepository) { runCatching(mcpCatalogRepository::load) }
+    var mcpCatalog by remember(mcpCatalogLoad) { mutableStateOf(mcpCatalogLoad.getOrElse { AndroidMcpServerCatalog() }) }
+    var mcpCatalogFailed by remember(mcpCatalogLoad) { mutableStateOf(mcpCatalogLoad.isFailure) }
     val profileLoad = remember(profileRepository) { runCatching(profileRepository::load) }
     var catalog by remember(profileLoad) { mutableStateOf(profileLoad.getOrElse { ProviderProfileCatalog() }) }
     val conversationLoad = remember(conversationRepository) { runCatching(conversationRepository::load) }
@@ -184,7 +198,18 @@ fun RikkaHubAppleRoot(
     val activeSearchTools = remember(exaTools, exaKeyConfigured) {
         if (exaKeyConfigured) exaTools else emptyList()
     }
-    val latestSearchTools = rememberUpdatedState(activeSearchTools)
+    val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
+        KtorMcpSessionBoundary(client) { id ->
+            mcpCatalog.servers.firstOrNull { it.id == id }?.toMcpHttpServer(credentialVault)
+        }
+    }
+    val mcpAdapter = remember(mcpBoundary) {
+        McpFunctionToolAdapter(mcpBoundary, McpToolAuthorization { _, _, _ -> true })
+    }
+    val mcpRegistryFactory = remember(mcpAdapter) { McpChatToolRegistryFactory(mcpAdapter) }
+    var activeToolDefinitions by remember(initialConversation.config?.webSearchEnabled, activeSearchTools) {
+        mutableStateOf(activeSearchTools.takeIf { initialConversation.config?.webSearchEnabled == true }.orEmpty().map { it.definition })
+    }
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val transport = remember(credentialVault, client, imageResolver, documentResolver) {
@@ -193,9 +218,7 @@ fun RikkaHubAppleRoot(
             credentialVault,
             imageResolver = imageResolver,
             documentResolver = documentResolver,
-            toolDefinitions = { conversation, _ ->
-                if (conversation.config?.webSearchEnabled == true) latestSearchTools.value.map { it.definition } else emptyList()
-            },
+            toolDefinitions = { _, _ -> activeToolDefinitions },
         ) { catalog }
     }
     val session = remember(initialConversation.id, transport) {
@@ -214,9 +237,23 @@ fun RikkaHubAppleRoot(
         session.updateConfig(profile?.toConversationConfig(currentLevel) ?: initialConversation.config)
     }
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
-    LaunchedEffect(session, snapshot.conversation.config?.webSearchEnabled, exaKeyConfigured) {
-        val tools = activeSearchTools.takeIf { snapshot.conversation.config?.webSearchEnabled == true }.orEmpty()
-        session.updateToolRegistry(if (tools.isEmpty()) null else FunctionToolRegistry(tools))
+    LaunchedEffect(
+        session,
+        snapshot.conversation.config?.webSearchEnabled,
+        snapshot.conversation.config?.mcpServerIds,
+        snapshot.isGenerating,
+        exaKeyConfigured,
+        mcpCatalog,
+    ) {
+        if (!snapshot.isGenerating) {
+            val baseTools = activeSearchTools.takeIf { snapshot.conversation.config?.webSearchEnabled == true }.orEmpty()
+            val registry = runCatching {
+                mcpRegistryFactory.createRegistry(mcpCatalog, snapshot.conversation.config?.mcpServerIds.orEmpty(), baseTools)
+            }.getOrElse { FunctionToolRegistry(baseTools) }
+            if (session.updateToolRegistry(registry.takeIf { it.definitions.isNotEmpty() })) {
+                activeToolDefinitions = registry.definitions
+            }
+        }
     }
     val selectProfile: (String?) -> Boolean = { id ->
         if (!snapshot.isGenerating && !profileLoad.isFailure) {
@@ -254,6 +291,7 @@ fun RikkaHubAppleRoot(
     var capsuleImportOpen by remember { mutableStateOf(false) }
     var capsuleExportOpen by remember { mutableStateOf(false) }
     var assistantSettingsOpen by remember { mutableStateOf(false) }
+    var mcpServersOpen by remember { mutableStateOf(false) }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
         runCatching { conversationRepository.save(next) }.getOrDefault(false)
@@ -345,6 +383,7 @@ fun RikkaHubAppleRoot(
                         }
                         AssistantProfilesPanel(
                             repository = assistantRepository,
+                            availableMcpServers = mcpCatalog.assistantOptions(),
                             modifier = Modifier.weight(1f),
                             onCatalogPersisted = { next ->
                                 val selectedId = next.currentAssistantId ?: return@AssistantProfilesPanel
@@ -369,6 +408,46 @@ fun RikkaHubAppleRoot(
                                     commitLibrary(library.update(updated))
                                 }
                             },
+                        )
+                    }
+                }
+            }
+        }
+        if (mcpServersOpen) {
+            Dialog(onDismissRequest = { mcpServersOpen = false }) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 860.dp),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("MCP 服务器", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { mcpServersOpen = false }) { Text("完成") }
+                        }
+                        if (mcpCatalogFailed) {
+                            Text("MCP 配置读取失败；修复本地存储后可重试。", color = MaterialTheme.colorScheme.error)
+                        }
+                        McpServerProfilesPanel(
+                            catalog = mcpCatalog,
+                            saving = saving,
+                            onSave = { server ->
+                                val saved = runCatching { mcpCatalogRepository.update(server) }.getOrDefault(false)
+                                if (saved) {
+                                    mcpCatalog = runCatching(mcpCatalogRepository::load).getOrElse { mcpCatalog }
+                                    mcpCatalogFailed = false
+                                }
+                                saved
+                            },
+                            onRemove = { id ->
+                                val saved = runCatching { mcpCatalogRepository.remove(id) }.getOrDefault(false)
+                                if (saved) {
+                                    mcpCatalog = runCatching(mcpCatalogRepository::load).getOrElse { mcpCatalog }
+                                    mcpCatalogFailed = false
+                                }
+                                saved
+                            },
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -476,7 +555,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -492,7 +571,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1076,6 +1155,7 @@ private fun ChatPanel(
     onImportCapsule: () -> Unit,
     onExportCapsule: () -> Unit,
     onAssistants: () -> Unit,
+    onMcpServers: () -> Unit,
     pendingScrollTarget: ChatMessageScrollTarget?,
     onScrollTargetConsumed: (ChatMessageScrollTarget) -> Unit,
 ) {
@@ -1108,6 +1188,7 @@ private fun ChatPanel(
             }
             TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
             TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
+            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMcpServers) { Text("MCP") }
             TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
             TextButton(enabled = canExportCapsule && !snapshot.isGenerating && !saving, onClick = onExportCapsule) { Text("导出") }
             if (snapshot.isGenerating) {
