@@ -91,6 +91,14 @@ fun McpServerProfilesPanel(
         if (catalog.servers.isEmpty() && !creating) Text("尚未配置 MCP 服务器。", color = MaterialTheme.colorScheme.onSurfaceVariant)
         credentialActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         catalog.servers.forEach { server ->
+            val authStatus = remember(server, credentialsRevision) {
+                mcpAuthenticationStatus(
+                    server,
+                    server.headerNames.filterTo(mutableSetOf()) { headerName ->
+                        !credentialVault.getSecret(server.id, McpServerCredentialNames.header(headerName)).isNullOrBlank()
+                    },
+                )
+            }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(server.name.ifBlank { server.id }, style = MaterialTheme.typography.titleSmall)
@@ -99,6 +107,15 @@ fun McpServerProfilesPanel(
                         "${if (server.transport == McpHttpTransport.SSE) "SSE" else "Streamable HTTP"} · ${if (server.enabled) "已启用" else "已停用"}",
                         style = MaterialTheme.typography.labelSmall,
                     )
+                    Text(authStatus.state.label(), style = MaterialTheme.typography.bodySmall)
+                    if (authStatus.state == McpAuthenticationState.MISSING_HEADER_CREDENTIALS ||
+                        authStatus.state == McpAuthenticationState.REAUTHENTICATION_REQUIRED
+                    ) {
+                        TextButton(enabled = !saving, onClick = {
+                            begin(server)
+                            headerName = authStatus.missingHeaderNames.firstOrNull() ?: "Authorization"
+                        }) { Text("补齐认证") }
+                    }
                     if (server.headerNames.isNotEmpty() || server.requiresAuthorization) {
                         Text(
                             "已导入 ${server.headerNames.size} 个请求头名称${if (server.requiresAuthorization) "，需要授权" else ""}；密钥值未保存到此配置。",
