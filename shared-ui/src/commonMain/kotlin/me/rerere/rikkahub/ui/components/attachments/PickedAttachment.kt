@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.attachments
 
 import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 
 internal const val MAX_PICKED_IMAGE_BYTES = 24 * 1024 * 1024
 
@@ -12,30 +13,6 @@ internal fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int):
     } else {
         "$failedCount 个附件未能读取或复制；已添加的附件已保留。请检查设备空间或重新选择失败文件。"
     }
-
-internal fun attachmentFallbackMimeType(fileName: String): String = when (
-    fileName.substringAfterLast('.', "").lowercase()
-) {
-    "txt", "md", "csv" -> "text/plain"
-    "json" -> "application/json"
-    "xml" -> "application/xml"
-    "yaml", "yml" -> "application/yaml"
-    "pdf" -> "application/pdf"
-    "doc" -> "application/msword"
-    "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    "png" -> "image/png"
-    "jpg", "jpeg" -> "image/jpeg"
-    "gif" -> "image/gif"
-    "webp" -> "image/webp"
-    "heic" -> "image/heic"
-    "heif" -> "image/heif"
-    "avif" -> "image/avif"
-    "mp3" -> "audio/mpeg"
-    "wav" -> "audio/wav"
-    "mp4" -> "video/mp4"
-    "mov" -> "video/quicktime"
-    else -> "application/octet-stream"
-}
 
 /** Metadata returned only after the user chooses a document in the platform picker. */
 data class PickedAttachment(

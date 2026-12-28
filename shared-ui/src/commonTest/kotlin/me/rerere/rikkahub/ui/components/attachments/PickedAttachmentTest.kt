@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.attachments
 
 import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

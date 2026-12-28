@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 import java.io.File
 
 @Composable
