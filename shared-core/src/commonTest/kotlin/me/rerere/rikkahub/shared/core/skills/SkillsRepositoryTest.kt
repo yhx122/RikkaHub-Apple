@@ -1,0 +1,80 @@
+package me.rerere.rikkahub.shared.core.skills
+
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class SkillsRepositoryTest {
+    @Test
+    fun installsIndexesAndKeepsOriginalSkillDocument() = runTest {
+        val source = """---
+            |name: summarize
+            |description: Summarize supplied text
+            |compatibility: iOS
+            |---
+            |Use the complete skill instructions.
+        """.trimMargin()
+        val repo = SkillsRepository(MemoryStore())
+
+        val result = assertIs<SkillRepositoryResult.Success>(repo.install(source, enabled = true))
+        assertEquals(1, result.skills.size)
+        assertEquals("summarize", result.skills.single().metadata.name)
+        assertEquals("iOS", result.skills.single().metadata.compatibility)
+        assertEquals(source, result.skills.single().content)
+        assertEquals(true, result.skills.single().enabled)
+    }
+
+    @Test
+    fun rejectsInvalidAndDuplicateSkillNames() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        assertEquals(
+            SkillRepositoryResult.Reason.INVALID_SKILL,
+            assertIs<SkillRepositoryResult.Failure>(repo.install("plain text")).reason,
+        )
+        val source = skill("search")
+        assertIs<SkillRepositoryResult.Success>(repo.install(source))
+        assertEquals(
+            SkillRepositoryResult.Reason.ALREADY_EXISTS,
+            assertIs<SkillRepositoryResult.Failure>(repo.install(source)).reason,
+        )
+        assertEquals(1, store.documents.size)
+    }
+
+    @Test
+    fun enableDisableAndDeletePersistActualCatalog() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("translate")))
+        assertEquals(true, assertIs<SkillRepositoryResult.Success>(repo.setEnabled("translate", true)).skills.single().enabled)
+        assertEquals(false, assertIs<SkillRepositoryResult.Success>(repo.setEnabled("translate", false)).skills.single().enabled)
+        assertEquals(emptyList(), assertIs<SkillRepositoryResult.Success>(repo.delete("translate")).skills)
+    }
+
+    @Test
+    fun failedWriteDoesNotChangeRepositorySnapshot() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("review")))
+        store.failWrites = true
+
+        val failed = assertIs<SkillRepositoryResult.Failure>(repo.setEnabled("review", true))
+        assertEquals(SkillRepositoryResult.Reason.PERSISTENCE_FAILED, failed.reason)
+        assertEquals(false, assertIs<SkillRepositoryResult.Success>(repo.load()).skills.single().enabled)
+        assertEquals(false, store.documents.single().enabled)
+    }
+
+    private fun skill(name: String) = "---\nname: $name\ndescription: Skill $name\n---\nInstructions for $name.\n"
+
+    private class MemoryStore : SkillStore {
+        var documents: List<StoredSkill> = emptyList()
+        var failWrites = false
+        override suspend fun read(): List<StoredSkill> = documents
+        override suspend fun write(skills: List<StoredSkill>): Boolean {
+            if (failWrites) return false
+            documents = skills.toList()
+            return true
+        }
+    }
+}
