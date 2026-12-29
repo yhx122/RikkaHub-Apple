@@ -104,6 +104,78 @@ class ConversationLibraryTest {
     }
 
     @Test
+    fun forkAtMessageCopiesPrefixSelectsExactAlternativeAndDropsForkOnlyMetadata() {
+        val attachmentParts = listOf(
+            ChatPart.Text("question"),
+            ChatPart.Image("file:///shared/image.png", "image/png"),
+            ChatPart.Document("file:///shared/report.pdf", "report.pdf", "application/pdf"),
+        )
+        val rawPayload = AndroidConversationRawPayload(
+            row = AndroidConversationRowPayload(
+                id = "source", assistantId = "assistant", title = "Research", legacyNodesJson = "[]",
+                createAtEpochMillis = 1, updateAtEpochMillis = 4, chatSuggestionsJson = "[]", isPinned = true,
+                customSystemPrompt = "system", modeInjectionIdsJson = "[]", lorebookIdsJson = "[]",
+                workspaceCwd = "", folderId = "", configJson = "{}", preview = "",
+            ),
+            nodes = emptyList(),
+        )
+        val config = ConversationConfig(providerId = "provider", modelId = "model", agentModeEnabled = true)
+        val source = ChatConversation(
+            id = "source",
+            assistantId = "assistant",
+            title = "Research",
+            nodes = listOf(
+                MessageNode("first", listOf(ChatMessage("u1", ChatRole.USER, listOf(ChatPart.Text("start")), 2))),
+                MessageNode(
+                    "target",
+                    listOf(
+                        ChatMessage("answer-a", ChatRole.ASSISTANT, listOf(ChatPart.Text("other branch")), 3),
+                        ChatMessage("target-id", ChatRole.USER, attachmentParts, 4),
+                    ),
+                    selectedIndex = 0,
+                ),
+                MessageNode("after-target", listOf(ChatMessage("later", ChatRole.ASSISTANT, listOf(ChatPart.Text("later")), 5))),
+            ),
+            createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 5,
+            pinned = true,
+            config = config,
+            systemPrompt = "System prompt",
+            draftText = "unfinished draft",
+            androidRawPayload = rawPayload,
+        )
+        val library = ConversationLibrary(listOf(source), source.id)
+
+        val forkedLibrary = library.forkAtMessage(
+            sourceConversationId = source.id,
+            messageId = "target-id",
+            newConversationId = "fork",
+            nowEpochMillis = 99,
+            newNodeId = { index -> "fork-node-$index" },
+            newMessageId = { nodeIndex, alternativeIndex -> "fork-message-$nodeIndex-$alternativeIndex" },
+        )
+        val fork = forkedLibrary.active
+
+        assertEquals("fork", forkedLibrary.activeId)
+        assertEquals(listOf("fork-node-0", "fork-node-1"), fork.nodes.map { it.id })
+        assertEquals(1, fork.nodes.last().selectedIndex)
+        assertEquals("fork-message-1-1", fork.nodes.last().selected!!.id)
+        assertEquals("question", fork.nodes.last().selected!!.textContent())
+        assertEquals(attachmentParts, fork.nodes.last().selected!!.parts)
+        assertEquals(config, fork.config)
+        assertEquals("assistant", fork.assistantId)
+        assertEquals("System prompt", fork.systemPrompt)
+        assertEquals("Research(1)", fork.title)
+        assertEquals(99, fork.createdAtEpochMillis)
+        assertEquals(99, fork.updatedAtEpochMillis)
+        assertEquals(false, fork.pinned)
+        assertEquals("", fork.draftText)
+        assertNull(fork.androidRawPayload)
+        assertEquals("file:///shared/image.png", (fork.nodes.last().selected!!.parts[1] as ChatPart.Image).uri)
+        assertEquals(3, library.active.nodes.size)
+    }
+
+    @Test
     fun failedWritesReportFailureAndDoNotReplaceSavedLibrary() {
         val store = MemorySnapshotStore(failWrites = true)
         val repository = ConversationLibraryRepository(store)

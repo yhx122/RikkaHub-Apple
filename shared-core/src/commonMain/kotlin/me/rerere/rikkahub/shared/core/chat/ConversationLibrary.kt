@@ -30,6 +30,53 @@ data class ConversationLibrary(
         return copy(conversations = conversations + chat, activeId = chat.id)
     }
 
+    /**
+     * Creates an independent message-tree prefix ending at [messageId], selects that exact
+     * alternative at its node, and makes the fork active. IDs and creation time come from the caller.
+     * Attachment parts are retained as-is; platforms that own local attachment files must provide
+     * their own copy strategy before deleting either conversation.
+     */
+    fun forkAtMessage(
+        sourceConversationId: String,
+        messageId: String,
+        newConversationId: String,
+        nowEpochMillis: Long,
+        newNodeId: (Int) -> String,
+        newMessageId: (nodeIndex: Int, alternativeIndex: Int) -> String,
+    ): ConversationLibrary {
+        val source = conversations.firstOrNull { it.id == sourceConversationId }
+            ?: error("Conversation was not found")
+        val targetNodeIndex = source.nodes.indexOfFirst { node -> node.alternatives.any { it.id == messageId } }
+        require(targetNodeIndex >= 0) { "Message was not found" }
+        val targetNode = source.nodes[targetNodeIndex]
+        val targetAlternativeIndex = targetNode.alternatives.indexOfFirst { it.id == messageId }
+        val prefix = source.nodes.take(targetNodeIndex + 1).mapIndexed { index, node ->
+            node.copy(
+                id = newNodeId(index),
+                alternatives = node.alternatives.mapIndexed { alternativeIndex, message ->
+                    message.copy(id = newMessageId(index, alternativeIndex))
+                },
+                selectedIndex = if (index == targetNodeIndex) targetAlternativeIndex else node.selectedIndex,
+            )
+        }
+        val fork = source.copy(
+            id = newConversationId,
+            title = nextForkTitle(
+                source.title,
+                conversations.asSequence()
+                    .filter { it.assistantId == source.assistantId }
+                    .mapTo(mutableSetOf()) { it.title },
+            ),
+            nodes = prefix,
+            createdAtEpochMillis = nowEpochMillis,
+            updatedAtEpochMillis = nowEpochMillis,
+            pinned = false,
+            draftText = "",
+            androidRawPayload = null,
+        )
+        return create(fork)
+    }
+
     fun select(id: String): ConversationLibrary {
         require(conversations.any { it.id == id }) { "Conversation was not found" }
         return if (activeId == id) this else copy(activeId = id)
@@ -68,4 +115,15 @@ data class ConversationLibrary(
             }
         }
     }
+}
+
+private val forkTitleSuffixRegex = Regex("""\((\d+)\)$""")
+
+private fun nextForkTitle(sourceTitle: String, existingTitles: Set<String>): String {
+    val suffix = forkTitleSuffixRegex.find(sourceTitle)
+    val baseTitle = suffix?.let { sourceTitle.removeRange(it.range) } ?: sourceTitle
+    val start = suffix?.groupValues?.get(1)?.toIntOrNull()?.plus(1) ?: 1
+    return generateSequence(start) { it + 1 }
+        .map { "$baseTitle($it)" }
+        .first { it !in existingTitles }
 }

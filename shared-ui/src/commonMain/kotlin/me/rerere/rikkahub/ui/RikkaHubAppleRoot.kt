@@ -352,6 +352,20 @@ fun RikkaHubAppleRoot(
             }
         }
     }
+    val forkMessage: (ChatMessage) -> Unit = { message ->
+        if (!saving && !session.snapshot.value.isGenerating) {
+            val source = session.snapshot.value.conversation
+            val forked = library.update(source).forkAtMessage(
+                sourceConversationId = source.id,
+                messageId = message.id,
+                newConversationId = Uuid.random().toString(),
+                nowEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                newNodeId = { Uuid.random().toString() },
+                newMessageId = { _, _ -> Uuid.random().toString() },
+            )
+            commitLibrary(forked)
+        }
+    }
     val importCapsuleBatch: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult = { prepared ->
         saving = true
         try {
@@ -688,7 +702,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -704,7 +718,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1365,6 +1379,7 @@ private fun ChatPanel(
     onAssistants: () -> Unit,
     onMcpServers: () -> Unit,
     onSkills: () -> Unit,
+    onForkMessage: (ChatMessage) -> Unit,
     pendingScrollTarget: ChatMessageScrollTarget?,
     onScrollTargetConsumed: (ChatMessageScrollTarget) -> Unit,
 ) {
@@ -1426,6 +1441,7 @@ private fun ChatPanel(
                         canEdit = message.id == latestUserMessageId,
                         canDelete = !saving && !conversationLoadFailed,
                         canRegenerate = profile != null,
+                        onForkMessage = onForkMessage,
                     )
                     if (node.alternatives.size > 1) {
                         MessageBranchControls(
@@ -1560,6 +1576,7 @@ private fun MessageCard(
     canEdit: Boolean,
     canDelete: Boolean,
     canRegenerate: Boolean,
+    onForkMessage: (ChatMessage) -> Unit,
 ) {
     if (message.isContextCheckpoint) {
         ChatMessageCheckpointDisclosure(
@@ -1606,6 +1623,11 @@ private fun MessageCard(
             }
             ChatMessageCopyAction(message)
             ChatMessageShareAction(message)
+            ChatMessageForkAction(
+                message = message,
+                enabled = canDelete && !snapshot.isGenerating,
+                onFork = onForkMessage,
+            )
             ChatMessageDeleteAction(
                 enabled = canDelete && !snapshot.isGenerating,
                 onDelete = { session.deleteMessage(message.id) },
