@@ -94,6 +94,7 @@ import me.rerere.rikkahub.ui.components.richtext.gfmMathSpans
 import me.rerere.rikkahub.ui.components.richtext.layoutGfmMathSpan
 import me.rerere.rikkahub.ui.components.richtext.gfmCitationSpans
 import me.rerere.rikkahub.ui.components.richtext.markdownCodeBlockLanguage
+import me.rerere.rikkahub.ui.components.richtext.syntaxHighlightLanguage
 import me.rerere.rikkahub.ui.components.richtext.renderableStreamingMarkdown
 import me.rerere.rikkahub.ui.components.richtext.gfmInlineColorSpans
 import me.rerere.rikkahub.ui.components.richtext.gfmTextColorSpans
@@ -290,10 +291,11 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                 components = markdownComponents(
                 codeBlock = { model ->
                     val language = markdownCodeBlockLanguage(model.content, model.node)
+                    val highlightLanguage = syntaxHighlightLanguage(language)
                     CopyableMarkdownCode(content = model.content, language = language) { visibleCode ->
                         MarkdownHighlightedCode(
                             code = visibleCode,
-                            language = language,
+                            language = highlightLanguage,
                             style = codeStyle,
                             highlightsBuilder = codeHighlightsBuilder,
                             showHeader = true,
@@ -302,10 +304,11 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                 },
                 codeFence = { model ->
                     val language = markdownCodeBlockLanguage(model.content, model.node)
+                    val highlightLanguage = syntaxHighlightLanguage(language)
                     CopyableMarkdownCode(content = model.content, language = language) { visibleCode ->
                         MarkdownHighlightedCode(
                             code = visibleCode,
-                            language = language,
+                            language = highlightLanguage,
                             style = codeStyle,
                             highlightsBuilder = codeHighlightsBuilder,
                             showHeader = true,

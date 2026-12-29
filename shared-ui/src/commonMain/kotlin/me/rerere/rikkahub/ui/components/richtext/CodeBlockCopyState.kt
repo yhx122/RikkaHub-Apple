@@ -50,6 +50,28 @@ internal fun markdownCodeBlockLanguage(content: String, node: ASTNode): String? 
     return findLanguage(node)
 }
 
+/** Maps common Markdown fence aliases onto the language identifiers supported by Highlights. */
+internal fun syntaxHighlightLanguage(language: String?): String? = when (language?.trim()?.lowercase()) {
+    "c" -> "c"
+    "c++", "cpp", "cxx", "cc" -> "cpp"
+    "dart" -> "dart"
+    "java" -> "java"
+    "kotlin", "kt", "kts" -> "kotlin"
+    "rust", "rs" -> "rust"
+    "c#", "csharp", "cs" -> "csharp"
+    "coffeescript", "coffee" -> "coffeescript"
+    "javascript", "js", "jsx", "node" -> "javascript"
+    "typescript", "ts", "tsx" -> "typescript"
+    "perl", "pl" -> "perl"
+    "python", "py" -> "python"
+    "ruby", "rb" -> "ruby"
+    "shell", "sh", "bash", "zsh", "console" -> "shell"
+    "swift" -> "swift"
+    "go", "golang" -> "go"
+    "php" -> "php"
+    else -> null
+}
+
 internal fun codeBlockCopyAccessibilityDescription(language: String?, copied: Boolean): String {
     val codeLabel = language?.takeIf(String::isNotBlank)?.let { "$it 代码" } ?: "代码"
     return if (copied) "已复制$codeLabel" else "复制$codeLabel"

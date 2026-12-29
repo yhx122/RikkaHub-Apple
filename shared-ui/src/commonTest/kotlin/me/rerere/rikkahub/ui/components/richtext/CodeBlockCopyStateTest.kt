@@ -32,6 +32,16 @@ class CodeBlockCopyStateTest {
     }
 
     @Test
+    fun normalizesCommonFenceAliasesForSyntaxHighlighting() {
+        assertEquals("javascript", syntaxHighlightLanguage(" js "))
+        assertEquals("typescript", syntaxHighlightLanguage("TS"))
+        assertEquals("python", syntaxHighlightLanguage("py"))
+        assertEquals("shell", syntaxHighlightLanguage("bash"))
+        assertEquals("cpp", syntaxHighlightLanguage("c++"))
+        assertEquals(null, syntaxHighlightLanguage("objective-c"))
+    }
+
+    @Test
     fun indentedOrUnlabeledCodeUsesGenericAccessibleCopyDescription() {
         assertEquals("复制代码", codeBlockCopyAccessibilityDescription(null, copied = false))
     }
