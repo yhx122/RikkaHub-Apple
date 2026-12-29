@@ -40,6 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
@@ -127,6 +132,7 @@ import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
+import me.rerere.rikkahub.ui.components.chat.isComposerSendShortcut
 import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.mcp.McpServerProfilesPanel
@@ -1602,9 +1608,32 @@ private fun ChatPanel(
             )
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val canSend = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&
+                (draft.isNotBlank() || pendingAttachments.isNotEmpty())
+            val sendDraft = {
+                val parts = buildUserMessageParts(draft, pendingAttachments)
+                if (session.send(parts) != null) {
+                    onDraftChange(chatId, "")
+                    pendingAttachments = emptyList()
+                }
+            }
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
-                modifier = Modifier.weight(1f), maxLines = 5, enabled = !snapshot.isGenerating,
+                modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
+                    val shortcut = isComposerSendShortcut(
+                        enterPressed = event.key == Key.Enter,
+                        controlPressed = event.isCtrlPressed,
+                        metaPressed = event.isMetaPressed,
+                    )
+                    if (!shortcut) {
+                        false
+                    } else {
+                        if (event.type == KeyEventType.KeyDown && canSend) sendDraft()
+                        true
+                    }
+                },
+                maxLines = 5,
+                enabled = !snapshot.isGenerating,
             )
             AttachmentPickerButton(
                 enabled = !snapshot.isGenerating && !conversationLoadFailed,
@@ -1625,15 +1654,8 @@ private fun ChatPanel(
                 onError = { speechError = it },
             )
             Button(
-                enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&
-                    (draft.isNotBlank() || pendingAttachments.isNotEmpty()),
-                onClick = {
-                    val parts = buildUserMessageParts(draft, pendingAttachments)
-                    if (session.send(parts) != null) {
-                        onDraftChange(chatId, "")
-                        pendingAttachments = emptyList()
-                    }
-                },
+                enabled = canSend,
+                onClick = sendDraft,
             ) { Text("发送") }
         }
     }
