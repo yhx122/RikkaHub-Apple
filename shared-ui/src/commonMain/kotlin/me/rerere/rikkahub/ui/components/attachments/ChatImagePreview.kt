@@ -36,8 +36,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription as setContentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
@@ -54,14 +57,15 @@ fun ChatImagePreview(
 ) {
     var retryAttempt by remember(uri) { mutableIntStateOf(0) }
     var fullScreen by remember(uri) { mutableStateOf(false) }
+    val imageName = chatImageAccessibilityName(contentDescription)
     if (!isSupportedChatImageUri(uri)) {
-        ImagePreviewFailure(modifier, "不支持的图片地址")
+        ImagePreviewFailure(modifier, "不支持的图片地址", imageName)
         return
     }
     key(retryAttempt) {
         SubcomposeAsyncImage(
             model = uri,
-            contentDescription = contentDescription,
+            contentDescription = imageName,
             modifier = modifier
                 .fillMaxWidth()
                 .sizeIn(maxWidth = 420.dp, maxHeight = 360.dp)
@@ -69,20 +73,24 @@ fun ChatImagePreview(
             contentScale = ContentScale.Fit,
             loading = {
                 Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(modifier = Modifier.semantics {
+                        setContentDescription = chatImageLoadingAccessibilityLabel(imageName)
+                        stateDescription = "加载中"
+                    })
                 }
             },
             error = {
                 ImagePreviewFailure(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
                     message = "图片加载失败",
+                    imageName = imageName,
                     onRetry = { retryAttempt++ },
                 )
             },
             success = {
                 SubcomposeAsyncImageContent(
                     modifier = Modifier.clickable(role = Role.Button, onClick = { fullScreen = true })
-                        .semantics { setContentDescription = contentDescription ?: "打开全屏图片预览" },
+                        .semantics { setContentDescription = chatImagePreviewActionLabel(imageName) },
                 )
             },
         )
@@ -91,7 +99,7 @@ fun ChatImagePreview(
     if (fullScreen) {
         FullScreenChatImagePreview(
             uri = uri,
-            contentDescription = contentDescription ?: "附件图片",
+            contentDescription = imageName,
             retryAttempt = retryAttempt,
             onRetry = { retryAttempt++ },
             onDismiss = { fullScreen = false },
@@ -140,14 +148,24 @@ private fun FullScreenChatImagePreview(
                                 translationX = translation.x
                                 translationY = translation.y
                             }
-                            .semantics { setContentDescription = "$contentDescription；双指缩放，拖动查看" },
+                            .semantics { setContentDescription = fullScreenChatImageAccessibilityLabel(contentDescription) },
                         contentScale = ContentScale.Fit,
                         loading = {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator()
+                                CircularProgressIndicator(modifier = Modifier.semantics {
+                                    setContentDescription = chatImageLoadingAccessibilityLabel(contentDescription)
+                                    stateDescription = "加载中"
+                                })
                             }
                         },
-                        error = { ImagePreviewFailure(Modifier.fillMaxSize(), "图片加载失败", onRetry) },
+                        error = {
+                            ImagePreviewFailure(
+                                Modifier.fillMaxSize(),
+                                "图片加载失败",
+                                contentDescription,
+                                onRetry,
+                            )
+                        },
                         success = { SubcomposeAsyncImageContent() },
                     )
                 }
@@ -162,7 +180,12 @@ private fun FullScreenChatImagePreview(
 }
 
 @Composable
-private fun ImagePreviewFailure(modifier: Modifier, message: String, onRetry: (() -> Unit)? = null) {
+private fun ImagePreviewFailure(
+    modifier: Modifier,
+    message: String,
+    imageName: String,
+    onRetry: (() -> Unit)? = null,
+) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
@@ -173,8 +196,24 @@ private fun ImagePreviewFailure(modifier: Modifier, message: String, onRetry: ((
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            onRetry?.let { retry -> TextButton(onClick = retry) { Text("重试") } }
+            Text(
+                message,
+                modifier = Modifier.semantics {
+                    setContentDescription = chatImageFailureAccessibilityLabel(imageName, message)
+                    stateDescription = message
+                    liveRegion = LiveRegionMode.Polite
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            onRetry?.let { retry ->
+                TextButton(
+                    onClick = retry,
+                    modifier = Modifier.semantics {
+                        setContentDescription = chatImageRetryAccessibilityLabel(imageName)
+                    },
+                ) { Text("重试") }
+            }
         }
     }
 }
