@@ -269,7 +269,13 @@ actual fun AttachmentPickerButton(
                     TextButton(onClick = {
                         showCameraSettingsDialog = false
                         NSURL.URLWithString(UIApplicationOpenSettingsURLString)?.let { settingsUrl ->
-                            UIApplication.sharedApplication.openURL(settingsUrl)
+                            scope.launch(Dispatchers.Main.immediate) {
+                                UIApplication.sharedApplication.openURL(
+                                    settingsUrl,
+                                    emptyMap<Any?, Any?>(),
+                                    null,
+                                )
+                            }
                         }
                     }) { Text("打开设置") }
                 },
