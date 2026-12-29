@@ -21,10 +21,70 @@ import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
+    @Test
+    fun anthropicRejectedOAuthTokenRefreshesAndRetriesOnlyOnce() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "anthropic-oauth",
+            name = "Anthropic OAuth",
+            baseUrl = "https://api.test",
+            modelId = "model",
+            protocol = ProviderProtocol.ANTHROPIC,
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val values = mutableMapOf(
+            (profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN) to "rejected-access",
+            (profile.id to OAuthCredentialVaultStore.EXPIRES_AT) to "9999999999999",
+            (profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-token",
+        )
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+                values[providerId to credentialName] = value
+                return true
+            }
+            override fun removeSecret(providerId: String, credentialName: String): Boolean {
+                values.remove(providerId to credentialName)
+                return true
+            }
+        }
+        val chatAuthorizations = mutableListOf<String?>()
+        var chatCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                chatCalls++
+                chatAuthorizations += request.headers[HttpHeaders.Authorization]
+                respond("", HttpStatusCode.Unauthorized)
+            }
+        })
+        try {
+            val failure = assertFailsWith<ProviderHttpException> {
+                ProfileChatTransport(client, vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                    .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList())
+                    .toList()
+            }
+
+            assertEquals(401, failure.statusCode)
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), chatAuthorizations)
+            assertEquals(2, chatCalls)
+            assertEquals(1, refreshCalls)
+            assertEquals("fresh-access", values[profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN])
+            assertEquals("rotated-refresh", values[profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN])
+            assertFalse(failure.message.orEmpty().contains("fresh-access"))
+            assertFalse(failure.message.orEmpty().contains("refresh-token"))
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun rejectedValidOAuthAccessTokenRefreshesAndRetriesOnce() = runTest {
         val profile = OpenAiCompatibleProfile(
