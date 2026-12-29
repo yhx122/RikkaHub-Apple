@@ -3,9 +3,11 @@
 package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +57,7 @@ import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
 import platform.UIKit.UIImagePickerControllerOriginalImage
 import platform.UIKit.UIImagePickerControllerSourceTypeCamera
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
@@ -76,6 +79,7 @@ actual fun AttachmentPickerButton(
     var activePhotoDelegate by remember { mutableStateOf<PhotoPickerDelegate?>(null) }
     var activeCameraDelegate by remember { mutableStateOf<CameraPickerDelegate?>(null) }
     var showPickerOptions by remember { mutableStateOf(false) }
+    var showCameraSettingsDialog by remember { mutableStateOf(false) }
 
     Box(modifier) {
         Button(enabled = enabled, onClick = { showPickerOptions = true }) { Text("添加附件") }
@@ -90,7 +94,7 @@ actual fun AttachmentPickerButton(
                             return@launch
                         }
                         if (!requestCameraAuthorization()) {
-                            errorCallback("未授予相机权限；请在系统设置中允许 RikkaHub 使用相机后重试。")
+                            showCameraSettingsDialog = true
                             return@launch
                         }
                         val presenter = topPresenter() ?: run {
@@ -198,6 +202,24 @@ actual fun AttachmentPickerButton(
                     activeDelegate = delegate
                     picker.delegate = delegate
                     presenter.presentViewController(picker, animated = true, completion = null)
+                },
+            )
+        }
+        if (showCameraSettingsDialog) {
+            AlertDialog(
+                onDismissRequest = { showCameraSettingsDialog = false },
+                title = { Text("相机权限未开启") },
+                text = { Text("请在系统设置中允许 RikkaHub 使用相机，然后返回重试。") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showCameraSettingsDialog = false
+                        NSURL.URLWithString(UIApplicationOpenSettingsURLString)?.let { settingsUrl ->
+                            UIApplication.sharedApplication.openURL(settingsUrl)
+                        }
+                    }) { Text("打开设置") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCameraSettingsDialog = false }) { Text("取消") }
                 },
             )
         }
