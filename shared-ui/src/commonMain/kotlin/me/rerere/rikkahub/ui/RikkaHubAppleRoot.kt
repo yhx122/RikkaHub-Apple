@@ -66,6 +66,7 @@ import me.rerere.rikkahub.ui.components.speech.AssistantMessageSpeechAction
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import me.rerere.rikkahub.ui.components.chat.messageNodeIndex
+import me.rerere.rikkahub.ui.components.chat.FavoriteMessagesPanel
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
@@ -321,6 +322,7 @@ fun RikkaHubAppleRoot(
     val latestLibrary = rememberUpdatedState(library)
     var persistenceFailed by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
+    var favoritesOpen by remember { mutableStateOf(false) }
     var pendingChatScrollTarget by remember { mutableStateOf<ChatMessageScrollTarget?>(null) }
     var capsuleImportOpen by remember { mutableStateOf(false) }
     var capsuleExportOpen by remember { mutableStateOf(false) }
@@ -374,6 +376,38 @@ fun RikkaHubAppleRoot(
                 session.setNodeFavorite(nodeId, favorite)?.let { updated ->
                     commitLibrary(library.update(updated))
                 }
+            }
+        }
+    }
+    val openFavoriteMessage: (String, String) -> Unit = { conversationId, nodeId ->
+        val conversation = library.conversations.firstOrNull { it.id == conversationId }
+        val node = conversation?.nodes?.firstOrNull { it.id == nodeId }
+        val message = node?.selected
+        if (conversation != null && message != null) {
+            if (conversation.id != library.activeId) {
+                commitLibrary(library.select(conversation.id))
+            }
+            if (conversation.id == session.snapshot.value.conversation.id) {
+                val alternativeIndex = node.alternatives.indexOfFirst { it.id == message.id }
+                if (alternativeIndex >= 0) session.selectBranch(node.id, alternativeIndex)
+            }
+            val requestId = (pendingChatScrollTarget?.requestId ?: 0L) + 1L
+            pendingChatScrollTarget = ChatMessageScrollTarget(conversation.id, node.id, message.id, requestId)
+            favoritesOpen = false
+        }
+    }
+    val removeFavoriteMessage: (String, String) -> Unit = { conversationId, nodeId ->
+        if (conversationId == session.snapshot.value.conversation.id) {
+            setNodeFavorite(nodeId, false)
+        } else {
+            val conversation = library.conversations.firstOrNull { it.id == conversationId }
+            if (conversation != null && conversation.nodes.any { it.id == nodeId && it.isFavorite }) {
+                val updated = conversation.copy(
+                    nodes = conversation.nodes.map { node ->
+                        if (node.id == nodeId) node.setFavorite(false) else node
+                    },
+                )
+                commitLibrary(library.update(updated))
             }
         }
     }
@@ -641,6 +675,28 @@ fun RikkaHubAppleRoot(
                 },
             )
         }
+        if (favoritesOpen) {
+            Dialog(onDismissRequest = { favoritesOpen = false }) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 860.dp),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("收藏消息", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { favoritesOpen = false }) { Text("完成") }
+                        }
+                        FavoriteMessagesPanel(
+                            conversations = library.conversations,
+                            onOpenMessage = openFavoriteMessage,
+                            onRemoveFavorite = removeFavoriteMessage,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
         Scaffold(containerColor = MaterialTheme.colorScheme.background) { insets ->
             BoxWithConstraints(Modifier.fillMaxSize().padding(insets).padding(16.dp)) {
                 val containerWidth = maxWidth
@@ -713,7 +769,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -729,7 +785,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1385,6 +1441,7 @@ private fun ChatPanel(
     onDraftChange: (String, String) -> Unit,
     onReasoningLevelChange: (ReasoningLevel) -> Unit,
     onHistory: () -> Unit,
+    onFavorites: () -> Unit,
     onImportCapsule: () -> Unit,
     onExportCapsule: () -> Unit,
     onAssistants: () -> Unit,
@@ -1423,6 +1480,7 @@ private fun ChatPanel(
                 Text(profile?.let { "${it.name} · ${it.modelId}" } ?: "请先配置模型提供方", style = MaterialTheme.typography.labelMedium)
             }
             TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
+            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onFavorites) { Text("收藏") }
             TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
             TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMcpServers) { Text("MCP") }
             TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onSkills) { Text("Skills") }
