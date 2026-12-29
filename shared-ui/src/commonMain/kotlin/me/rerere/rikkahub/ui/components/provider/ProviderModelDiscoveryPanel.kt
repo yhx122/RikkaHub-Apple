@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.launch
+import me.rerere.rikkahub.shared.core.provider.DiscoveredModel
 import me.rerere.rikkahub.shared.core.provider.ModelDiscoveryException
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
