@@ -114,6 +114,15 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val markdownContent = remember(content) { renderableStreamingMarkdown(content) }
     val platformUriHandler = LocalUriHandler.current
     var linkOpenFeedback by remember(content) { mutableStateOf<String?>(null) }
+    val safeUriHandler = remember(platformUriHandler, content) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                val allowed = isSafeMarkdownUri(uri)
+                val failed = if (allowed) runCatching { platformUriHandler.openUri(uri) }.isFailure else false
+                linkOpenFeedback = markdownUriOpenFailureMessage(allowed, failed)
+            }
+        }
+    }
     val codeStyle = chatCodeTextStyle(LocalTextStyle.current)
     val darkCodePalette = chatCodeUsesDarkPalette(MaterialTheme.colorScheme.surface)
     val codeHighlightsBuilder = remember(darkCodePalette) {
@@ -182,7 +191,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     .then(
                         url?.let { target ->
                             Modifier.clickable(onClickLabel = "打开来源") {
-                                platformUriHandler.openUri(target)
+                                safeUriHandler.openUri(target)
                             }
                         } ?: Modifier,
                     )
@@ -222,15 +231,6 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
         }
     }
     val inlineContent = markdownInlineContent(mathInlineContent + citationInlineContent + colorCodeInlineContent)
-    val safeUriHandler = remember(platformUriHandler, content) {
-        object : UriHandler {
-            override fun openUri(uri: String) {
-                val allowed = isSafeMarkdownUri(uri)
-                val failed = if (allowed) runCatching { platformUriHandler.openUri(uri) }.isFailure else false
-                linkOpenFeedback = markdownUriOpenFailureMessage(allowed, failed)
-            }
-        }
-    }
     CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
         Column(Modifier.fillMaxWidth()) {
             Markdown(
