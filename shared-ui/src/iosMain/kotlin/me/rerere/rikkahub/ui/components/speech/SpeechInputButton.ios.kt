@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 actual fun SpeechInputButton(
@@ -35,15 +37,20 @@ actual fun SpeechInputButton(
         created = IosSpeechCapture(
             onPartial = { transcriptCallback(mergeSpeechTranscript(baseText, it), false) },
             onFinal = { transcriptCallback(mergeSpeechTranscript(baseText, it), true) },
-            onError = { errorCallback(SpeechCaptureError.RecognitionFailed) },
+            onError = errorCallback,
             onCancelled = cancelledCallback,
             onFinished = { if (capture === created) capture = null },
         )
         capture = created
         created.start()
-    }, modifier = modifier) {
+    }, modifier = modifier.semantics {
+        contentDescription = if (capture == null) "开始语音输入" else "停止语音识别并保留结果"
+    }) {
         Text(if (capture == null) "语音输入" else "停止识别")
     }
-    if (capture != null) TextButton(onClick = { capture?.cancel() }) { Text("取消") }
+    if (capture != null) TextButton(
+        onClick = { capture?.cancel() },
+        modifier = Modifier.semantics { contentDescription = "取消语音输入并丢弃本次识别" },
+    ) { Text("取消") }
     }
 }

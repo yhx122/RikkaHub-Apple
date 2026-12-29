@@ -20,7 +20,7 @@ import platform.darwin.dispatch_get_main_queue
 class IosSpeechCapture(
     private val onPartial: (String) -> Unit,
     private val onFinal: (String) -> Unit,
-    private val onError: (String) -> Unit,
+    private val onError: (SpeechCaptureError) -> Unit,
     private val onCancelled: () -> Unit,
     private val onFinished: () -> Unit,
 ) : NSObject() {
@@ -28,34 +28,42 @@ class IosSpeechCapture(
     private var request: SFSpeechAudioBufferRecognitionRequest? = null
     private var task: platform.Speech.SFSpeechRecognitionTask? = null
     private var stopped = false
+    private var stopRequested = false
+    private var inputTapInstalled = false
 
     fun start() {
         if (request != null || stopped) return
         SFSpeechRecognizer.requestAuthorization { status ->
-            when (status) {
-                SFSpeechRecognizerAuthorizationStatus.Authorized -> requestMicrophone()
-                SFSpeechRecognizerAuthorizationStatus.NotDetermined -> fail("Speech permission was not determined.")
-                SFSpeechRecognizerAuthorizationStatus.Denied -> fail("Speech recognition permission was denied. Enable it in Settings.")
-                SFSpeechRecognizerAuthorizationStatus.Restricted -> fail("Speech recognition is restricted on this device.")
-                else -> fail("Speech recognition is unavailable.")
+            dispatch_async(dispatch_get_main_queue()) {
+                if (stopped) return@dispatch_async
+                when (status) {
+                    SFSpeechRecognizerAuthorizationStatus.Authorized -> requestMicrophone()
+                    SFSpeechRecognizerAuthorizationStatus.NotDetermined,
+                    SFSpeechRecognizerAuthorizationStatus.Denied,
+                    SFSpeechRecognizerAuthorizationStatus.Restricted -> fail(SpeechCaptureError.PermissionDenied)
+                    else -> fail(SpeechCaptureError.RecognitionUnavailable)
+                }
             }
         }
     }
 
     private fun requestMicrophone() {
         AVAudioSession.sharedInstance().requestRecordPermission { granted ->
-            if (granted) beginRecognition() else fail("Microphone permission was denied. Enable it in Settings.")
+            dispatch_async(dispatch_get_main_queue()) {
+                if (stopped) return@dispatch_async
+                if (granted) beginRecognition() else fail(SpeechCaptureError.PermissionDenied)
+            }
         }
     }
 
     private fun beginRecognition() {
         if (stopped) return
         val recognizer = SFSpeechRecognizer(locale = NSLocale.currentLocale) ?: run {
-            fail("Speech recognition is unavailable for the current locale.")
+            fail(SpeechCaptureError.RecognitionUnavailable)
             return
         }
         if (!recognizer.isAvailable()) {
-            fail("Speech recognition service is currently unavailable.")
+            fail(SpeechCaptureError.RecognitionUnavailable)
             return
         }
         try {
@@ -70,28 +78,41 @@ class IosSpeechCapture(
             input.installTapOnBus(0u, bufferSize = 1024u, format = format) { buffer, _ ->
                 buffer?.let { speechRequest.appendAudioPCMBuffer(it) }
             }
+            inputTapInstalled = true
             engine.prepare()
             engine.startAndReturnError(null)
             task = recognizer.recognitionTaskWithRequest(speechRequest) { result, error ->
                 if (result != null) {
                     val text = result.bestTranscription.formattedString
                     dispatch_async(dispatch_get_main_queue()) {
-                        if (result.isFinal()) finishWithText(text) else if (!stopped) onPartial(text)
+                        if (result.isFinal()) {
+                            if (text.isBlank()) fail(SpeechCaptureError.RecognitionFailed) else finishWithText(text)
+                        } else if (!stopped) onPartial(text)
                     }
                 }
-                if (error != null && !stopped) fail(error.localizedDescription)
+                if (error != null && !stopped) {
+                    dispatch_async(dispatch_get_main_queue()) { fail(SpeechCaptureError.RecognitionFailed) }
+                }
             }
-        } catch (failure: Throwable) {
-            fail(failure.message ?: "Could not start speech recognition.")
+        } catch (_: Throwable) {
+            fail(SpeechCaptureError.RecognitionFailed)
         }
     }
 
     fun stop() {
         if (stopped) return
-        request?.endAudio()
-        engine.stop()
-        engine.inputNode.removeTapOnBus(0u)
-        task?.finish()
+        val activeRequest = request
+        val activeTask = task
+        if (activeRequest == null || activeTask == null) {
+            cancel()
+            return
+        }
+        if (stopRequested) return
+        stopRequested = true
+        activeRequest.endAudio()
+        if (engine.running) engine.stop()
+        removeInputTap()
+        activeTask.finish()
     }
 
     fun cancel() {
@@ -110,20 +131,27 @@ class IosSpeechCapture(
         onFinished()
     }
 
-    private fun fail(message: String) {
+    private fun fail(reason: SpeechCaptureError) {
         if (stopped) return
         stopped = true
         cleanup()
-        onError(message)
+        onError(reason)
         onFinished()
     }
 
     private fun cleanup() {
         if (engine.running) engine.stop()
-        engine.inputNode.removeTapOnBus(0u)
+        removeInputTap()
         task?.cancel()
         task = null
         request = null
         AVAudioSession.sharedInstance().setActive(active = false, error = null)
+    }
+
+    private fun removeInputTap() {
+        if (inputTapInstalled) {
+            engine.inputNode.removeTapOnBus(0u)
+            inputTapInstalled = false
+        }
     }
 }
