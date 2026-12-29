@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.components.skills
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import me.rerere.rikkahub.shared.core.skills.StoredSkill
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 
 class SkillsProfilesPanelStateTest {
@@ -25,5 +26,12 @@ class SkillsProfilesPanelStateTest {
     @Test
     fun successfulRepositoryResultDoesNotShowAnError() {
         assertNull(skillRepositoryFailureMessage(SkillRepositoryResult.Success(emptyList())))
+    }
+
+    @Test
+    fun platformStoreJsonPreservesSkillTextAndEnablement() {
+        val stored = listOf(StoredSkill("---\nname: demo\ndescription: test\n---\nbody", true))
+
+        assertEquals(stored, SkillStoreJsonCodec.decode(SkillStoreJsonCodec.encode(stored)))
     }
 }

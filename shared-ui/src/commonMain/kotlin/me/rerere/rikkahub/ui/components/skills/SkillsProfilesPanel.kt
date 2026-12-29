@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -32,13 +31,12 @@ import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 
 /**
- * Manages installed SKILL.md documents. The host owns native file selection and returns the
- * selected document text through [onFileSelected]; only repository-validated files appear here.
+ * Manages installed SKILL.md documents. Platform document pickers return file text; only
+ * repository-validated documents appear in the catalog.
  */
 @Composable
 fun SkillsProfilesPanel(
     repository: SkillsRepository,
-    onImportSkillFile: (onFileSelected: (String) -> Unit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var skills by remember(repository) { mutableStateOf<List<IndexedSkill>>(emptyList()) }
@@ -79,8 +77,8 @@ fun SkillsProfilesPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("Skills", style = MaterialTheme.typography.titleMedium)
-            Button(onClick = {
-                onImportSkillFile { content ->
+            SkillMarkdownPickerButton(
+                onSkillFilePicked = { content ->
                     scope.launch {
                         when (val result = repository.install(content)) {
                             is SkillRepositoryResult.Success -> {
@@ -90,11 +88,12 @@ fun SkillsProfilesPanel(
                             is SkillRepositoryResult.Failure -> status = skillRepositoryFailureMessage(result)
                         }
                     }
-                }
-            }) { Text("导入 SKILL.md") }
+                },
+                onError = { status = it },
+            )
         }
         Text(
-            "导入符合 Agent Skills 格式的 SKILL.md。启用的技能可供助手使用。",
+            "导入符合 Agent Skills 格式的 SKILL.md，并管理本机保存的技能和启用状态。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -127,7 +126,7 @@ fun SkillsProfilesPanel(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("移除技能") },
-            text = { Text("确定移除“$name”？移除后，技能文件将从应用保存的目录中删除。") },
+            text = { Text("确定从应用保存的技能列表中移除“$name”？") },
             confirmButton = {
                 TextButton(onClick = {
                     deleteTarget = null
