@@ -94,20 +94,21 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
 }
 
 /**
- * Compose's Markdown parser waits for a closing fence before creating a code-block node. While a
- * response is streaming, append a synthetic close only for parsing; the visible code payload and
- * clipboard contents remain unchanged because the renderer removes Markdown fence markers.
+ * Compose's Markdown parser waits for a closing fence or display-math delimiter before rendering
+ * those blocks. While a response is streaming, append synthetic closes only for parsing; visible
+ * code and LaTeX payloads remain unchanged because the Markdown renderer consumes the delimiters.
  */
 fun renderableStreamingMarkdown(text: String): String {
     val lastSegment = segmentStreamingMarkdownCode(text).lastOrNull() as? MarkdownStreamSegment.Code
-        ?: return text
-    if (lastSegment.isComplete) return text
-    return buildString(text.length + lastSegment.closingFence.length + 1) {
-        append(text)
-        if (isNotEmpty() && last() != '\n') append('\n')
-        append(lastSegment.closingPrefix)
-        append(lastSegment.closingFence)
+    val codeClosed = if (lastSegment == null || lastSegment.isComplete) text else {
+        buildString(text.length + lastSegment.closingFence.length + lastSegment.closingPrefix.length + 1) {
+            append(text)
+            if (isNotEmpty() && last() != '\n') append('\n')
+            append(lastSegment.closingPrefix)
+            append(lastSegment.closingFence)
+        }
     }
+    return renderableStreamingBlockMath(codeClosed)
 }
 
 private data class Fence(val char: Char, val length: Int, val info: String, val containerPrefix: String = "")

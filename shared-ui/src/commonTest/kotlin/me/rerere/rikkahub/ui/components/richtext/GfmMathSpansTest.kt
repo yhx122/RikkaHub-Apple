@@ -58,6 +58,26 @@ class GfmMathSpansTest {
         assertTrue(MarkdownParser(GFMFlavourDescriptor()).buildMarkdownTreeFromString("\$x\$").children.isNotEmpty())
     }
 
+    @Test
+    fun unfinishedMultilineDisplayMathGetsOnlyAParserClosingDelimiter() {
+        val source = "Before:\n\n\$\$\n\\frac{a}{b}"
+
+        val renderable = renderableStreamingMarkdown(source)
+
+        assertEquals("\$\$", renderable.substringAfterLast('\n'))
+        assertEquals("\\frac{a}{b}", gfmMathSpans(renderable).single().formula)
+        assertEquals(source, renderable.substringBeforeLast("\n\$\$"))
+    }
+
+    @Test
+    fun closedDisplayMathAndUnmatchedDollarSignsInFencedCodeStayUnchanged() {
+        val closed = "\$\$\nx^2\n\$\$"
+        val fenced = "```text\n\$\$\nnot math\n````"
+
+        assertEquals(closed, renderableStreamingMarkdown(closed))
+        assertEquals(fenced, renderableStreamingMarkdown(fenced))
+    }
+
     private object FixedMetrics : MathFontMetrics {
         override fun measure(text: String, style: MathStyle) =
             GlyphMetrics(width = text.length * style.fontSize * 0.6f, ascent = style.fontSize * 0.8f, descent = style.fontSize * 0.2f)

@@ -42,6 +42,28 @@ internal fun gfmMathSpans(markdown: String, enabled: Boolean = true): List<GfmMa
     return result
 }
 
+/** Adds a parser-only display-math close while the final GFM `$$` block is still streaming. */
+internal fun renderableStreamingBlockMath(markdown: String): String {
+    val trailingText = segmentStreamingMarkdownCode(markdown).lastOrNull() as? MarkdownStreamSegment.Text
+        ?: return markdown
+    var unmatchedDelimiter = false
+    var start = 0
+    while (start < trailingText.content.length) {
+        val newline = trailingText.content.indexOf('\n', start)
+        val end = if (newline < 0) trailingText.content.length else newline
+        val line = trailingText.content.substring(start, end).removeSuffix("\r").trim()
+        if (line == "\$\$") unmatchedDelimiter = !unmatchedDelimiter
+        if (newline < 0) break
+        start = newline + 1
+    }
+    if (!unmatchedDelimiter) return markdown
+    return buildString(markdown.length + 3) {
+        append(markdown)
+        if (isNotEmpty() && last() != '\n') append('\n')
+        append("\$\$")
+    }
+}
+
 /** Orcex adapter for one GFM formula; malformed or unsupported input falls back to Markdown text. */
 internal fun layoutGfmMathSpan(
     span: GfmMathSpan,
