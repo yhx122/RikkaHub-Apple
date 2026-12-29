@@ -134,6 +134,7 @@ import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
+import me.rerere.rikkahub.ui.components.chat.isComposerHistoryShortcut
 import me.rerere.rikkahub.ui.components.chat.isComposerNewConversationShortcut
 import me.rerere.rikkahub.ui.components.chat.isComposerSendShortcut
 import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
@@ -1644,6 +1645,16 @@ private fun ChatPanel(
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
                 modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
+                    val historyShortcut = isComposerHistoryShortcut(
+                        keyPressed = event.key == Key.F,
+                        controlPressed = event.isCtrlPressed,
+                        metaPressed = event.isMetaPressed,
+                        keyDown = event.type == KeyEventType.KeyDown,
+                    )
+                    if (historyShortcut) {
+                        onHistory()
+                        return@onPreviewKeyEvent true
+                    }
                     val newConversationShortcut = isComposerNewConversationShortcut(
                         keyPressed = event.key == Key.N,
                         controlPressed = event.isCtrlPressed,

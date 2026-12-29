@@ -7,3 +7,11 @@ internal fun isComposerSendShortcut(enterPressed: Boolean, controlPressed: Boole
 /** Cmd+N on Apple keyboards and Ctrl+N elsewhere. */
 internal fun isComposerNewConversationShortcut(keyPressed: Boolean, controlPressed: Boolean, metaPressed: Boolean): Boolean =
     keyPressed && (controlPressed || metaPressed)
+
+/** Cmd+F on Apple keyboards and Ctrl+F elsewhere; only the modified key-down opens history. */
+internal fun isComposerHistoryShortcut(
+    keyPressed: Boolean,
+    controlPressed: Boolean,
+    metaPressed: Boolean,
+    keyDown: Boolean,
+): Boolean = keyPressed && (controlPressed || metaPressed) && keyDown

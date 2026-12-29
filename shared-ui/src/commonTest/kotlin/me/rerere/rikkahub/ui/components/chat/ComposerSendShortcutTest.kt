@@ -28,4 +28,13 @@ class ComposerSendShortcutTest {
         assertFalse(isComposerNewConversationShortcut(keyPressed = false, controlPressed = false, metaPressed = true))
         assertFalse(isComposerSendShortcut(enterPressed = false, controlPressed = true, metaPressed = false))
     }
+
+    @Test
+    fun opensHistoryOnlyForModifiedFKeyDown() {
+        assertTrue(isComposerHistoryShortcut(keyPressed = true, controlPressed = false, metaPressed = true, keyDown = true))
+        assertTrue(isComposerHistoryShortcut(keyPressed = true, controlPressed = true, metaPressed = false, keyDown = true))
+        assertFalse(isComposerHistoryShortcut(keyPressed = true, controlPressed = false, metaPressed = false, keyDown = true))
+        assertFalse(isComposerHistoryShortcut(keyPressed = false, controlPressed = true, metaPressed = false, keyDown = true))
+        assertFalse(isComposerHistoryShortcut(keyPressed = true, controlPressed = true, metaPressed = false, keyDown = false))
+    }
 }
