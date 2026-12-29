@@ -145,6 +145,7 @@ actual fun AttachmentPickerButton(
                                 if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
                             }
                         },
+                        onCancelled = { errorCallback("未选择照片，已取消添加。") },
                         clear = { activePhotoDelegate = null },
                     )
                     activePhotoDelegate = delegate
@@ -211,11 +212,13 @@ private class PickerDelegate(
 
 private class PhotoPickerDelegate(
     private val onPicked: (List<NSItemProvider>) -> Unit,
+    private val onCancelled: () -> Unit,
     private val clear: () -> Unit,
 ) : NSObject(), PHPickerViewControllerDelegateProtocol {
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
         picker.dismissViewControllerAnimated(true, completion = null)
-        onPicked(didFinishPicking.mapNotNull { (it as? PHPickerResult)?.itemProvider })
+        val providers = didFinishPicking.mapNotNull { (it as? PHPickerResult)?.itemProvider }
+        if (providers.isEmpty()) onCancelled() else onPicked(providers)
         clear()
     }
 }
