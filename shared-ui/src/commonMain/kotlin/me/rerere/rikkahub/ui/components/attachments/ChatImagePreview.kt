@@ -32,7 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -67,25 +67,25 @@ fun ChatImagePreview(
                 .sizeIn(maxWidth = 420.dp, maxHeight = 360.dp)
                 .clip(RoundedCornerShape(12.dp)),
             contentScale = ContentScale.Fit,
-        ) {
-            when (painter.state) {
-                is coil3.compose.AsyncImagePainter.State.Loading -> Box(
-                    modifier = Modifier.size(72.dp),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator() }
-
-                is coil3.compose.AsyncImagePainter.State.Error -> ImagePreviewFailure(
+            loading = {
+                Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            },
+            error = {
+                ImagePreviewFailure(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
                     message = "图片加载失败",
                     onRetry = { retryAttempt++ },
                 )
-
-                else -> SubcomposeAsyncImageContent(
+            },
+            success = {
+                SubcomposeAsyncImageContent(
                     modifier = Modifier.clickable(role = Role.Button, onClick = { fullScreen = true })
                         .semantics { setContentDescription = contentDescription ?: "打开全屏图片预览" },
                 )
-            }
-        }
+            },
+        )
     }
     LocalImageOcrAction(uri)
     if (fullScreen) {
@@ -142,17 +142,14 @@ private fun FullScreenChatImagePreview(
                             }
                             .semantics { setContentDescription = "$contentDescription；双指缩放，拖动查看" },
                         contentScale = ContentScale.Fit,
-                    ) {
-                        when (painter.state) {
-                            is coil3.compose.AsyncImagePainter.State.Loading -> Box(
-                                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                            ) { CircularProgressIndicator() }
-                            is coil3.compose.AsyncImagePainter.State.Error -> ImagePreviewFailure(
-                                Modifier.fillMaxSize(), "图片加载失败", onRetry,
-                            )
-                            else -> SubcomposeAsyncImageContent()
-                        }
-                    }
+                        loading = {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        },
+                        error = { ImagePreviewFailure(Modifier.fillMaxSize(), "图片加载失败", onRetry) },
+                        success = { SubcomposeAsyncImageContent() },
+                    )
                 }
                 TextButton(
                     onClick = onDismiss,
