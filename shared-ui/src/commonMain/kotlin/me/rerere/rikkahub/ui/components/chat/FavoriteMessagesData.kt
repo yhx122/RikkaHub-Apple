@@ -37,7 +37,7 @@ fun favoriteMessages(conversations: List<ChatConversation>): List<FavoriteMessag
 
 fun favoriteMessageDateText(epochMillis: Long): String {
     val date = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(TimeZone.currentSystemDefault()).date
-    return "${date.year}年${date.monthNumber}月${date.dayOfMonth}日"
+    return "${date.year}年${date.month.ordinal + 1}月${date.day}日"
 }
 
 private fun favoriteMessagePreview(message: ChatMessage): String {
