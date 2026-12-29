@@ -11,6 +11,8 @@ sealed interface MarkdownStreamSegment {
         val isComplete: Boolean,
         /** Exact closing marker needed to make an unfinished block render as code. */
         val closingFence: String,
+        /** Blockquote container prefix needed when this fence is inside a GFM quote. */
+        val closingPrefix: String = "",
     ) : MarkdownStreamSegment
 }
 
@@ -29,6 +31,7 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
     var fenceChar = '\u0000'
     var fenceLength = 0
     var language: String? = null
+    var closingPrefix = ""
 
     fun flushText() {
         if (plain.isNotEmpty()) {
@@ -53,6 +56,7 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
                 inCode = true
                 fenceChar = marker.char
                 fenceLength = marker.length
+                closingPrefix = marker.containerPrefix
                 language = marker.info.substringBefore(' ').substringBefore('\t').takeIf { it.isNotBlank() }
                 code.clear()
             } else {
@@ -64,12 +68,13 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
                 code.toString(),
                 isComplete = true,
                 closingFence = marker.char.toString().repeat(marker.length),
+                closingPrefix = closingPrefix,
             )
             inCode = false
             code.clear()
             language = null
         } else {
-            code.append(line)
+            code.append(if (closingPrefix.isNotEmpty()) line.removePrefix(closingPrefix) else line)
         }
         start = end
     }
@@ -80,6 +85,7 @@ fun segmentStreamingMarkdownCode(text: String): List<MarkdownStreamSegment> {
             code.toString(),
             isComplete = false,
             closingFence = fenceChar.toString().repeat(fenceLength),
+            closingPrefix = closingPrefix,
         )
     } else {
         flushText()
@@ -99,16 +105,30 @@ fun renderableStreamingMarkdown(text: String): String {
     return buildString(text.length + lastSegment.closingFence.length + 1) {
         append(text)
         if (isNotEmpty() && last() != '\n') append('\n')
+        append(lastSegment.closingPrefix)
         append(lastSegment.closingFence)
     }
 }
 
-private data class Fence(val char: Char, val length: Int, val info: String)
+private data class Fence(val char: Char, val length: Int, val info: String, val containerPrefix: String = "")
 
 private fun parseFence(line: String): Fence? {
     var index = 0
     while (index < line.length && index < 4 && line[index] == ' ') index++
     if (index > 3 || index >= line.length) return null
+    val prefixStart = 0
+    var quoted = false
+    while (index < line.length && line[index] == '>') {
+        quoted = true
+        index++
+        if (index < line.length && line[index] == ' ') index++
+        var contentIndent = 0
+        while (index < line.length && line[index] == ' ' && contentIndent < 3) {
+            index++
+            contentIndent++
+        }
+    }
+    if (index >= line.length) return null
     val char = line[index]
     if (char != '`' && char != '~') return null
     var end = index
@@ -118,5 +138,6 @@ private fun parseFence(line: String): Fence? {
     val info = line.substring(end).trim()
     // Backtick fence info strings cannot themselves contain a backtick.
     if (char == '`' && '`' in info) return null
-    return Fence(char, length, info)
+    val containerPrefix = if (quoted) line.substring(prefixStart, index) else ""
+    return Fence(char, length, info, containerPrefix)
 }

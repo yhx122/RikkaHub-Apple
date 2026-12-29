@@ -95,4 +95,26 @@ class StreamingMarkdownCodeTest {
         assertEquals(complete, renderableStreamingMarkdown(complete))
         assertEquals(prose, renderableStreamingMarkdown(prose))
     }
+
+    @Test
+    fun rendersUnfinishedGfmBlockquoteFenceAsCodeDuringStreaming() {
+        val source = "> ```kotlin\n> val answer = 42"
+
+        assertEquals("> ```kotlin\n> val answer = 42\n> ```", renderableStreamingMarkdown(source))
+        assertEquals(
+            listOf(MarkdownStreamSegment.Code("kotlin", "val answer = 42", isComplete = false, closingFence = "```", closingPrefix = "> ")),
+            segmentStreamingMarkdownCode(source),
+        )
+    }
+
+    @Test
+    fun recognizesCompletedFenceInsideGfmBlockquote() {
+        assertEquals(
+            listOf(
+                MarkdownStreamSegment.Code("kotlin", "val answer = 42\n", isComplete = true, closingFence = "```", closingPrefix = "> "),
+                MarkdownStreamSegment.Text("After"),
+            ),
+            segmentStreamingMarkdownCode("> ```kotlin\n> val answer = 42\n> ```\nAfter"),
+        )
+    }
 }

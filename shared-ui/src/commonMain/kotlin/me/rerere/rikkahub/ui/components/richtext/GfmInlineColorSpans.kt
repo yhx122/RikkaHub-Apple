@@ -96,7 +96,6 @@ internal fun gfmTextColorSpans(markdown: String): List<GfmTextColorSpan> {
 
     root.children.forEach(::visit)
     val candidates = findPlainTextColors(markdown, 0, markdown)
-    println("color candidates=$candidates excluded=$excludedRanges")
     return candidates
         .filterNot { (start, end, _) -> excludedRanges.any { range -> start <= range.last && end > range.first } }
         .map { (start, end, color) -> GfmTextColorSpan(start, end, color) }
