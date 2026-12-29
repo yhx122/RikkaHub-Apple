@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.Modifier
@@ -70,6 +72,8 @@ import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.markdownUriOpenFailureMessage
+import me.rerere.rikkahub.ui.components.richtext.MarkdownDetailsBlock
+import me.rerere.rikkahub.ui.components.richtext.markdownDetailsBlock
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.chatCodeUsesDarkPalette
 import me.rerere.rikkahub.ui.components.richtext.markdownInlineCodeStyle
@@ -406,10 +410,15 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     }
                 },
                 custom = { type, model ->
+                    val details = if (type == MarkdownElementTypes.HTML_BLOCK) {
+                        markdownDetailsBlock(model.content, model.node)
+                    } else null
                     val blockMath = if (type == GFMElementTypes.BLOCK_MATH) {
                         allMathSpans.firstOrNull { it.isBlock && it.startOffset == model.node.startOffset }
                     } else null
-                    if (blockMath != null) {
+                    if (details != null) {
+                        MarkdownDetailsDisclosure(details, enableLatexRendering)
+                    } else if (blockMath != null) {
                         val layout = mathLayouts[blockMath]
                         if (enableLatexRendering && layout != null) {
                             Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -434,6 +443,27 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownDetailsDisclosure(details: MarkdownDetailsBlock, enableLatexRendering: Boolean) {
+    var expanded by rememberSaveable(details.initiallyOpen) { mutableStateOf(details.initiallyOpen) }
+    Column(Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.semantics {
+                contentDescription = details.summary
+                stateDescription = if (expanded) "详情已展开" else "详情已折叠"
+            },
+        ) {
+            Text(details.summary, style = MaterialTheme.typography.titleSmall)
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(Modifier.padding(start = 22.dp, top = 4.dp)) {
+                ChatMarkdown(details.body, enableLatexRendering)
             }
         }
     }
