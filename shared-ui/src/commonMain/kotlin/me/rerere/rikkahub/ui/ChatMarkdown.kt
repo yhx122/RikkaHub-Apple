@@ -73,7 +73,7 @@ import org.intellij.markdown.MarkdownTokenTypes
 import me.rerere.rikkahub.ui.components.richtext.isSafeMarkdownUri
 import me.rerere.rikkahub.ui.components.richtext.markdownUriOpenFailureMessage
 import me.rerere.rikkahub.ui.components.richtext.MarkdownDetailsBlock
-import me.rerere.rikkahub.ui.components.richtext.markdownDetailsBlock
+import me.rerere.rikkahub.ui.components.richtext.markdownDetailsDocument
 import me.rerere.rikkahub.ui.components.richtext.chatCodeTextStyle
 import me.rerere.rikkahub.ui.components.richtext.chatCodeUsesDarkPalette
 import me.rerere.rikkahub.ui.components.richtext.markdownInlineCodeStyle
@@ -116,6 +116,8 @@ import ru.wertik.orcex.render.compose.rememberComposeMathRenderer
 @Composable
 internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true) {
     val markdownContent = remember(content) { renderableStreamingMarkdown(content) }
+    val detailsDocument = remember(markdownContent) { markdownDetailsDocument(markdownContent) }
+    val detailsByStart = remember(detailsDocument) { detailsDocument.blocks.associateBy(MarkdownDetailsBlock::startOffset) }
     val platformUriHandler = LocalUriHandler.current
     var linkOpenFeedback by remember(content) { mutableStateOf<String?>(null) }
     val safeUriHandler = remember(platformUriHandler, content) {
@@ -238,7 +240,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     CompositionLocalProvider(LocalUriHandler provides safeUriHandler) {
         Column(Modifier.fillMaxWidth()) {
             Markdown(
-                content = markdownContent,
+                content = detailsDocument.markdown,
                 modifier = Modifier.fillMaxWidth(),
                 colors = markdownColor(inlineCodeBackground = Color.Transparent),
                 typography = markdownTypography(
@@ -411,7 +413,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                 },
                 custom = { type, model ->
                     val details = if (type == MarkdownElementTypes.HTML_BLOCK) {
-                        markdownDetailsBlock(model.content, model.node)
+                        detailsByStart[model.node.startOffset]
                     } else null
                     val blockMath = if (type == GFMElementTypes.BLOCK_MATH) {
                         allMathSpans.firstOrNull { it.isBlock && it.startOffset == model.node.startOffset }
