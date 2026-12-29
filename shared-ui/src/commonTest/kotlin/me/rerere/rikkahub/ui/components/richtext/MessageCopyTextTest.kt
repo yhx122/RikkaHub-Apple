@@ -26,8 +26,26 @@ class MessageCopyTextTest {
             createdAtEpochMillis = 1,
         )
 
-        assertEquals("**Answer**\n\n", shareableMessageText(message))
+        assertEquals("**Answer**\n[图片附件：image/png]", shareableMessageText(message))
         assertEquals(null, shareableMessageText(message.copy(parts = listOf(ChatPart.Reasoning("hidden")))))
+    }
+
+    @Test
+    fun shareIncludesAttachmentLabelsAndPreservesCodeAndQuoteMarkdown() {
+        val message = ChatMessage(
+            role = ChatRole.USER,
+            parts = listOf(
+                ChatPart.Text("> cited sentence\n\n```kotlin\nprintln(1)\n```"),
+                ChatPart.Image("file:///tmp/diagram.png", "image/png"),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals("> cited sentence\n\n```kotlin\nprintln(1)\n```\n[图片附件：image/png]", shareableMessageText(message))
+        assertEquals(
+            "[图片附件]",
+            shareableMessageText(message.copy(parts = listOf(ChatPart.Image("file:///tmp/only.png")))),
+        )
     }
 
     @Test
