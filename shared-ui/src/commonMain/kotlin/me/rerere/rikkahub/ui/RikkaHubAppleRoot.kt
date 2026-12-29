@@ -443,6 +443,21 @@ fun RikkaHubAppleRoot(
             }
         }
     }
+    val restoreFavoriteMessage: (String, String) -> Unit = { conversationId, nodeId ->
+        if (conversationId == session.snapshot.value.conversation.id) {
+            setNodeFavorite(nodeId, true)
+        } else {
+            val conversation = library.conversations.firstOrNull { it.id == conversationId }
+            if (conversation != null && conversation.nodes.any { it.id == nodeId && !it.isFavorite }) {
+                val updated = conversation.copy(
+                    nodes = conversation.nodes.map { node ->
+                        if (node.id == nodeId) node.setFavorite(true) else node
+                    },
+                )
+                commitLibrary(library.update(updated))
+            }
+        }
+    }
     val importCapsuleBatch: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult = { prepared ->
         saving = true
         try {
@@ -723,6 +738,7 @@ fun RikkaHubAppleRoot(
                             conversations = library.conversations,
                             onOpenMessage = openFavoriteMessage,
                             onRemoveFavorite = removeFavoriteMessage,
+                            onRestoreFavorite = restoreFavoriteMessage,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                         )
                     }
