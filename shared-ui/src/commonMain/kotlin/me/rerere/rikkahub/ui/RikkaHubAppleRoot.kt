@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -1480,6 +1481,21 @@ private fun ChatPanel(
             }
         }
         attachmentPickerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        val agentModeEnabled = snapshot.conversation.config?.agentModeEnabled == true
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            FilterChip(
+                selected = agentModeEnabled,
+                onClick = {
+                    if (!snapshot.isGenerating && !conversationLoadFailed) {
+                        val currentConfig = snapshot.conversation.config
+                            ?: ConversationConfig(providerId = profile?.id)
+                        session.updateConfig(currentConfig.copy(agentModeEnabled = !agentModeEnabled))
+                    }
+                },
+                enabled = !snapshot.isGenerating && !conversationLoadFailed,
+                label = { Text(if (agentModeEnabled) "Agent 模式：开启" else "Agent 模式") },
+            )
+        }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },

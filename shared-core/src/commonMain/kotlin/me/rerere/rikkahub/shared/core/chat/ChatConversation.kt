@@ -171,6 +171,8 @@ data class ConversationConfig(
     val reasoningLevel: ReasoningLevel = ReasoningLevel.AUTO,
     /** Old Apple snapshots stored only this switch; false maps to OFF, true maps to AUTO. */
     val reasoningEnabled: Boolean? = null,
+    /** Opts this conversation into the agent-oriented task instruction while using chat tools. */
+    val agentModeEnabled: Boolean = false,
     val webSearchEnabled: Boolean = false,
     val builtInSearchEnabled: Boolean = false,
     val mcpServerIds: Set<String> = emptySet(),
