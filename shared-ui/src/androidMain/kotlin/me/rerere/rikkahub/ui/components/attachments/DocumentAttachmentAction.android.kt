@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.FileProvider
 import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 import java.io.File
@@ -38,7 +40,9 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
         } catch (_: Exception) {
             DocumentAttachmentActionFailure.FileUnavailable
         }
-    }, modifier = modifier) { Text("打开：$fileName") }
+    }, modifier = modifier.semantics {
+        contentDescription = documentAttachmentAccessibilityLabel(fileName, "打开")
+    }) { Text("打开：$fileName") }
     failure?.let { reason ->
         AlertDialog(
             onDismissRequest = { failure = null },

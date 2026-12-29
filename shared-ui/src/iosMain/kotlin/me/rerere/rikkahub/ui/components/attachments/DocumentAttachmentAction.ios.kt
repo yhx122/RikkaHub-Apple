@@ -57,7 +57,12 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
             if (validatedAttachment) DocumentAttachmentActionFailure.ShareInterfaceUnavailable
             else DocumentAttachmentActionFailure.FileUnavailable
         }
-    }, modifier = modifier.semantics { contentDescription = if (shouldPreviewDocumentInQuickLook(fileName)) "预览附件：$fileName" else "分享附件：$fileName" }) {
+    }, modifier = modifier.semantics {
+        contentDescription = documentAttachmentAccessibilityLabel(
+            fileName,
+            if (shouldPreviewDocumentInQuickLook(fileName)) "预览" else "分享",
+        )
+    }) {
         Text(if (shouldPreviewDocumentInQuickLook(fileName)) "预览：$fileName" else "分享：$fileName")
     }
     failure?.let { reason ->

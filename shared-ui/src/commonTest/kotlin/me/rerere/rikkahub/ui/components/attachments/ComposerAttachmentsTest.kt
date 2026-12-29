@@ -50,6 +50,13 @@ class ComposerAttachmentsTest {
         assertEquals("移除附件：$fileName", removeAttachmentAccessibilityLabel(fileName))
     }
 
+    @Test
+    fun sentDocumentAccessibilityNameIncludesTypeFilenameAndAction() {
+        assertEquals("打开PDF 文档附件：report.pdf", documentAttachmentAccessibilityLabel("report.pdf", "打开"))
+        assertEquals("预览图片附件：scan.png", documentAttachmentAccessibilityLabel("scan.png", "预览"))
+        assertEquals("分享文档附件：notes.txt", documentAttachmentAccessibilityLabel("notes.txt", "分享"))
+    }
+
     private fun picked(name: String) = PickedAttachment("file:///private/$name", name, "application/octet-stream")
     private fun document(name: String) = ChatPart.Document("file:///private/$name", name, "application/octet-stream")
 }
