@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
@@ -34,9 +35,10 @@ import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import me.rerere.rikkahub.ui.components.chat.ConversationHistorySection
 import me.rerere.rikkahub.ui.components.chat.conversationHistoryPreview
 import me.rerere.rikkahub.ui.components.chat.conversationHistorySections
+import me.rerere.rikkahub.ui.components.chat.conversationPinSemantics
+import me.rerere.rikkahub.ui.components.chat.messageSearchRoleLabel
 import me.rerere.rikkahub.ui.components.chat.searchConversationMessages
 import me.rerere.rikkahub.ui.components.chat.selectMatchingBranch
-import me.rerere.rikkahub.ui.components.chat.messageSearchRoleLabel
 import me.rerere.rikkahub.ui.components.chat.scrollTarget
 import kotlin.time.Clock
 
@@ -152,10 +154,13 @@ fun ConversationHistoryList(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             onPinnedChange?.let { changePinned ->
-                                val action = if (conversation.pinned) "取消${title}置顶" else "置顶${title}"
+                                val pinSemantics = conversationPinSemantics(title, conversation.pinned)
                                 TextButton(
                                     enabled = enabled,
-                                    modifier = Modifier.semantics { contentDescription = action },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = pinSemantics.action
+                                        stateDescription = pinSemantics.state
+                                    },
                                     onClick = { changePinned(conversation, !conversation.pinned) },
                                 ) { Text(if (conversation.pinned) "取消置顶" else "置顶") }
                             }

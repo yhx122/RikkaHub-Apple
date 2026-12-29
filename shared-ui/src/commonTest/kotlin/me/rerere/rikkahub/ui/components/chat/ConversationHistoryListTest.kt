@@ -11,6 +11,12 @@ import me.rerere.rikkahub.shared.core.chat.MessageNode
 
 class ConversationHistoryListTest {
     @Test
+    fun pinActionAndCurrentStateAreBothAccessible() {
+        assertEquals(ConversationPinSemantics("置顶研究", "未置顶"), conversationPinSemantics("研究", pinned = false))
+        assertEquals(ConversationPinSemantics("取消研究置顶", "已置顶"), conversationPinSemantics("研究", pinned = true))
+    }
+
+    @Test
     fun filtersByTitleAndKeepsPinnedSectionAheadOfDateGroups() {
         val conversations = listOf(
             chat("old", "Old match", 1_704_067_200_000L), // 2024-01-01 UTC

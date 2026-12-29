@@ -16,6 +16,15 @@ import kotlin.time.Instant
 /** Stable section data for the conversation history surface. */
 data class ConversationHistorySection(val label: String, val conversations: List<ChatConversation>)
 
+internal data class ConversationPinSemantics(val action: String, val state: String)
+
+internal fun conversationPinSemantics(title: String, pinned: Boolean): ConversationPinSemantics =
+    if (pinned) {
+        ConversationPinSemantics("取消${title}置顶", "已置顶")
+    } else {
+        ConversationPinSemantics("置顶$title", "未置顶")
+    }
+
 /** A text match in one concrete message alternative, including an excerpt suitable for a result row. */
 data class ConversationMessageSearchResult(
     val conversation: ChatConversation,
