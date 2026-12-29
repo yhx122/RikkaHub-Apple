@@ -87,6 +87,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
+import me.rerere.rikkahub.shared.core.search.BraveSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
@@ -193,12 +194,24 @@ fun RikkaHubAppleRoot(
             ExaSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL) }),
         )
     }
+    val braveTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            BraveSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL) }),
+        )
+    }
     var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
     val exaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank()
     }
-    val activeSearchTools = remember(exaTools, exaKeyConfigured) {
-        if (exaKeyConfigured) exaTools else emptyList()
+    val braveKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val activeSearchTools = remember(exaTools, braveTools, exaKeyConfigured, braveKeyConfigured) {
+        when {
+            exaKeyConfigured -> exaTools
+            braveKeyConfigured -> braveTools
+            else -> emptyList()
+        }
     }
     val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
         KtorMcpSessionBoundary(client) { id ->
@@ -716,8 +729,12 @@ private fun ProviderPanel(
     var apiKey by remember(selected?.id) { mutableStateOf("") }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
     var exaApiKey by remember(vault) { mutableStateOf("") }
+    var braveApiKey by remember(vault) { mutableStateOf("") }
     var exaKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var braveKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
     var tokenEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.tokenEndpoint.orEmpty()) }
@@ -1158,6 +1175,37 @@ private fun ProviderPanel(
                 Text(if (exaKeyConfigured) "Exa 已配置" else "未配置 Exa 密钥")
             }
         }
+        formItem(headlineContent = { Text("Brave Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("未配置 Exa 密钥时，助手的 search_web 工具可使用 Brave Search。密钥仅保存在安全凭据库中。")
+                OutlinedTextField(
+                    value = braveApiKey,
+                    onValueChange = { braveApiKey = it },
+                    label = { Text("Brave Search API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && braveApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL, braveApiKey.trim())) {
+                            braveApiKey = ""
+                            braveKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (braveKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL)) {
+                            braveApiKey = ""
+                            braveKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (braveKeyConfigured) "Brave Search 已配置" else "未配置 Brave Search 密钥")
+            }
+        }
     }
     val profileForDisconnect = selected
     if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
@@ -1184,6 +1232,8 @@ private fun ProviderPanel(
 
 private const val EXA_CREDENTIAL_ID = "exa"
 private const val EXA_API_KEY_CREDENTIAL = "apiKey"
+private const val BRAVE_CREDENTIAL_ID = "brave-search"
+private const val BRAVE_API_KEY_CREDENTIAL = "apiKey"
 
 private fun rollbackProviderSecrets(
     vault: CredentialVault,
