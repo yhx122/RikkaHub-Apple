@@ -132,6 +132,7 @@ import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
+import me.rerere.rikkahub.ui.components.chat.isComposerNewConversationShortcut
 import me.rerere.rikkahub.ui.components.chat.isComposerSendShortcut
 import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
@@ -358,6 +359,31 @@ fun RikkaHubAppleRoot(
                     saving = false
                 }
             }
+        }
+    }
+    val createNewConversation: () -> Unit = {
+        if (!saving && !session.snapshot.value.isGenerating && !conversationLoad.isFailure) {
+            val active = library.active
+            val activeAssistant = runCatching(assistantRepository::load).getOrNull()
+            val assistantId = activeAssistant?.currentAssistantId ?: active.assistantId
+            val assistant = assistantId?.let { activeAssistant?.entries?.get(it) }
+            val baseConfig = active.config ?: profile?.toConversationConfig()
+            val config = assistant?.initialConversationConfig(
+                builtInSearchEnabled = baseConfig?.builtInSearchEnabled == true,
+            )?.copy(
+                providerId = baseConfig?.providerId,
+                modelId = baseConfig?.modelId,
+                modelNameSnapshot = baseConfig?.modelNameSnapshot,
+            ) ?: active.config
+            val fresh = ChatConversation(
+                id = Uuid.random().toString(),
+                assistantId = assistantId,
+                createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                config = config,
+                systemPrompt = assistant?.assistant?.get("systemPrompt")
+                    ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull },
+            )
+            commitLibrary(library.create(fresh))
         }
     }
     val forkMessage: (ChatMessage) -> Unit = { message ->
@@ -714,29 +740,7 @@ fun RikkaHubAppleRoot(
                                 Text("会话", style = MaterialTheme.typography.titleLarge)
                                 Button(
                                     enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
-                                    onClick = {
-                                        val active = library.active
-                                        val activeAssistant = runCatching(assistantRepository::load).getOrNull()
-                                        val assistantId = activeAssistant?.currentAssistantId ?: active.assistantId
-                                        val assistant = assistantId?.let { activeAssistant?.entries?.get(it) }
-                                        val baseConfig = active.config ?: profile?.toConversationConfig()
-                                        val config = assistant?.initialConversationConfig(
-                                            builtInSearchEnabled = baseConfig?.builtInSearchEnabled == true,
-                                        )?.copy(
-                                            providerId = baseConfig?.providerId,
-                                            modelId = baseConfig?.modelId,
-                                            modelNameSnapshot = baseConfig?.modelNameSnapshot,
-                                        ) ?: active.config
-                                        val fresh = ChatConversation(
-                                            id = Uuid.random().toString(),
-                                            assistantId = assistantId,
-                                            createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
-                                            config = config,
-                                            systemPrompt = assistant?.assistant?.get("systemPrompt")
-                                                ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull },
-                                        )
-                                        commitLibrary(library.create(fresh))
-                                    },
+                                    onClick = createNewConversation,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("新建会话") }
                                 ConversationHistoryList(
@@ -775,7 +779,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -791,7 +795,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1446,6 +1450,7 @@ private fun ChatPanel(
     canExportCapsule: Boolean,
     onDraftChange: (String, String) -> Unit,
     onReasoningLevelChange: (ReasoningLevel) -> Unit,
+    onNewConversation: () -> Unit,
     onHistory: () -> Unit,
     onFavorites: () -> Unit,
     onImportCapsule: () -> Unit,
@@ -1610,6 +1615,7 @@ private fun ChatPanel(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val canSend = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&
                 (draft.isNotBlank() || pendingAttachments.isNotEmpty())
+            val canCreateConversation = !saving && !snapshot.isGenerating && !conversationLoadFailed
             val sendDraft = {
                 val parts = buildUserMessageParts(draft, pendingAttachments)
                 if (session.send(parts) != null) {
@@ -1620,6 +1626,15 @@ private fun ChatPanel(
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
                 modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
+                    val newConversationShortcut = isComposerNewConversationShortcut(
+                        keyPressed = event.key == Key.N,
+                        controlPressed = event.isCtrlPressed,
+                        metaPressed = event.isMetaPressed,
+                    )
+                    if (newConversationShortcut) {
+                        if (event.type == KeyEventType.KeyDown && canCreateConversation) onNewConversation()
+                        return@onPreviewKeyEvent true
+                    }
                     val shortcut = isComposerSendShortcut(
                         enterPressed = event.key == Key.Enter,
                         controlPressed = event.isCtrlPressed,
