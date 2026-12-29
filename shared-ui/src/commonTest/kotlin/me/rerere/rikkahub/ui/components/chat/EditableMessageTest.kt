@@ -2,13 +2,23 @@ package me.rerere.rikkahub.ui.components.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 
 class EditableMessageTest {
+    @Test
+    fun forkActionSupportsUserAndAssistantMessagesOnly() {
+        assertTrue(supportsMessageFork(message("u", ChatRole.USER)))
+        assertTrue(supportsMessageFork(message("a", ChatRole.ASSISTANT)))
+        assertFalse(supportsMessageFork(message("s", ChatRole.SYSTEM)))
+        assertFalse(supportsMessageFork(message("t", ChatRole.TOOL)))
+    }
+
     @Test
     fun returnsFinalUserIdForCompletedQuestionAndAnswer() {
         val conversation = ChatConversation("normal", "assistant", createdAtEpochMillis = 1)

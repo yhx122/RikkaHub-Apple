@@ -14,6 +14,10 @@ fun latestEditableUserMessageId(conversation: ChatConversation): String? {
     return messages[lastIndex - 1].id
 }
 
+/** Android exposes conversation-fork actions on user and assistant message rows. */
+internal fun supportsMessageFork(message: ChatMessage): Boolean =
+    message.role == ChatRole.USER || message.role == ChatRole.ASSISTANT
+
 /** Replaces editable user text while retaining image, document, audio, and video parts in order. */
 fun editedUserMessageParts(message: ChatMessage, editedText: String): List<ChatPart>? {
     if (message.role != ChatRole.USER) return null

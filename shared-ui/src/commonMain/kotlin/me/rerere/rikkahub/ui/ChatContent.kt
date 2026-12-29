@@ -21,6 +21,7 @@ import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
+import me.rerere.rikkahub.ui.components.chat.supportsMessageFork
 import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
 import me.rerere.rikkahub.ui.components.chat.shareableMessageText
 import me.rerere.rikkahub.ui.components.chat.shouldShowInitialAssistantLoading
@@ -132,6 +133,17 @@ internal fun ChatMessageShareAction(message: ChatMessage) {
     val share = rememberPlatformMessageShareLauncher()
     val text = shareableMessageText(message) ?: return
     TextButton(onClick = { share.share(text) }) { Text("分享消息") }
+}
+
+/** Exposes the upstream message-fork operation through a host-owned conversation callback. */
+@Composable
+internal fun ChatMessageForkAction(
+    message: ChatMessage,
+    enabled: Boolean,
+    onFork: (ChatMessage) -> Unit,
+) {
+    if (!supportsMessageFork(message)) return
+    TextButton(enabled = enabled, onClick = { onFork(message) }) { Text("从此处分叉") }
 }
 
 /** Lets users edit the latest prompt while retaining its supported media attachments. */
