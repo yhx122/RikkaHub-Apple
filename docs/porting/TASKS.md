@@ -1,5 +1,11 @@
 # 工程实施任务与依赖
 
+## 最新验证增量（2026-12-29）
+
+- shared JVM suite 当前 **416/416**；`:shared-ui:compileAndroidMain` 已通过。完整 Kotlin/Native、iOS Simulator tests、Framework、Xcode Release 与 unsigned IPA 仍以 ARM64 CI 结果为准。
+- 已集成消息节点 fork/收藏/复制反馈、Details 多段解析、流式 display math、Apple 文件分享与媒体路径限制、相机授权/Settings 引导和附件 picker VoiceOver。详见 `FEATURES.md` 的状态边界。
+- 下一步：正常推送本批并对该精确 SHA 启动一次免费 ARM64 workflow；随后优先修复 CI 首个真实错误，继续 Provider/Assistant 与富文本用户路径。未签名 IPA 和真机签名/安装仍是不同验收项。
+
 此表用于跟踪正式移植，不改变已批准的完整功能范围。阶段节点用于降低风险和尽早获得真实可用能力；不是单独 Lite/MVP 发布计划。
 
 最新验收优先于历史阶段描述。P2–P5 的编译阻塞已在 #32（81fbfd1）解除，26 项模拟器测试全过，聊天切片 IPA 已下载。P7-schema 后续 e040bfa 仅 JVM 验证。下一步关注真实服务、设备、原版导入和渲染接入。

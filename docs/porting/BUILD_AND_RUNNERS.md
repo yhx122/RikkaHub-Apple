@@ -233,3 +233,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 
 - JDK 25 / Gradle 9.6.0 suite at `d6533b7`: **317/317 passed**, 0 failures/errors.
 - #47 (`52119616595`) is at `9279d38` and does not include the newer commits. Once it finishes/releases capacity, dispatch one free `macos-26` run for the latest pushed source.
+
+### Current integration — 2026-12-29
+
+- JDK 21 / Gradle 9.6.0 shared JVM suite at the current integrated source: **416/416 passed**, 0 failures/errors. `:shared-ui:compileAndroidMain` also passed using the installed Android SDK.
+- Workflow now checks app and IPA embedded Bundle ID `me.rerere.rikkahub.apple` and version `3.4.1`, in addition to ARM64 executable checks and SHA-256 output.
+- Latest macOS ARM64 run #52 (`52533539456`, SHA `d15694c`) failed before acquiring a hosted runner because of capacity constraints. It is not a source failure and does not validate current commits. After pushing this integration, dispatch one `macos-26` run and record its exact result/artifact separately.
+- No current-source Kotlin/Native, iOS Simulator, Framework, Xcode Release, IPA or device verification exists yet. The IPA workflow is unsigned by explicit user choice; signing and installation are not claimed.

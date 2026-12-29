@@ -1,5 +1,13 @@
 # RikkaHub-Apple 总指挥交接
 
+## 2026-12-29 最新集成状态
+
+- 本轮代码提交：`420ba5b`、`ee14dc7`、`9dc920a`、`92a701e`、`b2d6854`、`638283b`、`ce781be`、`481381a`、`3629d07`、`e87bc4d`、`5f76fd6`、`a9cdf50`。消息分支 fork、消息收藏和复制反馈、多段 HTML details、流式 LaTeX、文件分享/播放路径校验、相机权限与附件 picker VoiceOver 等增量功能已进入 main。
+- 当前 JDK 21 shared JVM suite **416/416 通过**；`:shared-ui:compileAndroidMain` 成功。前者为共享逻辑测试，后者只证明 Android Compose source 编译。
+- 工作流增加 `.app` 与 unsigned IPA 内嵌 `Info.plist` 的 Bundle ID / 3.4.1 版本断言。Settings 跳转改为主线程 UIKit 三参数 `openURL` 调用；此 Kotlin/Native binding 尚待 macOS 编译确认。
+- 上次 macOS ARM64 hosted run 因容量无法获取 runner 而终止，未运行 Native / Framework / Xcode / IPA 步骤。最新稳定提交推送后只 dispatch 一次免费 `macos-26` 构建；构建中继续本地开发。
+- 仓库现为 Public；unsigned IPA 不带 Apple 开发者签名，不可直接安装到设备。Firebase 缺失配置不阻塞 shared/iOS 构建，本轮不生成 APK 或伪造配置。
+
 更新日期：2026-12-27
 
 ## 当前接手回合（2026-12-27）
