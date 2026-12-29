@@ -150,7 +150,15 @@ internal fun ChatMessageForkAction(
     onFork: (ChatMessage) -> Unit,
 ) {
     if (!supportsMessageFork(message)) return
-    TextButton(enabled = enabled, onClick = { onFork(message) }) { Text("从此处分叉") }
+    val action = messageForkActionModel(enabled)
+    TextButton(
+        enabled = enabled,
+        onClick = { onFork(message) },
+        modifier = Modifier.semantics {
+            contentDescription = action.contentDescription
+            stateDescription = action.stateDescription
+        },
+    ) { Text(action.label) }
 }
 
 @Composable

@@ -20,6 +20,18 @@ class EditableMessageTest {
     }
 
     @Test
+    fun forkActionModelAnnouncesDestinationAndAvailability() {
+        assertEquals(
+            MessageForkActionModel("从此处分叉", "从此消息创建新会话", "可用"),
+            messageForkActionModel(enabled = true),
+        )
+        assertEquals(
+            MessageForkActionModel("从此处分叉", "从此消息创建新会话", "当前不可用"),
+            messageForkActionModel(enabled = false),
+        )
+    }
+
+    @Test
     fun favoriteActionSupportsUserAndAssistantMessagesOnly() {
         assertTrue(supportsMessageFavorite(message("u", ChatRole.USER)))
         assertTrue(supportsMessageFavorite(message("a", ChatRole.ASSISTANT)))

@@ -21,6 +21,18 @@ internal fun supportsMessageFork(message: ChatMessage): Boolean =
 internal fun supportsMessageFavorite(message: ChatMessage): Boolean =
     message.role == ChatRole.USER || message.role == ChatRole.ASSISTANT
 
+internal data class MessageForkActionModel(
+    val label: String,
+    val contentDescription: String,
+    val stateDescription: String,
+)
+
+internal fun messageForkActionModel(enabled: Boolean): MessageForkActionModel = MessageForkActionModel(
+    label = "从此处分叉",
+    contentDescription = "从此消息创建新会话",
+    stateDescription = if (enabled) "可用" else "当前不可用",
+)
+
 internal data class MessageFavoriteActionModel(
     val label: String,
     val contentDescription: String,
