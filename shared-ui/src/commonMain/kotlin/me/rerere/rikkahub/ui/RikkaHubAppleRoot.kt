@@ -88,6 +88,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
 import me.rerere.rikkahub.shared.core.search.BraveSearchProvider
+import me.rerere.rikkahub.shared.core.search.TavilySearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
@@ -199,6 +200,11 @@ fun RikkaHubAppleRoot(
             BraveSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL) }),
         )
     }
+    val tavilyTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            TavilySearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL) }),
+        )
+    }
     var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
     val exaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank()
@@ -206,10 +212,14 @@ fun RikkaHubAppleRoot(
     val braveKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL).isNullOrBlank()
     }
-    val activeSearchTools = remember(exaTools, braveTools, exaKeyConfigured, braveKeyConfigured) {
+    val tavilyKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured) {
         when {
             exaKeyConfigured -> exaTools
             braveKeyConfigured -> braveTools
+            tavilyKeyConfigured -> tavilyTools
             else -> emptyList()
         }
     }
@@ -730,11 +740,15 @@ private fun ProviderPanel(
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
     var exaApiKey by remember(vault) { mutableStateOf("") }
     var braveApiKey by remember(vault) { mutableStateOf("") }
+    var tavilyApiKey by remember(vault) { mutableStateOf("") }
     var exaKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var braveKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(BRAVE_CREDENTIAL_ID, BRAVE_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var tavilyKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
     var tokenEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.tokenEndpoint.orEmpty()) }
@@ -1206,6 +1220,37 @@ private fun ProviderPanel(
                 Text(if (braveKeyConfigured) "Brave Search 已配置" else "未配置 Brave Search 密钥")
             }
         }
+        formItem(headlineContent = { Text("Tavily API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("未配置 Exa 或 Brave 密钥时，助手的 search_web 工具可使用 Tavily。密钥仅保存在安全凭据库中。")
+                OutlinedTextField(
+                    value = tavilyApiKey,
+                    onValueChange = { tavilyApiKey = it },
+                    label = { Text("Tavily API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && tavilyApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL, tavilyApiKey.trim())) {
+                            tavilyApiKey = ""
+                            tavilyKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (tavilyKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL)) {
+                            tavilyApiKey = ""
+                            tavilyKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (tavilyKeyConfigured) "Tavily 已配置" else "未配置 Tavily 密钥")
+            }
+        }
     }
     val profileForDisconnect = selected
     if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
@@ -1234,6 +1279,8 @@ private const val EXA_CREDENTIAL_ID = "exa"
 private const val EXA_API_KEY_CREDENTIAL = "apiKey"
 private const val BRAVE_CREDENTIAL_ID = "brave-search"
 private const val BRAVE_API_KEY_CREDENTIAL = "apiKey"
+private const val TAVILY_CREDENTIAL_ID = "tavily"
+private const val TAVILY_API_KEY_CREDENTIAL = "apiKey"
 
 private fun rollbackProviderSecrets(
     vault: CredentialVault,
