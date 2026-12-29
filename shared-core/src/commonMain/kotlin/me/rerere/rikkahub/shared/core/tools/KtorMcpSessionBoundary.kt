@@ -29,6 +29,8 @@ import kotlinx.serialization.json.put
 
 enum class McpHttpTransport { STREAMABLE_HTTP, SSE }
 
+private const val MAX_MCP_TOOL_LIST_PAGES = 100
+
 data class McpHttpServer(
     val url: String,
     val transport: McpHttpTransport = McpHttpTransport.STREAMABLE_HTTP,
@@ -60,14 +62,33 @@ class KtorMcpSessionBoundary(
     override suspend fun listTools(serverId: String): List<McpRemoteTool> = mutex.withLock {
         val active = session(serverId)
         try {
-            val result = rpc(active, "tools/list", buildJsonObject {})
-            val tools = result["tools"] as? JsonArray ?: throw McpProtocolException("MCP tools/list response is invalid")
-            tools.mapNotNull { element ->
-                val item = element as? JsonObject ?: return@mapNotNull null
-                val name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                val schema = item["inputSchema"] as? JsonObject ?: buildJsonObject { put("type", "object") }
-                McpRemoteTool(name, item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), json.encodeToString(JsonObject.serializer(), schema))
-            }
+            val tools = linkedMapOf<String, McpRemoteTool>()
+            val seenCursors = mutableSetOf<String>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                if (pages++ >= MAX_MCP_TOOL_LIST_PAGES) throw McpProtocolException("MCP tools/list exceeded the page limit")
+                val result = rpc(active, "tools/list", buildJsonObject {
+                    cursor?.let { put("cursor", it) }
+                })
+                val pageTools = result["tools"] as? JsonArray
+                    ?: throw McpProtocolException("MCP tools/list response is invalid")
+                pageTools.mapNotNull { element ->
+                    val item = element as? JsonObject ?: return@mapNotNull null
+                    val name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val schema = item["inputSchema"] as? JsonObject ?: buildJsonObject { put("type", "object") }
+                    McpRemoteTool(name, item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), json.encodeToString(JsonObject.serializer(), schema))
+                }.forEach { tool -> tools[tool.name] = tool }
+                val nextCursor = (result["nextCursor"] as? JsonPrimitive)
+                    ?.takeIf(JsonPrimitive::isString)
+                    ?.contentOrNull
+                    ?.takeIf(String::isNotBlank)
+                if (nextCursor != null && !seenCursors.add(nextCursor)) {
+                    throw McpProtocolException("MCP tools/list cursor repeated")
+                }
+                cursor = nextCursor
+            } while (cursor != null)
+            tools.values.toList()
         } catch (failure: Exception) {
             sessions.remove(serverId)
             throw failure

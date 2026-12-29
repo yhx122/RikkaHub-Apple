@@ -11,6 +11,7 @@ import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,6 +19,78 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
+    @Test
+    fun listsEveryToolsPageWithOpaqueCursorAndSessionAuthentication() = runTest {
+        val cursors = mutableListOf<String?>()
+        var listRequests = 0
+        var allRequestsUseSession = true
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer secret", request.headers[HttpHeaders.Authorization])
+            if (request.url.encodedPath == "/rpc" && request.body is TextContent) {
+                val body = (request.body as TextContent).text
+                if (body.contains("notifications/initialized")) {
+                    allRequestsUseSession = allRequestsUseSession && request.headers["Mcp-Session-Id"] == "session-7"
+                    respond("")
+                } else when {
+                    body.contains("\"method\":\"initialize\"") -> respond(
+                        """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""",
+                        headers = headersOf("Mcp-Session-Id" to listOf("session-7")),
+                    )
+                    body.contains("tools/list") -> {
+                        allRequestsUseSession = allRequestsUseSession && request.headers["Mcp-Session-Id"] == "session-7"
+                        cursors += Json.parseToJsonElement(body)
+                            .jsonObject["params"]
+                            ?.jsonObject
+                            ?.get("cursor")
+                            ?.jsonPrimitive
+                            ?.content
+                        listRequests++
+                        if (listRequests == 1) {
+                            respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"first"}],"nextCursor":"opaque/next?token"}}""")
+                        } else {
+                            respond("""{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"second"}]}}""")
+                        }
+                    }
+                    else -> error("Unexpected MCP request")
+                }
+            } else error("Unexpected MCP request shape")
+        })
+        val boundary = KtorMcpSessionBoundary(client, {
+            McpHttpServer("https://mcp.test/rpc", headers = mapOf("Authorization" to "Bearer secret"))
+        })
+
+        val tools = boundary.listTools("paged-server")
+
+        assertEquals(listOf("first", "second"), tools.map(McpRemoteTool::name))
+        assertEquals(listOf<String?>(null, "opaque/next?token"), cursors)
+        assertEquals(2, listRequests)
+        assertTrue(allRequestsUseSession)
+        client.close()
+    }
+
+    @Test
+    fun rejectsRepeatedToolsListCursorWithoutLooping() = runTest {
+        var listRequests = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                else -> {
+                    listRequests++
+                    respond("""{"jsonrpc":"2.0","id":$listRequests,"result":{"tools":[],"nextCursor":"repeat-cursor"}}""")
+                }
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val failure = assertFailsWith<McpProtocolException> { boundary.listTools("looping-server") }
+
+        assertEquals("MCP tools/list cursor repeated", failure.message)
+        assertEquals(2, listRequests)
+        client.close()
+    }
+
     @Test
     fun initializesListsToolsAndCallsRemoteToolOverStreamableHttp() = runTest {
         val requests = mutableListOf<String>()
