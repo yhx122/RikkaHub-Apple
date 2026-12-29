@@ -34,6 +34,7 @@ import kotlin.uuid.Uuid
 fun AssistantProfilesPanel(
     repository: AssistantProfileRepository,
     availableMcpServers: List<AssistantMcpServerOption> = emptyList(),
+    availableSkills: List<AssistantSkillOption> = emptyList(),
     onCatalogPersisted: (AssistantProfileCatalog) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -131,6 +132,7 @@ fun AssistantProfilesPanel(
                 AssistantConfigEditor(
                     snapshot = snapshot,
                     availableMcpServers = availableMcpServers,
+                    availableSkills = availableSkills,
                     saving = saving,
                     onSave = ::saveAssistant,
                     modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp),

@@ -32,6 +32,7 @@ import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
 fun AssistantConfigEditor(
     snapshot: AssistantConfigSnapshot,
     availableMcpServers: List<AssistantMcpServerOption>,
+    availableSkills: List<AssistantSkillOption> = emptyList(),
     saving: Boolean = false,
     onSave: (AssistantConfigSnapshot) -> Unit,
     modifier: Modifier = Modifier,
@@ -42,6 +43,7 @@ fun AssistantConfigEditor(
         (availableMcpServers + state.mcpServers.filter { selected -> availableMcpServers.none { it.id == selected } }
             .map { AssistantMcpServerOption(it, it) }).distinctBy(AssistantMcpServerOption::id)
     }
+    val installedSkillNames = remember(availableSkills) { availableSkills.mapTo(linkedSetOf(), AssistantSkillOption::name) }
 
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -240,13 +242,41 @@ fun AssistantConfigEditor(
             state = state.copy(customBodies = state.customBodies + AssistantCustomBodyDraft("", "null"))
         }) { Text("添加请求体字段") }
 
-        OutlinedTextField(
-            value = state.enabledSkills.sorted().joinToString(", "),
-            onValueChange = { value -> state = state.copy(enabledSkills = value.split(',').map(String::trim).filter(String::isNotEmpty).toSet()) },
-            label = { Text("启用的 Skills（逗号分隔）") },
-            enabled = !saving,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Text("Skills", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+        if (availableSkills.isEmpty()) {
+            Text("尚未安装 Skill。请先导入 SKILL.md，再为此助手选择。")
+        } else {
+            availableSkills.sortedBy(AssistantSkillOption::name).forEach { skill ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = skill.name in state.enabledSkills,
+                        enabled = !saving,
+                        onCheckedChange = { checked ->
+                            state = state.setSkillSelected(skill.name, checked, installedSkillNames)
+                        },
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(skill.name, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                        if (skill.description.isNotBlank()) {
+                            Text(skill.description, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        val uninstalledSkillNames = state.uninstalledSkillNames(installedSkillNames)
+        if (uninstalledSkillNames.isNotEmpty()) {
+            Text(
+                "以下未安装的 Skill 名称来自现有助手配置，保存时会保留，但不会提供给模型：",
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            uninstalledSkillNames.sorted().forEach { name ->
+                Text("• $name（未安装）", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         if (!patchIsValid) Text("请填写有效的数字；上下文消息上限必须是非负整数。", color = androidx.compose.material3.MaterialTheme.colorScheme.error)
         Text("此编辑器未展示的配置字段会继续保留。")
         Spacer(Modifier.height(2.dp))

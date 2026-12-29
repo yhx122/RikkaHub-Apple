@@ -151,11 +151,13 @@ import me.rerere.rikkahub.ui.components.provider.canStartProviderOAuth
 import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.AssistantMcpServerOption
+import me.rerere.rikkahub.ui.components.assistant.AssistantSkillOption
 import me.rerere.rikkahub.ui.components.speech.SpeechCaptureError
 import me.rerere.rikkahub.ui.components.speech.SpeechInputButton
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.skills.SkillsProfilesPanel
 import me.rerere.rikkahub.ui.components.skills.rememberPlatformSkillStore
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
@@ -337,11 +339,20 @@ fun RikkaHubAppleRoot(
     var capsuleImportOpen by remember { mutableStateOf(false) }
     var capsuleExportOpen by remember { mutableStateOf(false) }
     var assistantSettingsOpen by remember { mutableStateOf(false) }
+    var installedAssistantSkills by remember(skillsRepository) { mutableStateOf<List<AssistantSkillOption>>(emptyList()) }
     var mcpServersOpen by remember { mutableStateOf(false) }
     var skillsOpen by remember { mutableStateOf(false) }
     var renameConversation by remember { mutableStateOf<ChatConversation?>(null) }
     var renameConversationTitle by remember { mutableStateOf("") }
     var deleteConversation by remember { mutableStateOf<ChatConversation?>(null) }
+    LaunchedEffect(assistantSettingsOpen, skillsRepository) {
+        if (assistantSettingsOpen) {
+            installedAssistantSkills = when (val result = skillsRepository.load()) {
+                is SkillRepositoryResult.Success -> result.skills.map { AssistantSkillOption(it.metadata.name, it.metadata.description) }
+                is SkillRepositoryResult.Failure -> emptyList()
+            }
+        }
+    }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
         runCatching { conversationRepository.save(next) }.getOrDefault(false)
@@ -531,6 +542,7 @@ fun RikkaHubAppleRoot(
                         AssistantProfilesPanel(
                             repository = assistantRepository,
                             availableMcpServers = mcpCatalog.assistantOptions().map { AssistantMcpServerOption(it.id, it.name) },
+                            availableSkills = installedAssistantSkills,
                             modifier = Modifier.weight(1f),
                             onCatalogPersisted = { next ->
                                 val selectedId = next.currentAssistantId ?: return@AssistantProfilesPanel

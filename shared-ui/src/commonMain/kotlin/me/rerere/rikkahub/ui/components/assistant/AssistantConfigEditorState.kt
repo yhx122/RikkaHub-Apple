@@ -13,6 +13,7 @@ import me.rerere.rikkahub.shared.core.assistant.PatchField
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 
 data class AssistantMcpServerOption(val id: String, val name: String)
+data class AssistantSkillOption(val name: String, val description: String)
 data class AssistantCustomBodyDraft(val key: String, val valueJson: String)
 
 data class AssistantConfigEditorState(
@@ -40,6 +41,14 @@ data class AssistantConfigEditorState(
     val customBodies: List<AssistantCustomBodyDraft> = emptyList(),
     val enabledSkills: Set<String> = emptySet(),
 ) {
+    fun setSkillSelected(name: String, selected: Boolean, installedSkillNames: Set<String>): AssistantConfigEditorState {
+        if (name !in installedSkillNames) return this
+        val next = if (selected) enabledSkills + name else enabledSkills - name
+        return if (next == enabledSkills) this else copy(enabledSkills = next)
+    }
+
+    fun uninstalledSkillNames(installedSkillNames: Set<String>): Set<String> = enabledSkills - installedSkillNames
+
     fun toPatchOrNull(): AssistantPatch? {
         val parsedTemperature = temperature.trim().takeIf(String::isNotBlank)?.toFloatOrNull()
         if (temperature.isNotBlank() && parsedTemperature == null) return null

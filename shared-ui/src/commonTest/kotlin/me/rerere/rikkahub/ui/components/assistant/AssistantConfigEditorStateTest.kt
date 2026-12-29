@@ -12,6 +12,25 @@ import kotlin.test.assertNull
 
 class AssistantConfigEditorStateTest {
     @Test
+    fun skillPickerOnlyChangesInstalledNamesAndPreservesUnknownSnapshotValues() {
+        val snapshot = AssistantConfigSnapshot.decode(
+            """{"assistant":{"name":"A","enabledSkills":["removed-skill"]},"conversationConfig":{}}""",
+        )
+        val installedNames = setOf("installed-skill")
+        val state = AssistantConfigEditorState.from(snapshot)
+
+        val selected = state.setSkillSelected("installed-skill", true, installedNames)
+        val unchangedByUnavailableOption = selected.setSkillSelected("removed-skill", false, installedNames)
+        val saved = unchangedByUnavailableOption.applyTo(snapshot)!!
+        val savedSkills = Json.parseToJsonElement(saved.encode()).jsonObject["assistant"]!!
+            .jsonObject["enabledSkills"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet()
+
+        assertEquals(setOf("removed-skill"), state.uninstalledSkillNames(installedNames))
+        assertEquals(setOf("installed-skill", "removed-skill"), savedSkills)
+        assertEquals(setOf("removed-skill"), unchangedByUnavailableOption.uninstalledSkillNames(installedNames))
+    }
+
+    @Test
     fun mapsRoutingFieldsAndKeepsUnknownAndConversationConfigWhenSaved() {
         val source = """{"assistant":{"name":"A","chatModelId":"model-1","workspaceId":"workspace-1","reasoningLevel":"high","maxTokens":500,"mcpServers":["mcp-1"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":7}],"customBodies":[{"key":"metadata","value":{"client":"old"},"futureBodyField":8}],"enableWebSearch":true,"enableRecentChatsReference":true,"allowConversationSystemPrompt":true,"enableTimeReminder":true,"timeReminderIntervalMinutes":25,"messageTemplate":"User: {{ message }}","temperature":0.4,"futureAssistant":{"keep":true}},"conversationConfig":{"chatModelId":"model-2","futureConfig":9},"futureEnvelope":"keep"}"""
         val snapshot = AssistantConfigSnapshot.decode(source)
