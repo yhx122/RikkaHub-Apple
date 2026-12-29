@@ -1,0 +1,14 @@
+package me.rerere.rikkahub.ui.components.skills
+
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+
+/** User-facing errors for durable Skills catalog operations. */
+internal fun skillRepositoryFailureMessage(result: SkillRepositoryResult): String? =
+    (result as? SkillRepositoryResult.Failure)?.let { failure ->
+        when (failure.reason) {
+            SkillRepositoryResult.Reason.INVALID_SKILL -> "SKILL.md 格式无效，或现有技能数据无法读取。"
+            SkillRepositoryResult.Reason.ALREADY_EXISTS -> "同名技能已存在。"
+            SkillRepositoryResult.Reason.NOT_FOUND -> "技能已不存在，请刷新后重试。"
+            SkillRepositoryResult.Reason.PERSISTENCE_FAILED -> "技能设置未保存，请检查设备存储后重试。"
+        }
+    }

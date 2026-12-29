@@ -1,0 +1,29 @@
+package me.rerere.rikkahub.ui.components.skills
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+
+class SkillsProfilesPanelStateTest {
+    @Test
+    fun mapsRepositoryFailuresToActionableMessages() {
+        assertEquals(
+            "SKILL.md 格式无效，或现有技能数据无法读取。",
+            skillRepositoryFailureMessage(SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)),
+        )
+        assertEquals(
+            "同名技能已存在。",
+            skillRepositoryFailureMessage(SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.ALREADY_EXISTS)),
+        )
+        assertEquals(
+            "技能设置未保存，请检查设备存储后重试。",
+            skillRepositoryFailureMessage(SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)),
+        )
+    }
+
+    @Test
+    fun successfulRepositoryResultDoesNotShowAnError() {
+        assertNull(skillRepositoryFailureMessage(SkillRepositoryResult.Success(emptyList())))
+    }
+}
