@@ -44,10 +44,19 @@ private fun markdownTableRows(content: String?): List<List<String>> = content.or
 private fun decodeTableCell(cell: String): String = cell.replace("\\|", "|")
 
 /** Keeps small tables at viewport width and makes wide columns and unbreakable values scrollable. */
-internal fun markdownTableWidthMultiplier(content: String): Float {
+internal fun markdownTableWidthMultiplier(content: String, viewportWidthDp: Float? = null): Float {
     val columnCount = markdownTableColumnCount(content)
     val longestUnbrokenCell = markdownTableLongestUnbrokenCellLength(content)
-    return maxOf(1f, columnCount / 3f, longestUnbrokenCell / UNBROKEN_CELL_CHARS_PER_VIEWPORT.toFloat())
+    val minimumColumnWidthMultiplier = viewportWidthDp
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?.let { columnCount * MIN_TABLE_COLUMN_WIDTH_DP / it }
+        ?: 1f
+    return maxOf(
+        1f,
+        columnCount / 3f,
+        longestUnbrokenCell / UNBROKEN_CELL_CHARS_PER_VIEWPORT.toFloat(),
+        minimumColumnWidthMultiplier,
+    )
 }
 
 internal fun markdownTableLongestUnbrokenCellLength(content: String): Int =
@@ -108,3 +117,4 @@ private fun hasUnescapedTrailingPipe(row: String): Boolean {
 
 private val TABLE_ALIGNMENT_CELL = Regex(":?-{3,}:?")
 private const val UNBROKEN_CELL_CHARS_PER_VIEWPORT = 40
+private const val MIN_TABLE_COLUMN_WIDTH_DP = 112f

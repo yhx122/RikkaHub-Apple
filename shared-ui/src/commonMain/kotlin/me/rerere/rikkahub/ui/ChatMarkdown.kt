@@ -353,7 +353,7 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
                         }
                         BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val layoutContent = tableSource ?: model.content
-                            val tableWidth = maxWidth * markdownTableWidthMultiplier(layoutContent)
+                            val tableWidth = maxWidth * markdownTableWidthMultiplier(layoutContent, maxWidth.value)
                             Box(
                                 modifier = Modifier.horizontalScroll(rememberScrollState())
                                     .semantics { contentDescription = MARKDOWN_TABLE_SCROLL_DESCRIPTION },

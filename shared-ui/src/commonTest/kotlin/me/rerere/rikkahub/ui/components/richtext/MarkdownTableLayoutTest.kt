@@ -47,6 +47,14 @@ class MarkdownTableLayoutTest {
     }
 
     @Test
+    fun narrowViewportsGiveMultiColumnTablesScrollableMinimumWidth() {
+        val table = "| Name | Status | Notes |\n|---|---|---|\n| Alpha | Ready | readable value |"
+
+        assertEquals(1.05f, markdownTableWidthMultiplier(table, viewportWidthDp = 320f))
+        assertEquals(1f, markdownTableWidthMultiplier(table, viewportWidthDp = 360f))
+    }
+
+    @Test
     fun malformedOrEmptyTableContentStillGetsUsableViewportWidth() {
         assertEquals(1, markdownTableColumnCount(""))
         assertEquals(1f, markdownTableWidthMultiplier(""))
