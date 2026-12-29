@@ -2,6 +2,8 @@ package me.rerere.rikkahub.ui.components.speech
 
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.weight
@@ -22,12 +24,17 @@ import me.rerere.rikkahub.shared.core.speech.assistantSpeechRateLabel
 import me.rerere.rikkahub.shared.core.speech.nextAssistantSpeechRate
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AVFAudio.AVSpeechBoundaryImmediate
+import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
 import platform.AVFAudio.AVSpeechUtterance
 import platform.AVFAudio.AVSpeechUtteranceDefaultSpeechRate
 import platform.AVFAudio.speakUtterance
 import platform.Foundation.NSObject
+import platform.Foundation.NSUserDefaults
+
+private const val SYSTEM_DEFAULT_VOICE = "__system_default__"
+private const val SPEECH_VOICE_PREFERENCE_KEY = "rikkahub.apple.assistantSpeechVoice"
 
 private var activeSpeechId: String? = null
 private var stopActiveSpeech: (() -> Unit)? = null
@@ -39,6 +46,22 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
     var speaking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var speechRate by remember { mutableFloatStateOf(1f) }
+    var showVoiceMenu by remember { mutableStateOf(false) }
+    val preferences = remember { NSUserDefaults.standardUserDefaults }
+    var selectedVoiceIdentifier by remember {
+        mutableStateOf(preferences.stringForKey(SPEECH_VOICE_PREFERENCE_KEY) ?: SYSTEM_DEFAULT_VOICE)
+    }
+    val availableVoices = remember {
+        AVSpeechSynthesisVoice.speechVoices()
+            .mapNotNull { it as? AVSpeechSynthesisVoice }
+            .sortedWith(
+                compareBy<AVSpeechSynthesisVoice> { it.language.lowercase() }
+                    .thenBy { it.name.lowercase() }
+                    .thenBy { it.identifier },
+            )
+    }
+    val selectedVoice = availableVoices.firstOrNull { it.identifier == selectedVoiceIdentifier }
+    val selectedVoiceLabel = selectedVoice?.let { "${it.name} · ${it.language}" } ?: "系统默认"
     val synthesizer = remember(text) { AVSpeechSynthesizer() }
     val speechId = remember(synthesizer) { platform.Foundation.NSUUID().UUIDString }
     val delegate = remember(synthesizer) {
@@ -75,6 +98,33 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         TextButton(enabled = speechRate > 0.75f, onClick = { speechRate = nextAssistantSpeechRate(speechRate, -1) }, modifier = Modifier.semantics { contentDescription = "减慢朗读速度" }) { Text("−") }
         Text(assistantSpeechRateLabel(speechRate), modifier = Modifier.semantics { contentDescription = assistantSpeechRateLabel(speechRate) })
         TextButton(enabled = speechRate < 1.5f, onClick = { speechRate = nextAssistantSpeechRate(speechRate, 1) }, modifier = Modifier.semantics { contentDescription = "加快朗读速度" }) { Text("+") }
+        Box {
+            TextButton(
+                onClick = { showVoiceMenu = true },
+                modifier = Modifier.semantics { contentDescription = "朗读声音：$selectedVoiceLabel" },
+            ) { Text(selectedVoice?.let { "声音：${it.name}" } ?: "声音：默认") }
+            DropdownMenu(expanded = showVoiceMenu, onDismissRequest = { showVoiceMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (selectedVoice == null) "✓ 系统默认" else "系统默认") },
+                    onClick = {
+                        selectedVoiceIdentifier = SYSTEM_DEFAULT_VOICE
+                        preferences.removeObjectForKey(SPEECH_VOICE_PREFERENCE_KEY)
+                        showVoiceMenu = false
+                    },
+                )
+                availableVoices.forEach { voice ->
+                    val voiceLabel = "${voice.name} · ${voice.language}"
+                    DropdownMenuItem(
+                        text = { Text(if (voice.identifier == selectedVoiceIdentifier) "✓ $voiceLabel" else voiceLabel) },
+                        onClick = {
+                            selectedVoiceIdentifier = voice.identifier
+                            preferences.setObject(voice.identifier, forKey = SPEECH_VOICE_PREFERENCE_KEY)
+                            showVoiceMenu = false
+                        },
+                    )
+                }
+            }
+        }
         TextButton(
             enabled = text.isNotBlank(),
             onClick = {
@@ -91,6 +141,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
                         stopActiveSpeech?.invoke()
                         val utterance = AVSpeechUtterance(latestText)
                         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * speechRate
+                        utterance.voice = selectedVoice
                         synthesizer.speakUtterance(utterance)
                         speaking = true
                         activeSpeechId = speechId
