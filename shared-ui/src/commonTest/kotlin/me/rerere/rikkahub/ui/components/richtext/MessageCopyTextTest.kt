@@ -26,7 +26,7 @@ class MessageCopyTextTest {
             createdAtEpochMillis = 1,
         )
 
-        assertEquals("**Answer**\n[图片附件：image/png]", shareableMessageText(message))
+        assertEquals("**Answer**\n[图片附件]", shareableMessageText(message))
         assertEquals(null, shareableMessageText(message.copy(parts = listOf(ChatPart.Reasoning("hidden")))))
     }
 
