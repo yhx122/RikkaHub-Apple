@@ -53,6 +53,14 @@ class SkillsRepository(private val store: SkillStore) {
         SkillRepositoryResult.Success(index(documents))
     }
 
+    /** Returns enabled skills, optionally restricted to the names selected by one assistant. */
+    suspend fun enabledSkills(names: Set<String>? = null): List<IndexedSkill> {
+        if (names != null && names.isEmpty()) return emptyList()
+        return (load() as? SkillRepositoryResult.Success)?.skills
+            ?.filter { it.enabled && (names == null || it.metadata.name in names) }
+            .orEmpty()
+    }
+
     suspend fun install(content: String, enabled: Boolean = false): SkillRepositoryResult = mutex.withLock {
         ensureLoaded() ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
         val metadata = (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata

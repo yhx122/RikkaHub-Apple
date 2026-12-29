@@ -250,6 +250,7 @@ fun RikkaHubAppleRoot(
             imageResolver = imageResolver,
             documentResolver = documentResolver,
             toolDefinitions = { _, _ -> activeToolDefinitions },
+            loadAgentSkills = { selectedNames -> skillsRepository.enabledSkills(selectedNames) },
         ) { catalog }
     }
     val session = remember(initialConversation.id, transport) {

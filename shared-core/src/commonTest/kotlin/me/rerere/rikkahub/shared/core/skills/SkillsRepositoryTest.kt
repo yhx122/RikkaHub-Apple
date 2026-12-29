@@ -53,6 +53,18 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun enabledSkillsReturnsOnlyStoredEnabledSkillsSelectedForConversation() = runTest {
+        val repo = SkillsRepository(MemoryStore())
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("selected"), enabled = true))
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("disabled"), enabled = false))
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("unselected"), enabled = true))
+
+        assertEquals(listOf("selected"), repo.enabledSkills(setOf("selected", "disabled")).map { it.metadata.name })
+        assertEquals(emptyList(), repo.enabledSkills(emptySet()))
+        assertEquals(listOf("selected", "unselected"), repo.enabledSkills().map { it.metadata.name })
+    }
+
+    @Test
     fun failedWriteDoesNotChangeRepositorySnapshot() = runTest {
         val store = MemoryStore()
         val repo = SkillsRepository(store)
