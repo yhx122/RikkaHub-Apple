@@ -70,6 +70,17 @@ class AttachmentOpenPolicyTest {
     }
 
     @Test
+    fun quickLookUsesKnownNativePreviewTypesAndLeavesArchivesForShare() {
+        assertTrue(shouldPreviewDocumentInQuickLook("report.pdf"))
+        assertTrue(shouldPreviewDocumentInQuickLook("notes.TXT"))
+        assertTrue(shouldPreviewDocumentInQuickLook("preview.html"))
+        assertTrue(shouldPreviewDocumentInQuickLook("photo.heic"))
+        assertFalse(shouldPreviewDocumentInQuickLook("backup.zip"))
+        assertFalse(shouldPreviewDocumentInQuickLook("book.epub"))
+        assertFalse(shouldPreviewDocumentInQuickLook("unknown.bin"))
+    }
+
+    @Test
     fun mediaRouteUsesAvKitOnlyForValidatedLocalAudioOrVideoTypes() {
         assertEquals(MediaPlaybackRoute.AVKitPlayer, localMediaPlaybackRoute("audio/mpeg", "mp3", isVideo = false))
         assertEquals(MediaPlaybackRoute.AVKitPlayer, localMediaPlaybackRoute("video/mp4", "mp4", isVideo = true))

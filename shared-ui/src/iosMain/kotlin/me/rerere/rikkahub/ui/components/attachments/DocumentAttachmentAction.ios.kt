@@ -42,7 +42,7 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
             val safeUrl = NSURL.fileURLWithPath(path)
             validatedAttachment = true
             val presenter = topPresenter() ?: error("No view controller available")
-            if (shouldPreviewPdfDocument(fileName)) {
+            if (shouldPreviewDocumentInQuickLook(fileName)) {
                 presenter.presentViewController(SingleDocumentPreviewController(safeUrl), animated = true, completion = null)
             } else {
                 val activity = UIActivityViewController(activityItems = listOf(safeUrl), applicationActivities = null)
@@ -57,8 +57,8 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
             if (validatedAttachment) DocumentAttachmentActionFailure.ShareInterfaceUnavailable
             else DocumentAttachmentActionFailure.FileUnavailable
         }
-    }, modifier = modifier.semantics { contentDescription = if (shouldPreviewPdfDocument(fileName)) "预览 PDF：$fileName" else "分享附件：$fileName" }) {
-        Text(if (shouldPreviewPdfDocument(fileName)) "预览：$fileName" else "分享：$fileName")
+    }, modifier = modifier.semantics { contentDescription = if (shouldPreviewDocumentInQuickLook(fileName)) "预览附件：$fileName" else "分享附件：$fileName" }) {
+        Text(if (shouldPreviewDocumentInQuickLook(fileName)) "预览：$fileName" else "分享：$fileName")
     }
     failure?.let { reason ->
         androidx.compose.material3.AlertDialog(onDismissRequest = { failure = null },

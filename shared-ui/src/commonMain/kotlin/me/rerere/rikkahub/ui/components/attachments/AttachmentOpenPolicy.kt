@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.ui.components.attachments
 
+import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
+
 /** Rejects remote and non-file references before a platform adapter applies canonical root checks. */
 internal fun isLocalAttachmentFileUri(uri: String): Boolean =
     uri.startsWith("file:///") && uri.none { it.code < 0x20 || it.code == 0x7f }
@@ -51,6 +53,24 @@ internal fun localMediaPlaybackRoute(mimeType: String?, extension: String, isVid
 /** PDFs use the native Quick Look reader; other documents keep the platform share/open path. */
 internal fun shouldPreviewPdfDocument(fileName: String): Boolean =
     fileName.substringAfterLast('.', "").equals("pdf", ignoreCase = true)
+
+/** Uses Quick Look for common native preview types; keeps archives and unsupported formats on Share. */
+internal fun shouldPreviewDocumentInQuickLook(fileName: String): Boolean =
+    attachmentFallbackMimeType(fileName) in QUICK_LOOK_PREVIEW_MIME_TYPES
+
+private val QUICK_LOOK_PREVIEW_MIME_TYPES = setOf(
+    "application/pdf",
+    "text/plain",
+    "text/html",
+    "application/rtf",
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/heic",
+    "image/heif",
+    "image/avif",
+)
 
 internal enum class DocumentAttachmentActionFailure {
     FileUnavailable,
