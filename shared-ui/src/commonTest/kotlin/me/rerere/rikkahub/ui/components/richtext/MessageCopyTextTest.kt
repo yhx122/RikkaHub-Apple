@@ -5,10 +5,18 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.ui.components.chat.shareableAttachmentUris
 import me.rerere.rikkahub.ui.components.chat.shareableMessageText
+import me.rerere.rikkahub.ui.components.chat.MessageCopyFeedback
+import me.rerere.rikkahub.ui.components.chat.messageCopyFeedback
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MessageCopyTextTest {
+    @Test
+    fun copyAllActionFeedbackAnnouncesPendingAndCompletedCopy() {
+        assertEquals(MessageCopyFeedback("复制", "复制消息文本", "消息文本尚未复制"), messageCopyFeedback(false))
+        assertEquals(MessageCopyFeedback("已复制", "消息已复制", "完整消息文本已复制到剪贴板"), messageCopyFeedback(true))
+    }
+
     @Test
     fun sharePolicyHidesBlankBodiesAndPreservesMessageText() {
         assertEquals(null, shareableMessageText(" \n "))

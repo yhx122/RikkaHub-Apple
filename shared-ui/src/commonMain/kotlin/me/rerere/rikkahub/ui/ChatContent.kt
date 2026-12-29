@@ -22,6 +22,7 @@ import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
 import me.rerere.rikkahub.ui.components.chat.messageFavoriteActionModel
+import me.rerere.rikkahub.ui.components.chat.messageCopyFeedback
 import me.rerere.rikkahub.ui.components.chat.supportsMessageFork
 import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
 import me.rerere.rikkahub.ui.components.chat.shareableAttachmentUris
@@ -80,6 +81,7 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
     val messageText = message.copyTextForClipboard()
     var showSheet by remember { mutableStateOf(false) }
     var copied by remember(message) { mutableStateOf(false) }
+    val feedback = messageCopyFeedback(copied)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(
             onClick = {
@@ -87,13 +89,13 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
                 copied = true
             },
             modifier = Modifier.semantics {
-                contentDescription = if (copied) "消息已复制" else "复制消息文本"
+                contentDescription = feedback.contentDescription
                 if (copied) {
-                    stateDescription = "完整消息文本已复制到剪贴板"
+                    stateDescription = feedback.stateDescription
                     liveRegion = LiveRegionMode.Polite
                 }
             },
-        ) { Text(if (copied) "已复制" else "复制") }
+        ) { Text(feedback.buttonLabel) }
         TextButton(onClick = { showSheet = true }) { Text("选择并复制") }
     }
     if (showSheet) {
@@ -112,6 +114,7 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
                         TextButton(
                             onClick = {
                                 clipboard.setText(AnnotatedString(messageText))
+                                copied = true
                                 showSheet = false
                             },
                         ) { Text("复制全部") }
