@@ -18,6 +18,57 @@ import kotlin.test.assertTrue
 
 class OpenAiCompatibleModelDiscoveryTest {
     @Test
+    fun anthropicOAuthDiscoveryRefreshesOnceOn401AndPersistsRotatedCredentials() = runTest {
+        val profile = profile().copy(
+            baseUrl = "https://example.test",
+            protocol = ProviderProtocol.ANTHROPIC,
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val values = mutableMapOf(
+            (profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.ACCESS_TOKEN) to "rejected-access",
+            (profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.EXPIRES_AT) to "9999999999999",
+            (profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-old",
+        )
+        val authorizations = mutableListOf<String?>()
+        var refreshCalls = 0
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+                values[providerId to credentialName] = value
+                return true
+            }
+            override fun removeSecret(providerId: String, credentialName: String): Boolean {
+                values.remove(providerId to credentialName)
+                return true
+            }
+        }
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"refresh-new","expires_in":3600}""")
+            } else {
+                authorizations += request.headers[HttpHeaders.Authorization]
+                respond("private-provider-body", HttpStatusCode.Unauthorized)
+            }
+        })
+        try {
+            val failure = assertFailsWith<ModelDiscoveryException> {
+                OpenAiCompatibleModelDiscovery(client, vault).discover(profile)
+            }
+
+            assertEquals(401, failure.statusCode)
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), authorizations)
+            assertEquals(1, refreshCalls)
+            assertEquals("fresh-access", values[profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.ACCESS_TOKEN])
+            assertEquals("refresh-new", values[profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.REFRESH_TOKEN])
+            assertFalse(failure.message.orEmpty().contains("fresh-access"))
+            assertFalse(failure.message.orEmpty().contains("private-provider-body"))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun openAiDiscoveryTreatsMissingDataAsEmptyLikeAndroid() = runTest {
         val client = HttpClient(MockEngine { respond("{}") })
         try {
