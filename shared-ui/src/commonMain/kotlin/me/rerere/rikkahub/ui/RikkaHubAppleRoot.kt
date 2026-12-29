@@ -366,6 +366,17 @@ fun RikkaHubAppleRoot(
             commitLibrary(forked)
         }
     }
+    val setNodeFavorite: (String, Boolean) -> Unit = { nodeId, favorite ->
+        if (!saving && !session.snapshot.value.isGenerating) {
+            val current = session.snapshot.value.conversation
+            val node = current.nodes.firstOrNull { it.id == nodeId }
+            if (node != null && node.isFavorite != favorite) {
+                session.setNodeFavorite(nodeId, favorite)?.let { updated ->
+                    commitLibrary(library.update(updated))
+                }
+            }
+        }
+    }
     val importCapsuleBatch: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult = { prepared ->
         saving = true
         try {
@@ -702,7 +713,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -718,7 +729,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onHistory = { historyOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1380,6 +1391,7 @@ private fun ChatPanel(
     onMcpServers: () -> Unit,
     onSkills: () -> Unit,
     onForkMessage: (ChatMessage) -> Unit,
+    onSetNodeFavorite: (String, Boolean) -> Unit,
     pendingScrollTarget: ChatMessageScrollTarget?,
     onScrollTargetConsumed: (ChatMessageScrollTarget) -> Unit,
 ) {
@@ -1442,6 +1454,8 @@ private fun ChatPanel(
                         canDelete = !saving && !conversationLoadFailed,
                         canRegenerate = profile != null,
                         onForkMessage = onForkMessage,
+                        isFavorite = node.isFavorite,
+                        onSetNodeFavorite = { favorite -> onSetNodeFavorite(node.id, favorite) },
                     )
                     if (node.alternatives.size > 1) {
                         MessageBranchControls(
@@ -1577,6 +1591,8 @@ private fun MessageCard(
     canDelete: Boolean,
     canRegenerate: Boolean,
     onForkMessage: (ChatMessage) -> Unit,
+    isFavorite: Boolean,
+    onSetNodeFavorite: (Boolean) -> Unit,
 ) {
     if (message.isContextCheckpoint) {
         ChatMessageCheckpointDisclosure(
@@ -1627,6 +1643,12 @@ private fun MessageCard(
                 message = message,
                 enabled = canDelete && !snapshot.isGenerating,
                 onFork = onForkMessage,
+            )
+            ChatMessageFavoriteAction(
+                message = message,
+                isFavorite = isFavorite,
+                enabled = canDelete && !snapshot.isGenerating,
+                onSetFavorite = onSetNodeFavorite,
             )
             ChatMessageDeleteAction(
                 enabled = canDelete && !snapshot.isGenerating,

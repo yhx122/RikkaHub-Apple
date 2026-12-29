@@ -92,6 +92,25 @@ class StreamingChatSession(
         }.getOrDefault(false)
     }
 
+    /** Updates one node's local favorite projection while preserving the session as source of truth. */
+    fun setNodeFavorite(nodeId: String, favorite: Boolean): ChatConversation? {
+        if (nodeId.isBlank() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return null
+        val current = mutableSnapshot.value.conversation
+        val nodeIndex = current.nodes.indexOfFirst { it.id == nodeId }
+        if (nodeIndex < 0) return null
+        val node = current.nodes[nodeIndex]
+        val updatedNode = node.setFavorite(favorite)
+        if (updatedNode === node) return current
+        mutableSnapshot.update { state ->
+            if (state.isGenerating) state else state.copy(
+                conversation = state.conversation.copy(
+                    nodes = state.conversation.nodes.toMutableList().also { it[nodeIndex] = updatedNode },
+                ),
+            )
+        }
+        return mutableSnapshot.value.conversation.takeIf { it.nodes.getOrNull(nodeIndex)?.id == nodeId }
+    }
+
     /** Replaces a context checkpoint summary in place, preserving its message identity and marker. */
     fun editContextCheckpoint(messageId: String, parts: List<ChatPart>): Boolean {
         if (parts.isEmpty() || mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false

@@ -20,6 +20,20 @@ class EditableMessageTest {
     }
 
     @Test
+    fun favoriteActionSupportsUserAndAssistantMessagesOnly() {
+        assertTrue(supportsMessageFavorite(message("u", ChatRole.USER)))
+        assertTrue(supportsMessageFavorite(message("a", ChatRole.ASSISTANT)))
+        assertFalse(supportsMessageFavorite(message("s", ChatRole.SYSTEM)))
+        assertFalse(supportsMessageFavorite(message("t", ChatRole.TOOL)))
+    }
+
+    @Test
+    fun favoriteActionModelAnnouncesCurrentStateAndNextAction() {
+        assertEquals(MessageFavoriteActionModel("收藏", "收藏消息", "消息未收藏"), messageFavoriteActionModel(false))
+        assertEquals(MessageFavoriteActionModel("取消收藏", "取消收藏消息", "消息已收藏"), messageFavoriteActionModel(true))
+    }
+
+    @Test
     fun returnsFinalUserIdForCompletedQuestionAndAnswer() {
         val conversation = ChatConversation("normal", "assistant", createdAtEpochMillis = 1)
             .append(message("u1", ChatRole.USER), "user-node", 1)

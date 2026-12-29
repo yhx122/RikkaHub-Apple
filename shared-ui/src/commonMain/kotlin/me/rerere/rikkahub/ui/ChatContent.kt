@@ -21,10 +21,12 @@ import me.rerere.rikkahub.ui.components.richtext.copyTextForClipboard
 import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
+import me.rerere.rikkahub.ui.components.chat.messageFavoriteActionModel
 import me.rerere.rikkahub.ui.components.chat.supportsMessageFork
 import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
 import me.rerere.rikkahub.ui.components.chat.shareableAttachmentUris
 import me.rerere.rikkahub.ui.components.chat.shareableMessageText
+import me.rerere.rikkahub.ui.components.chat.supportsMessageFavorite
 import me.rerere.rikkahub.ui.components.chat.shouldShowInitialAssistantLoading
 
 @Composable
@@ -146,6 +148,25 @@ internal fun ChatMessageForkAction(
 ) {
     if (!supportsMessageFork(message)) return
     TextButton(enabled = enabled, onClick = { onFork(message) }) { Text("从此处分叉") }
+}
+
+@Composable
+internal fun ChatMessageFavoriteAction(
+    message: ChatMessage,
+    isFavorite: Boolean,
+    enabled: Boolean,
+    onSetFavorite: (Boolean) -> Unit,
+) {
+    if (!supportsMessageFavorite(message)) return
+    val action = messageFavoriteActionModel(isFavorite)
+    TextButton(
+        enabled = enabled,
+        onClick = { onSetFavorite(!isFavorite) },
+        modifier = Modifier.semantics {
+            contentDescription = action.contentDescription
+            stateDescription = action.stateDescription
+        },
+    ) { Text(action.label) }
 }
 
 /** Lets users edit the latest prompt while retaining its supported media attachments. */

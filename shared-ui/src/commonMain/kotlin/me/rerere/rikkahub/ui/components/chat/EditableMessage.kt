@@ -18,6 +18,22 @@ fun latestEditableUserMessageId(conversation: ChatConversation): String? {
 internal fun supportsMessageFork(message: ChatMessage): Boolean =
     message.role == ChatRole.USER || message.role == ChatRole.ASSISTANT
 
+internal fun supportsMessageFavorite(message: ChatMessage): Boolean =
+    message.role == ChatRole.USER || message.role == ChatRole.ASSISTANT
+
+internal data class MessageFavoriteActionModel(
+    val label: String,
+    val contentDescription: String,
+    val stateDescription: String,
+)
+
+internal fun messageFavoriteActionModel(isFavorite: Boolean): MessageFavoriteActionModel =
+    if (isFavorite) {
+        MessageFavoriteActionModel("取消收藏", "取消收藏消息", "消息已收藏")
+    } else {
+        MessageFavoriteActionModel("收藏", "收藏消息", "消息未收藏")
+    }
+
 /** Replaces editable user text while retaining image, document, audio, and video parts in order. */
 fun editedUserMessageParts(message: ChatMessage, editedText: String): List<ChatPart>? {
     if (message.role != ChatRole.USER) return null

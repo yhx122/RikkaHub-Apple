@@ -16,6 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
@@ -97,6 +98,26 @@ class StreamingChatSessionTest {
         assertTrue(session.selectBranch("answer-node", 1))
         assertEquals("second", session.snapshot.value.conversation.selectedMessages.single().textContent())
         assertEquals(2, session.snapshot.value.conversation.nodes.single().alternatives.size)
+    }
+
+    @Test
+    fun nodeFavoriteUpdatesSessionSnapshotByNodeIdAndIsIdempotent() = runTest {
+        val node = MessageNode(
+            "answer-node",
+            listOf(ChatMessage("answer", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 1)),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("conversation", "assistant", nodes = listOf(node), createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { } },
+        )
+
+        val updated = session.setNodeFavorite("answer-node", true)
+
+        assertTrue(updated?.nodes?.single()?.isFavorite == true)
+        assertTrue(session.snapshot.value.conversation.nodes.single().isFavorite)
+        assertSame(updated, session.setNodeFavorite("answer-node", true))
+        assertNull(session.setNodeFavorite("missing", true))
     }
 
     @Test
