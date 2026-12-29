@@ -87,6 +87,7 @@ fun ChatImagePreview(
             }
         }
     }
+    LocalImageOcrAction(uri)
     if (fullScreen) {
         FullScreenChatImagePreview(
             uri = uri,
