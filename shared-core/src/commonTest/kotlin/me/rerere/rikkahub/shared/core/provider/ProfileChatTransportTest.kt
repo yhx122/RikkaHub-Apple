@@ -18,6 +18,10 @@ import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.SkillStore
+import me.rerere.rikkahub.shared.core.skills.SkillsRepository
+import me.rerere.rikkahub.shared.core.skills.StoredSkill
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,6 +30,55 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
+    @Test
+    fun agentChatInjectsOnlyAssistantSelectedPersistedSkills() = runTest {
+        val source = """---
+            |name: selected
+            |description: Selected skill
+            |---
+            |Use only the selected skill's unique full instructions.
+        """.trimMargin()
+        var stored: List<StoredSkill> = emptyList()
+        val repository = SkillsRepository(object : SkillStore {
+            override suspend fun read() = stored
+            override suspend fun write(skills: List<StoredSkill>): Boolean {
+                stored = skills.toList()
+                return true
+            }
+        })
+        assertTrue(repository.install(source, enabled = true) is SkillRepositoryResult.Success)
+        val profile = OpenAiCompatibleProfile(
+            id = "skills-provider",
+            name = "Skills Provider",
+            baseUrl = "https://api.test/v1",
+            modelId = "model",
+        )
+        val requestBodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            requestBodies += (request.body as TextContent).text
+            respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = ProfileChatTransport(
+                client,
+                RecordingVault(emptyMap()),
+                loadAgentSkills = { selectedNames -> repository.enabledSkills(selectedNames) },
+            ) { ProviderProfileCatalog(listOf(profile), profile.id) }
+            val base = ChatConversation(
+                "conversation", "assistant", createdAtEpochMillis = 1,
+                config = ConversationConfig(agentModeEnabled = true),
+            )
+            transport.stream(base, emptyList()).toList()
+            transport.stream(base.copy(config = ConversationConfig(agentModeEnabled = true, enabledSkills = setOf("selected"))), emptyList()).toList()
+
+            assertEquals(2, requestBodies.size)
+            assertFalse(requestBodies.first().contains("unique full instructions"))
+            assertTrue(requestBodies.last().contains("Use only the selected skill's unique full instructions."))
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun anthropicRejectedOAuthTokenRefreshesAndRetriesOnlyOnce() = runTest {
         val profile = OpenAiCompatibleProfile(

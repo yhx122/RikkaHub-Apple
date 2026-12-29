@@ -29,7 +29,7 @@ class ProfileChatTransport(
     private val imageResolver: LocalImageResolver? = null,
     private val documentResolver: LocalDocumentResolver? = null,
     private val toolDefinitions: (ChatConversation, List<ChatMessage>) -> List<OpenAiToolDefinition> = { _, _ -> emptyList() },
-    private val loadAgentSkills: suspend (Set<String>?) -> List<IndexedSkill> = { emptyList() },
+    private val loadAgentSkills: suspend (Set<String>) -> List<IndexedSkill> = { emptyList() },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
     private val oauthTokens = OAuthAccessTokenResolver(client, vault)
@@ -45,8 +45,9 @@ class ProfileChatTransport(
         val id = conversation.config?.providerId ?: profiles.activeProfileId
         val profile = profiles.profiles.singleOrNull { it.id == id }
             ?: error("Conversation provider is unavailable")
-        val agentSkills = if (conversation.config?.agentModeEnabled == true) {
-            loadAgentSkills(conversation.config?.enabledSkills?.takeIf { it.isNotEmpty() })
+        val config = conversation.config
+        val agentSkills = if (config?.agentModeEnabled == true) {
+            loadAgentSkills(config.enabledSkills)
         } else emptyList()
         val requestMessages = addAgentModeInstruction(conversation, messages, agentSkills)
         val tools = filterAssistantToolDefinitions(conversation, toolDefinitions(conversation, requestMessages))
