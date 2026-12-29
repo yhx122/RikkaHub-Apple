@@ -25,8 +25,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
+import platform.AVFoundation.AVAuthorizationStatusAuthorized
+import platform.AVFoundation.AVAuthorizationStatusNotDetermined
+import platform.AVFoundation.AVCaptureDevice
+import platform.AVFoundation.AVMediaTypeVideo
 import platform.Foundation.NSData
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSItemProvider
@@ -79,29 +84,36 @@ actual fun AttachmentPickerButton(
                 text = { Text("拍摄照片") },
                 onClick = {
                     showPickerOptions = false
-                    if (!UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceTypeCamera)) {
-                        errorCallback("此设备没有可用相机。")
-                        return@DropdownMenuItem
+                    scope.launch {
+                        if (!UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceTypeCamera)) {
+                            errorCallback("此设备没有可用相机。")
+                            return@launch
+                        }
+                        if (!requestCameraAuthorization()) {
+                            errorCallback("未授予相机权限；请在系统设置中允许 RikkaHub 使用相机后重试。")
+                            return@launch
+                        }
+                        val presenter = topPresenter() ?: run {
+                            errorCallback("相机暂不可用，请关闭其他弹窗后重试。")
+                            return@launch
+                        }
+                        val picker = UIImagePickerController()
+                        picker.sourceType = UIImagePickerControllerSourceTypeCamera
+                        picker.allowsEditing = false
+                        val delegate = CameraPickerDelegate(
+                            onPicked = { image ->
+                                val data = UIImageJPEGRepresentation(image, 0.9)
+                                val attachment = data?.let(::copyPhotoDataIntoPrivateStorage)
+                                if (attachment == null) errorCallback("拍摄照片保存失败，请重试。")
+                                else callback(attachment)
+                            },
+                            onCancelled = { errorCallback("已取消拍摄，未添加照片。") },
+                            clear = { activeCameraDelegate = null },
+                        )
+                        activeCameraDelegate = delegate
+                        picker.delegate = delegate
+                        presenter.presentViewController(picker, animated = true, completion = null)
                     }
-                    val presenter = topPresenter() ?: run {
-                        errorCallback("相机暂不可用，请关闭其他弹窗后重试。")
-                        return@DropdownMenuItem
-                    }
-                    val picker = UIImagePickerController()
-                    picker.sourceType = UIImagePickerControllerSourceTypeCamera
-                    picker.allowsEditing = false
-                    val delegate = CameraPickerDelegate(
-                        onPicked = { image ->
-                            val data = UIImageJPEGRepresentation(image, 0.9)
-                            val attachment = data?.let(::copyPhotoDataIntoPrivateStorage)
-                            if (attachment == null) errorCallback("拍摄照片保存失败，请重试。")
-                            else callback(attachment)
-                        },
-                        clear = { activeCameraDelegate = null },
-                    )
-                    activeCameraDelegate = delegate
-                    picker.delegate = delegate
-                    presenter.presentViewController(picker, animated = true, completion = null)
                 },
             )
             DropdownMenuItem(
@@ -225,6 +237,7 @@ private class PhotoPickerDelegate(
 
 private class CameraPickerDelegate(
     private val onPicked: (UIImage) -> Unit,
+    private val onCancelled: () -> Unit,
     private val clear: () -> Unit,
 ) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
     override fun imagePickerController(
@@ -239,8 +252,21 @@ private class CameraPickerDelegate(
 
     override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
         picker.dismissViewControllerAnimated(true, completion = null)
+        onCancelled()
         clear()
     }
+}
+
+private suspend fun requestCameraAuthorization(): Boolean = when (
+    AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)
+) {
+    AVAuthorizationStatusAuthorized -> true
+    AVAuthorizationStatusNotDetermined -> suspendCancellableCoroutine { continuation ->
+        AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
+            if (continuation.isActive) continuation.resume(granted)
+        }
+    }
+    else -> false
 }
 
 private suspend fun NSItemProvider.loadImageData(): NSData = suspendCancellableCoroutine { continuation ->
