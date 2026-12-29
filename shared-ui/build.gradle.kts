@@ -45,6 +45,7 @@ kotlin {
         }
         commonMain.dependencies {
             api(project(":shared-core"))
+            implementation(libs.kotlinx.datetime)
             implementation(compose.runtime)
             implementation(compose.animation)
             implementation(compose.foundation)
