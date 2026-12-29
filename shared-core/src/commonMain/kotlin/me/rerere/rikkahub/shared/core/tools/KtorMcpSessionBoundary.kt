@@ -11,6 +11,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +27,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+private const val MAX_MCP_MESSAGE_BYTES = 1_048_576
+private const val MAX_MCP_PROMPT_MESSAGES = 100
 
 enum class McpHttpTransport { STREAMABLE_HTTP, SSE }
 
@@ -48,7 +52,7 @@ class KtorMcpSessionBoundary(
     private val client: HttpClient,
     private val resolveServer: (String) -> McpHttpServer?,
     private val json: Json = Json,
-) : McpSessionBoundary {
+) : McpSessionBoundary, McpPromptBoundary {
     private data class Session(
         val server: McpHttpServer,
         var sessionId: String? = null,
@@ -110,6 +114,74 @@ class KtorMcpSessionBoundary(
         }
     }
 
+    override suspend fun listPrompts(serverId: String): List<McpRemotePrompt> = mutex.withLock {
+        val active = session(serverId)
+        try {
+            val prompts = linkedMapOf<String, McpRemotePrompt>()
+            val seenCursors = mutableSetOf<String>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                if (pages++ >= MAX_MCP_TOOL_LIST_PAGES) throw McpProtocolException("MCP prompts/list exceeded the page limit")
+                val result = rpc(active, "prompts/list", buildJsonObject {
+                    cursor?.let { put("cursor", it) }
+                })
+                val entries = result["prompts"] as? JsonArray
+                    ?: throw McpProtocolException("MCP prompts/list response is invalid")
+                entries.mapNotNull { element ->
+                    val item = element as? JsonObject ?: return@mapNotNull null
+                    val name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val arguments = (item["arguments"] as? JsonArray).orEmpty().mapNotNull { argument ->
+                        val value = argument as? JsonObject ?: return@mapNotNull null
+                        val argumentName = value["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+                            ?: return@mapNotNull null
+                        McpPromptArgument(
+                            name = argumentName,
+                            description = value["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                            required = value["required"] == JsonPrimitive(true),
+                        )
+                    }
+                    McpRemotePrompt(name, item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(), arguments)
+                }.forEach { prompt -> prompts[prompt.name] = prompt }
+                val nextCursor = (result["nextCursor"] as? JsonPrimitive)
+                    ?.takeIf(JsonPrimitive::isString)
+                    ?.contentOrNull
+                    ?.takeIf(String::isNotBlank)
+                if (nextCursor != null && !seenCursors.add(nextCursor)) {
+                    throw McpProtocolException("MCP prompts/list cursor repeated")
+                }
+                cursor = nextCursor
+            } while (cursor != null)
+            prompts.values.toList()
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
+        }
+    }
+
+    override suspend fun getPrompt(
+        serverId: String,
+        promptName: String,
+        arguments: JsonObject,
+    ): McpRemotePromptResult = mutex.withLock {
+        require(promptName.isNotBlank()) { "MCP prompt name is required" }
+        val active = session(serverId)
+        try {
+            val result = rpc(active, "prompts/get", buildJsonObject {
+                put("name", promptName)
+                put("arguments", arguments)
+            })
+            val rawMessages = result["messages"] as? JsonArray
+                ?: throw McpProtocolException("MCP prompts/get response is invalid")
+            if (rawMessages.size > MAX_MCP_PROMPT_MESSAGES) throw McpProtocolException("MCP prompt response exceeded the message limit")
+            val messages = rawMessages.map { it as? JsonObject ?: throw McpProtocolException("MCP prompt response is invalid") }
+            McpRemotePromptResult(result["description"]?.jsonPrimitive?.contentOrNull, messages)
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
+        }
+    }
+
     private suspend fun session(serverId: String): Session {
         require(serverId.isNotBlank()) { "MCP server ID is required" }
         val config = resolveServer(serverId) ?: throw McpProtocolException("MCP server is not configured")
@@ -148,7 +220,7 @@ class KtorMcpSessionBoundary(
     private suspend fun send(session: Session, request: JsonObject): JsonObject {
         val response = post(session, request)
         if (response.status.value !in 200..299) throw McpProtocolException("MCP server returned HTTP ${response.status.value}")
-        val body = response.bodyAsText()
+        val body = response.readBoundedMcpBody()
         val payload = if (response.headers[HttpHeaders.ContentType]?.contains("text/event-stream", true) == true) {
             body.lineSequence().filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.firstOrNull { it.isNotEmpty() }
                 ?: throw McpProtocolException("MCP server returned an empty event stream")
@@ -156,14 +228,34 @@ class KtorMcpSessionBoundary(
         return try { json.parseToJsonElement(payload).jsonObject } catch (_: Exception) { throw McpProtocolException("MCP server returned invalid JSON") }
     }
 
-    private suspend fun post(session: Session, request: JsonObject): HttpResponse = client.post(session.endpoint) {
-        contentType(ContentType.Application.Json)
-        header(HttpHeaders.Accept, "application/json, text/event-stream")
-        session.sessionId?.let { header("Mcp-Session-Id", it) }
-        session.server.headers.forEach { (name, value) -> header(name, value) }
-        setBody(json.encodeToString(JsonObject.serializer(), request))
-    }.also { response ->
-        response.headers["Mcp-Session-Id"]?.let { session.sessionId = it }
+    private suspend fun post(session: Session, request: JsonObject): HttpResponse {
+        val body = json.encodeToString(JsonObject.serializer(), request)
+        if (body.encodeToByteArray().size > MAX_MCP_MESSAGE_BYTES) throw McpProtocolException("MCP request exceeded the size limit")
+        return client.post(session.endpoint) {
+            contentType(ContentType.Application.Json)
+            header(HttpHeaders.Accept, "application/json, text/event-stream")
+            session.sessionId?.let { header("Mcp-Session-Id", it) }
+            session.server.headers.forEach { (name, value) -> header(name, value) }
+            setBody(body)
+        }.also { response ->
+            response.headers["Mcp-Session-Id"]?.let { session.sessionId = it }
+        }
+    }
+
+    private suspend fun io.ktor.client.statement.HttpResponse.readBoundedMcpBody(): String {
+        val channel = bodyAsChannel()
+        val buffer = ByteArray(8_192)
+        val body = StringBuilder()
+        var totalBytes = 0
+        while (true) {
+            val read = channel.readAvailable(buffer, 0, minOf(buffer.size, MAX_MCP_MESSAGE_BYTES - totalBytes + 1))
+            if (read < 0) break
+            if (read == 0) continue
+            totalBytes += read
+            if (totalBytes > MAX_MCP_MESSAGE_BYTES) throw McpProtocolException("MCP response exceeded the size limit")
+            body.append(buffer.decodeToString(0, read))
+        }
+        return body.toString()
     }
 
     /** Legacy SSE keeps its GET stream open and advertises a separate POST message endpoint. */

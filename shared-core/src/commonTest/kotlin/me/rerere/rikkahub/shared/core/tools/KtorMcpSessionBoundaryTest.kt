@@ -92,6 +92,77 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
+    fun listsAndGetsPromptsWithSessionAuthAndPreservesMixedContent() = runTest {
+        var promptPages = 0
+        var sessionHeadersValid = true
+        var getArgumentsJson = ""
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("Bearer prompt-secret", request.headers[HttpHeaders.Authorization])
+            val body = (request.body as TextContent).text
+            if (body.contains("notifications/initialized")) {
+                sessionHeadersValid = sessionHeadersValid && request.headers["Mcp-Session-Id"] == "prompt-session"
+                respond("")
+            } else when {
+                body.contains("\"method\":\"initialize\"") -> respond(
+                    """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""",
+                    headers = headersOf("Mcp-Session-Id" to listOf("prompt-session")),
+                )
+                body.contains("prompts/list") -> {
+                    sessionHeadersValid = sessionHeadersValid && request.headers["Mcp-Session-Id"] == "prompt-session"
+                    promptPages++
+                    if (promptPages == 1) respond(
+                        """{"jsonrpc":"2.0","id":2,"result":{"prompts":[{"name":"summarize","description":"Summarize document","arguments":[{"name":"format","required":true}]}],"nextCursor":"prompt-page-2"}}""",
+                    ) else respond("""{"jsonrpc":"2.0","id":3,"result":{"prompts":[{"name":"translate"}]}}""")
+                }
+                body.contains("prompts/get") -> {
+                    sessionHeadersValid = sessionHeadersValid && request.headers["Mcp-Session-Id"] == "prompt-session"
+                    getArgumentsJson = body
+                    respond("""{"jsonrpc":"2.0","id":4,"result":{"description":"Ready","messages":[{"role":"user","content":{"type":"text","text":"Summarize this"}},{"role":"assistant","content":{"type":"image","data":"AA==","mimeType":"image/png"}}]}}""")
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, {
+            McpHttpServer("https://mcp.test/rpc", headers = mapOf("Authorization" to "Bearer prompt-secret"))
+        })
+
+        val prompts = boundary.listPrompts("prompt-server")
+        val rendered = boundary.getPrompt("prompt-server", "summarize", Json.parseToJsonElement("""{"format":"bullets"}""").jsonObject)
+
+        assertEquals(listOf("summarize", "translate"), prompts.map(McpRemotePrompt::name))
+        assertEquals(true, prompts.first().arguments.single().required)
+        assertEquals("Ready", rendered.description)
+        assertEquals(2, rendered.messages.size)
+        assertTrue(rendered.messages.last().toString().contains("image/png"))
+        assertTrue(getArgumentsJson.contains("\"format\":\"bullets\""))
+        assertEquals(2, promptPages)
+        assertTrue(sessionHeadersValid)
+        client.close()
+    }
+
+    @Test
+    fun rejectsOversizedPromptResponseWithoutEchoingItsContents() = runTest {
+        val sensitive = "oversized-private-prompt-content"
+        val oversized = """{"jsonrpc":"2.0","id":2,"result":{"prompts":[{"name":"$sensitive"}],"padding":""" +
+            "x".repeat(1_048_600) + """"}"}"""
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                else -> respond(oversized)
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val failure = assertFailsWith<McpProtocolException> { boundary.listPrompts("oversized-server") }
+
+        assertEquals("MCP response exceeded the size limit", failure.message)
+        assertTrue(failure.message.orEmpty().let { !it.contains(sensitive) })
+        client.close()
+    }
+
+    @Test
     fun initializesListsToolsAndCallsRemoteToolOverStreamableHttp() = runTest {
         val requests = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->
