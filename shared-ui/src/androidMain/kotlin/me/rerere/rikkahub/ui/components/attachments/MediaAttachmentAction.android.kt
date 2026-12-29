@@ -24,7 +24,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
     var failed by remember(uri) { mutableStateOf(false) }
     val label = if (isVideo) "视频" else "音频"
     if (!isSupportedLocalMediaUri(uri)) {
-        Text("$label附件仅支持播放本地文件", modifier = modifier)
+        Text("${label}附件仅支持播放本地文件", modifier = modifier)
         return
     }
     TextButton(onClick = {
@@ -44,12 +44,12 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
             val shared = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(shared, resolvedMime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            context.startActivity(Intent.createChooser(view, "播放$label附件"))
+            context.startActivity(Intent.createChooser(view, "播放${label}附件"))
         }.isFailure
-    }, modifier = modifier.semantics { contentDescription = "播放$label附件" }) { Text("播放$label") }
+    }, modifier = modifier.semantics { contentDescription = "播放${label}附件" }) { Text("播放$label") }
     if (failed) AlertDialog(
         onDismissRequest = { failed = false },
-        title = { Text("无法播放$label附件") },
+        title = { Text("无法播放${label}附件") },
         text = { Text("文件不存在、格式不匹配，或设备没有可用的播放器。") },
         confirmButton = { TextButton(onClick = { failed = false }) { Text("关闭") } },
     )
