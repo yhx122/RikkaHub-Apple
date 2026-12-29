@@ -4,8 +4,19 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 
 internal const val MAX_PICKED_IMAGE_BYTES = 24 * 1024 * 1024
+internal const val MAX_PICKED_DOCUMENT_BYTES = 64 * 1024 * 1024
 
 internal fun isValidPickedImageSize(sizeBytes: Long): Boolean = sizeBytes in 1L..MAX_PICKED_IMAGE_BYTES.toLong()
+
+internal fun isValidPickedAttachmentSize(sizeBytes: Long, mimeType: String): Boolean {
+    val normalizedMimeType = mimeType.substringBefore(';').trim()
+    val maximumBytes = if (normalizedMimeType.startsWith("image/", ignoreCase = true)) {
+        MAX_PICKED_IMAGE_BYTES
+    } else {
+        MAX_PICKED_DOCUMENT_BYTES
+    }
+    return sizeBytes in 1L..maximumBytes.toLong()
+}
 
 internal fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
     if (copiedCount == 0) {

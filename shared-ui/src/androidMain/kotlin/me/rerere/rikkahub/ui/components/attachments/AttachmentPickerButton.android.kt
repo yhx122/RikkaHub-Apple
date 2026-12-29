@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
 import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 import java.io.File
 import java.util.UUID
@@ -60,19 +61,45 @@ private fun copyIntoPrivateStorage(context: Context, source: Uri): PickedAttachm
     val originalName = resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0) else null
     }?.takeIf { it.isNotBlank() } ?: "attachment"
+    var mimeType = resolver.getType(source)
+        ?.takeIf { it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true) }
+        ?.substringBefore(';')?.trim()?.lowercase()
+        ?: attachmentFallbackMimeType(originalName)
+    val maximumBytes = if (mimeType.startsWith("image/", ignoreCase = true)) {
+        MAX_PICKED_IMAGE_BYTES
+    } else {
+        MAX_PICKED_DOCUMENT_BYTES
+    }
     val extension = originalName.substringAfterLast('.', "")
         .takeIf { it.isNotBlank() && it.length <= 16 && it.all(Char::isLetterOrDigit) }
     val folder = File(context.filesDir, "attachments").apply { mkdirs() }
     val target = File(folder, UUID.randomUUID().toString() + extension?.let { ".$it" }.orEmpty())
     try {
-        resolver.openInputStream(source)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-            ?: error("Selected document could not be opened")
+        resolver.openInputStream(source)?.use { input ->
+            target.outputStream().use { output ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var copiedBytes = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    copiedBytes += count
+                    require(copiedBytes <= maximumBytes.toLong()) { "Selected attachment is too large" }
+                    output.write(buffer, 0, count)
+                }
+                require(isValidPickedAttachmentSize(copiedBytes, mimeType)) { "Selected attachment is empty or too large" }
+            }
+        } ?: error("Selected document could not be opened")
+        if (mimeType.startsWith("image/", ignoreCase = true)) {
+            val detectedMimeType = target.inputStream().use { input ->
+                StagedImageAttachment.sniffMediaType(input.readBytes())
+            } ?: error("Selected image has invalid or unsupported content")
+            mimeType = detectedMimeType
+        }
         PickedAttachment(
             uri = Uri.fromFile(target).toString(),
             fileName = originalName,
-            mimeType = resolver.getType(source)
-                ?.takeIf { it.isNotBlank() && !it.equals("application/octet-stream", ignoreCase = true) }
-                ?: attachmentFallbackMimeType(originalName),
+            mimeType = mimeType,
         )
     } catch (failure: Exception) {
         target.delete()

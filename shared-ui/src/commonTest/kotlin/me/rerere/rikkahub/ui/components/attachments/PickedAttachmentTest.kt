@@ -17,6 +17,15 @@ class PickedAttachmentTest {
     }
 
     @Test
+    fun documentPickerEnforcesSharedDocumentAndImageSizeLimits() {
+        assertEquals(false, isValidPickedAttachmentSize(0, "application/pdf"))
+        assertEquals(true, isValidPickedAttachmentSize(MAX_PICKED_DOCUMENT_BYTES.toLong(), "application/pdf"))
+        assertEquals(false, isValidPickedAttachmentSize(MAX_PICKED_DOCUMENT_BYTES.toLong() + 1, "application/pdf"))
+        assertEquals(true, isValidPickedAttachmentSize(MAX_PICKED_IMAGE_BYTES.toLong(), "image/png; charset=binary"))
+        assertEquals(false, isValidPickedAttachmentSize(MAX_PICKED_IMAGE_BYTES.toLong() + 1, "image/png"))
+    }
+
+    @Test
     fun pickerFailureExplainsWhetherEarlierSelectionsWereKept() {
         assertTrue(attachmentPickerFailureMessage(0, 2).contains("请检查文件访问权限"))
         val partial = attachmentPickerFailureMessage(1, 1)

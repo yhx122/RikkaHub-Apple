@@ -31,6 +31,7 @@ import platform.Foundation.NSData
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSItemProvider
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
@@ -259,6 +260,14 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
     val sourcePath = source.path ?: error("Selected document has no filesystem path")
     val startedAccess = source.startAccessingSecurityScopedResource()
     try {
+        require(!source.hasDirectoryPath)
+        val fileName = source.lastPathComponent?.takeIf { it.isNotBlank() } ?: "attachment"
+        var mimeType = attachmentFallbackMimeType(fileName).substringBefore(';').trim().lowercase()
+        val sourceAttributes = NSFileManager.defaultManager.attributesOfItemAtPath(sourcePath, error = null)
+            ?: error("Selected document is unavailable")
+        val sourceSize = (sourceAttributes["NSFileSize"] as? NSNumber)?.longLongValue
+            ?: error("Selected document size is unavailable")
+        require(isValidPickedAttachmentSize(sourceSize, mimeType)) { "Selected attachment is empty or too large" }
         val supportPath = NSSearchPathForDirectoriesInDomains(
             NSApplicationSupportDirectory,
             NSUserDomainMask,
@@ -268,7 +277,6 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
         val manager = NSFileManager.defaultManager
         check(manager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null) ||
             manager.fileExistsAtPath(folder)) { "Could not create private attachment directory" }
-        val fileName = source.lastPathComponent?.takeIf { it.isNotBlank() } ?: "attachment"
         val extension = fileName.substringAfterLast('.', "")
             .takeIf { it.isNotBlank() && it.length <= 16 && it.all(Char::isLetterOrDigit) }
         val storedName = NSUUID().UUIDString.lowercase() + extension?.let { ".$it" }.orEmpty()
@@ -277,10 +285,23 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
             check(manager.copyItemAtPath(sourcePath, toPath = destination, error = null)) {
                 "Could not copy selected document into app storage"
             }
+            val destinationAttributes = manager.attributesOfItemAtPath(destination, error = null)
+                ?: error("Copied attachment is unavailable")
+            val destinationSize = (destinationAttributes["NSFileSize"] as? NSNumber)?.longLongValue
+                ?: error("Copied attachment size is unavailable")
+            require(isValidPickedAttachmentSize(destinationSize, mimeType)) { "Copied attachment is empty or too large" }
+            if (mimeType.startsWith("image/", ignoreCase = true)) {
+                val data = NSData.dataWithContentsOfFile(destination) ?: error("Copied image is unavailable")
+                val bytes = ByteArray(data.length.toInt())
+                if (bytes.isNotEmpty()) bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+                val detectedMimeType = StagedImageAttachment.sniffMediaType(bytes)
+                    ?: error("Selected image has invalid or unsupported content")
+                mimeType = detectedMimeType
+            }
             PickedAttachment(
                 uri = NSURL.fileURLWithPath(destination).absoluteString.orEmpty(),
                 fileName = fileName,
-                mimeType = attachmentFallbackMimeType(fileName),
+                mimeType = mimeType,
             )
         } catch (failure: Exception) {
             if (manager.fileExistsAtPath(destination)) manager.removeItemAtPath(destination, error = null)
