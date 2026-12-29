@@ -20,7 +20,7 @@ actual fun SpeechInputButton(
     onTranscript: (String, Boolean) -> Unit,
     onCancelled: () -> Unit,
     onError: (SpeechCaptureError) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->

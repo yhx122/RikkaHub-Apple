@@ -139,6 +139,7 @@ import me.rerere.rikkahub.ui.components.provider.checkOAuthRedirectUri
 import me.rerere.rikkahub.ui.components.provider.canStartProviderOAuth
 import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
+import me.rerere.rikkahub.ui.components.assistant.AssistantMcpServerOption
 import me.rerere.rikkahub.ui.components.speech.SpeechCaptureError
 import me.rerere.rikkahub.ui.components.speech.SpeechInputButton
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
@@ -230,9 +231,10 @@ fun RikkaHubAppleRoot(
         }
     }
     val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
-        KtorMcpSessionBoundary(client) { id ->
-            mcpCatalog.servers.firstOrNull { it.id == id }?.toMcpHttpServer(credentialVault)
-        }
+        KtorMcpSessionBoundary(
+            client = client,
+            resolveServer = { id -> mcpCatalog.servers.firstOrNull { it.id == id }?.toMcpHttpServer(credentialVault) },
+        )
     }
     val mcpAdapter = remember(mcpBoundary) {
         McpFunctionToolAdapter(mcpBoundary, McpToolAuthorization { _, _, _ -> true })
@@ -419,7 +421,7 @@ fun RikkaHubAppleRoot(
                         }
                         AssistantProfilesPanel(
                             repository = assistantRepository,
-                            availableMcpServers = mcpCatalog.assistantOptions(),
+                            availableMcpServers = mcpCatalog.assistantOptions().map { AssistantMcpServerOption(it.id, it.name) },
                             modifier = Modifier.weight(1f),
                             onCatalogPersisted = { next ->
                                 val selectedId = next.currentAssistantId ?: return@AssistantProfilesPanel
@@ -1141,13 +1143,14 @@ private fun ProviderPanel(
                             }
                         },
                     ) { Text("开始 OAuth 授权") }
-                    if (selected?.oauth != null && !oauthSessionPending &&
-                        (authorizationEndpoint.trim() != selected.oauth.authorizationEndpoint ||
-                            tokenEndpoint.trim() != selected.oauth.tokenEndpoint ||
-                            oauthClientId.trim() != selected.oauth.clientId ||
-                            oauthRedirectUri.trim() != selected.oauth.redirectUri ||
-                            oauthScope.trim().takeIf(String::isNotEmpty) != selected.oauth.scope ||
-                            oauthResources.split(',').map(String::trim).filter(String::isNotEmpty) != selected.oauth.resources)
+                    val selectedOAuth = selected?.oauth
+                    if (selectedOAuth != null && !oauthSessionPending &&
+                        (authorizationEndpoint.trim() != selectedOAuth.authorizationEndpoint ||
+                            tokenEndpoint.trim() != selectedOAuth.tokenEndpoint ||
+                            oauthClientId.trim() != selectedOAuth.clientId ||
+                            oauthRedirectUri.trim() != selectedOAuth.redirectUri ||
+                            oauthScope.trim().takeIf(String::isNotEmpty) != selectedOAuth.scope ||
+                            oauthResources.split(',').map(String::trim).filter(String::isNotEmpty) != selectedOAuth.resources)
                     ) {
                         Text("OAuth 配置有未保存更改；先点击“保存并使用”再开始授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -1363,7 +1366,7 @@ private fun ChatPanel(
     DisposableEffect(pendingOwner) {
         onDispose {
             stagedAttachmentUrisToDelete(pendingOwner.pending, emptyList())
-                .forEach(cleanupStagedAttachment)
+                .forEach { cleanupStagedAttachment(it) }
         }
     }
     var speechError by remember(chatId) { mutableStateOf<SpeechCaptureError?>(null) }
@@ -1409,7 +1412,8 @@ private fun ChatPanel(
                         snapshot = snapshot,
                         session = session,
                         canEdit = message.id == latestUserMessageId,
-                        canDelete = !saving && !conversationLoad.isFailure,
+                        canDelete = !saving && !conversationLoadFailed,
+                        canRegenerate = profile != null,
                     )
                     if (node.alternatives.size > 1) {
                         MessageBranchControls(
@@ -1442,7 +1446,7 @@ private fun ChatPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
-                val canRetry = !snapshot.isGenerating && !saving && !conversationLoad.isFailure &&
+                val canRetry = !snapshot.isGenerating && !saving && !conversationLoadFailed &&
                     profile != null && snapshot.conversation.nodes.lastOrNull()?.selected?.role ==
                     me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT
                 TextButton(enabled = canRetry, onClick = { session.regenerateLastAnswer() }) { Text("重试") }
@@ -1471,7 +1475,7 @@ private fun ChatPanel(
                             },
                             onClick = {
                                 val updated = pendingAttachments.toMutableList().also { it.removeAt(index) }
-                                stagedAttachmentUrisToDelete(pendingAttachments, updated).forEach(cleanupStagedAttachment)
+                                stagedAttachmentUrisToDelete(pendingAttachments, updated).forEach { cleanupStagedAttachment(it) }
                                 pendingAttachments = updated
                             },
                         ) {
@@ -1543,6 +1547,7 @@ private fun MessageCard(
     session: StreamingChatSession,
     canEdit: Boolean,
     canDelete: Boolean,
+    canRegenerate: Boolean,
 ) {
     if (message.isContextCheckpoint) {
         ChatMessageCheckpointDisclosure(
@@ -1598,7 +1603,7 @@ private fun MessageCard(
             ) {
                 ChatMessageRegenerateAction(
                     message = message,
-                    enabled = !snapshot.isGenerating && !conversationLoadFailed && profile != null,
+                    enabled = !snapshot.isGenerating && canRegenerate,
                     onRegenerate = session::regenerateLastAnswer,
                 )
             }
