@@ -656,6 +656,18 @@ fun RikkaHubAppleRoot(
                                     conversations = library.conversations,
                                     selectedId = library.activeId,
                                     enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                                    enableMessageSearch = true,
+                                    onMessageSelect = { chat, target ->
+                                        if (chat.id == library.activeId) {
+                                            val node = session.snapshot.value.conversation.nodes
+                                                .firstOrNull { it.id == target.nodeId }
+                                            val alternativeIndex = node?.alternatives?.indexOfFirst { it.id == target.messageId } ?: -1
+                                            if (alternativeIndex >= 0) session.selectBranch(target.nodeId, alternativeIndex)
+                                        } else {
+                                            commitLibrary(library.update(chat).select(chat.id))
+                                        }
+                                        pendingChatScrollTarget = target
+                                    },
                                     onSelect = { chat -> if (chat.id != library.activeId) commitLibrary(library.select(chat.id)) },
                                     onPinnedChange = { chat, pinned -> commitLibrary(library.setPinned(chat.id, pinned)) },
                                     onRename = { chat -> renameConversation = chat; renameConversationTitle = chat.title },
