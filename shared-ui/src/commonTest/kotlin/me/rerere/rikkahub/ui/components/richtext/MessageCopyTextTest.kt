@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.components.richtext
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.ui.components.chat.shareableAttachmentUris
 import me.rerere.rikkahub.ui.components.chat.shareableMessageText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,6 +46,33 @@ class MessageCopyTextTest {
         assertEquals(
             "[图片附件]",
             shareableMessageText(message.copy(parts = listOf(ChatPart.Image("file:///tmp/only.png")))),
+        )
+    }
+
+    @Test
+    fun attachmentShareCandidatesContainOnlyPlainLocalUrisAndDeduplicate() {
+        val message = ChatMessage(
+            role = ChatRole.USER,
+            parts = listOf(
+                ChatPart.Text("message"),
+                ChatPart.Image("file:///private/attachments/photo.png"),
+                ChatPart.Document("file:///private/attachments/report.pdf", "report.pdf", "application/pdf"),
+                ChatPart.Document("https://example.com/file.pdf", "file.pdf", "application/pdf"),
+                ChatPart.Audio("file:///private/attachments/audio.m4a?token=private"),
+                ChatPart.Video("file:///private/attachments/clip.mov"),
+                ChatPart.Image("file:///private/attachments/photo.png"),
+                ChatPart.Image("file://other-host/private/image.png"),
+            ),
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals(
+            listOf(
+                "file:///private/attachments/photo.png",
+                "file:///private/attachments/report.pdf",
+                "file:///private/attachments/clip.mov",
+            ),
+            shareableAttachmentUris(message),
         )
     }
 

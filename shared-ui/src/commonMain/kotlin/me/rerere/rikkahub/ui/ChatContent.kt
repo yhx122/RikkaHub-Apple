@@ -23,6 +23,7 @@ import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
 import me.rerere.rikkahub.ui.components.chat.supportsMessageFork
 import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
+import me.rerere.rikkahub.ui.components.chat.shareableAttachmentUris
 import me.rerere.rikkahub.ui.components.chat.shareableMessageText
 import me.rerere.rikkahub.ui.components.chat.shouldShowInitialAssistantLoading
 
@@ -132,7 +133,8 @@ internal fun ChatMessageCopyAction(message: ChatMessage) {
 internal fun ChatMessageShareAction(message: ChatMessage) {
     val share = rememberPlatformMessageShareLauncher()
     val text = shareableMessageText(message) ?: return
-    TextButton(onClick = { share.share(text) }) { Text("分享消息") }
+    val attachmentUris = shareableAttachmentUris(message)
+    TextButton(onClick = { share.share(text, attachmentUris) }) { Text("分享消息") }
 }
 
 /** Exposes the upstream message-fork operation through a host-owned conversation callback. */

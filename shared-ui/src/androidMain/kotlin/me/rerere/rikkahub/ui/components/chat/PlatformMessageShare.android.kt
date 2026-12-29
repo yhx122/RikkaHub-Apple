@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 actual fun rememberPlatformMessageShareLauncher(): MessageShareLauncher {
     val context = LocalContext.current
     return remember(context) {
-        MessageShareLauncher { text ->
+        MessageShareLauncher { text, _ ->
             val shareText = shareableMessageText(text) ?: return@MessageShareLauncher false
             runCatching {
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
