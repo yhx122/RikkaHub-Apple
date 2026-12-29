@@ -1,12 +1,13 @@
 package me.rerere.rikkahub.shared.core.migration
 
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRawPayload
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRowPayload
@@ -63,6 +64,7 @@ fun ImportedOriginalConversationCapsule.toChatConversation(): ChatConversation {
                 id = node.id,
                 alternatives = node.messages.map { it.toChatMessage(source.createAtEpochMillis) },
                 selectedIndex = node.selectIndex,
+                isFavorite = (node.unknownFields["isFavorite"] as? JsonPrimitive)?.booleanOrNull == true,
             )
         },
         createdAtEpochMillis = source.createAtEpochMillis,
@@ -108,12 +110,20 @@ fun OriginalConversationCapsuleExporter.exportAndroidProjection(
                 nodeIndex = node.nodeIndex,
                 messagesJson = Json.encodeToString(JsonArray(node.messages)),
                 selectIndex = node.selectIndex,
-                unknownFields = node.unknownFields,
+                unknownFields = node.withProjectedFavorite(
+                    conversation.nodes.firstOrNull { projected -> projected.id == node.id }?.isFavorite,
+                ).unknownFields,
             )
         },
         attachments = attachments,
         unknownManifestFields = raw.unknownManifestFields,
     )
+}
+
+/** Keeps a capsule's optional node-level favorite field in sync when it originally existed. */
+internal fun AndroidMessageNodePayload.withProjectedFavorite(isFavorite: Boolean?): AndroidMessageNodePayload {
+    if (isFavorite == null || "isFavorite" !in unknownFields) return this
+    return copy(unknownFields = JsonObject(unknownFields + ("isFavorite" to JsonPrimitive(isFavorite))))
 }
 
 private fun JsonObject.toChatMessage(defaultCreatedAt: Long): ChatMessage {

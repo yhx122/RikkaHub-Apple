@@ -81,13 +81,14 @@ object AndroidConversationCapsuleExportBridge {
             unknownFields = row.unknownFields,
         )
         val nodes = raw.nodes.map { node ->
+            val favorite = conversation.nodes.firstOrNull { projected -> projected.id == node.id }?.isFavorite
             OriginalMessageNodeRow(
                 id = node.id,
                 conversationId = node.conversationId,
                 nodeIndex = node.nodeIndex,
                 messagesJson = Json.encodeToString(JsonArray(node.messages)),
                 selectIndex = node.selectIndex,
-                unknownFields = node.unknownFields,
+                unknownFields = node.withProjectedFavorite(favorite).unknownFields,
             )
         }
         return OriginalConversationCapsuleZipExporter.export(

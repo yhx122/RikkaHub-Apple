@@ -1,5 +1,6 @@
 package me.rerere.rikkahub.shared.core.chat
 
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
@@ -7,9 +8,27 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ConversationLibraryTest {
+    @Test
+    fun messageNodeFavoriteRoundTripsDefaultsForLegacySnapshotsAndTogglesImmutably() {
+        val original = MessageNode(
+            "node",
+            listOf(ChatMessage("message", ChatRole.ASSISTANT, listOf(ChatPart.Text("answer")), 1)),
+        )
+        val favorited = original.setFavorite(true)
+
+        assertTrue(Json.decodeFromString<MessageNode>(Json.encodeToString(favorited)).isFavorite)
+        assertFalse(Json.decodeFromString<MessageNode>(
+            """{"id":"node","alternatives":[{"id":"message","role":"assistant","parts":[{"type":"text","text":"answer"}],"createdAtEpochMillis":1}],"selectedIndex":0}""",
+        ).isFavorite)
+        assertSame(favorited, favorited.setFavorite(true))
+        assertFalse(favorited.toggleFavorite().isFavorite)
+        assertFalse(original.isFavorite)
+    }
+
     @Test
     fun persistsMultipleConversationsWithBranchesAndAttachmentUris() {
         val store = MemorySnapshotStore()

@@ -51,6 +51,7 @@ class AndroidConversationProjectionTest {
                     put("nodeIndex", 0)
                     put("messagesJson", rawMessages)
                     put("selectIndex", 0)
+                    put("isFavorite", true)
                     put("futureNodeColumn", buildJsonObject { put("keep", true) })
                 })
             })
@@ -80,12 +81,14 @@ class AndroidConversationProjectionTest {
 
         val projection = imported.toChatConversation()
         assertEquals(1, projection.nodes.single().alternatives.size)
+        assertEquals(true, projection.nodes.single().isFavorite)
         assertNotNull(projection.androidRawPayload)
         val reloaded = Json.decodeFromString<ChatConversation>(Json.encodeToString(projection))
         assertEquals(projection, reloaded)
+        val unFavorited = reloaded.copy(nodes = reloaded.nodes.map { it.setFavorite(false) })
         val reexported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
             OriginalConversationCapsuleExporter.exportAndroidProjection(
-                reloaded,
+                unFavorited,
                 listOf(OriginalConversationCapsuleAttachmentInput(localUrl, "photo.png", "image/png", byteArrayOf(1, 2, 3))),
             ),
         ).capsule
@@ -94,6 +97,7 @@ class AndroidConversationProjectionTest {
         assertEquals(true, root["futureManifest"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
         assertEquals(true, root["conversation"]!!.jsonObject["futureColumn"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
         val node = root["nodes"]!!.jsonArray.single().jsonObject
+        assertEquals(false, node["isFavorite"]!!.jsonPrimitive.content.toBoolean())
         assertEquals(true, node["futureNodeColumn"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())
         val message = Json.parseToJsonElement(node["messagesJson"]!!.jsonPrimitive.content).jsonArray.single().jsonObject
         assertEquals(true, message["futureMessage"]!!.jsonObject["keep"]!!.jsonPrimitive.content.toBoolean())

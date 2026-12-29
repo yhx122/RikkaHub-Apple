@@ -137,6 +137,7 @@ data class MessageNode(
     val id: String,
     val alternatives: List<ChatMessage>,
     val selectedIndex: Int = 0,
+    val isFavorite: Boolean = false,
 ) {
     val selected: ChatMessage?
         get() = alternatives.getOrNull(selectedIndex)
@@ -145,6 +146,11 @@ data class MessageNode(
         require(index in alternatives.indices) { "Branch index is out of range" }
         return if (selectedIndex == index) this else copy(selectedIndex = index)
     }
+
+    fun setFavorite(favorite: Boolean): MessageNode =
+        if (isFavorite == favorite) this else copy(isFavorite = favorite)
+
+    fun toggleFavorite(): MessageNode = copy(isFavorite = !isFavorite)
 
     fun upsert(message: ChatMessage): MessageNode {
         val existingIndex = alternatives.indexOfFirst { it.id == message.id }
