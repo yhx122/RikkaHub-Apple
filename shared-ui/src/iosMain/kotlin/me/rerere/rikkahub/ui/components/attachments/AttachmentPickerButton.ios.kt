@@ -9,6 +9,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +19,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CancellationException
@@ -80,25 +87,36 @@ actual fun AttachmentPickerButton(
     var activeCameraDelegate by remember { mutableStateOf<CameraPickerDelegate?>(null) }
     var showPickerOptions by remember { mutableStateOf(false) }
     var showCameraSettingsDialog by remember { mutableStateOf(false) }
+    var pickerAnnouncement by remember { mutableStateOf("尚未添加附件") }
 
     Box(modifier) {
-        Button(enabled = enabled, onClick = { showPickerOptions = true }) { Text("添加附件") }
+        Button(
+            enabled = enabled,
+            onClick = { showPickerOptions = true },
+            modifier = Modifier.semantics {
+                contentDescription = "添加附件；拍摄照片、从照片图库多选或浏览文件"
+            },
+        ) { Text("添加附件") }
         DropdownMenu(expanded = showPickerOptions, onDismissRequest = { showPickerOptions = false }) {
             DropdownMenuItem(
                 text = { Text("拍摄照片") },
+                modifier = Modifier.semantics { contentDescription = "拍摄一张照片并添加为聊天附件" },
                 onClick = {
                     showPickerOptions = false
                     scope.launch {
                         if (!UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceTypeCamera)) {
-                            errorCallback("此设备没有可用相机。")
+                            pickerAnnouncement = "此设备没有可用相机。"
+                            errorCallback(pickerAnnouncement)
                             return@launch
                         }
                         if (!requestCameraAuthorization()) {
+                            pickerAnnouncement = "相机权限未开启。"
                             showCameraSettingsDialog = true
                             return@launch
                         }
                         val presenter = topPresenter() ?: run {
-                            errorCallback("相机暂不可用，请关闭其他弹窗后重试。")
+                            pickerAnnouncement = "相机暂不可用，请关闭其他弹窗后重试。"
+                            errorCallback(pickerAnnouncement)
                             return@launch
                         }
                         val picker = UIImagePickerController()
@@ -108,10 +126,18 @@ actual fun AttachmentPickerButton(
                             onPicked = { image ->
                                 val data = UIImageJPEGRepresentation(image, 0.9)
                                 val attachment = data?.let(::copyPhotoDataIntoPrivateStorage)
-                                if (attachment == null) errorCallback("拍摄照片保存失败，请重试。")
-                                else callback(attachment)
+                                if (attachment == null) {
+                                    pickerAnnouncement = "拍摄照片保存失败，未添加附件。"
+                                    errorCallback("拍摄照片保存失败，请重试。")
+                                } else {
+                                    callback(attachment)
+                                    pickerAnnouncement = "本次选择：已添加 1 张照片。"
+                                }
                             },
-                            onCancelled = { errorCallback("已取消拍摄，未添加照片。") },
+                            onCancelled = {
+                                pickerAnnouncement = "已取消拍摄，未添加照片。"
+                                errorCallback(pickerAnnouncement)
+                            },
                             clear = { activeCameraDelegate = null },
                         )
                         activeCameraDelegate = delegate
@@ -122,10 +148,12 @@ actual fun AttachmentPickerButton(
             )
             DropdownMenuItem(
                 text = { Text("从照片选择") },
+                modifier = Modifier.semantics { contentDescription = "从系统照片图库多选图片附件" },
                 onClick = {
                     showPickerOptions = false
                     val presenter = topPresenter() ?: run {
-                        errorCallback("照片选择器暂不可用，请关闭其他弹窗后重试。")
+                        pickerAnnouncement = "照片选择器暂不可用，请关闭其他弹窗后重试。"
+                        errorCallback(pickerAnnouncement)
                         return@DropdownMenuItem
                     }
                     val configuration = PHPickerConfiguration()
@@ -137,6 +165,7 @@ actual fun AttachmentPickerButton(
                             scope.launch {
                                 var copiedCount = 0
                                 var failedCount = 0
+                                pickerAnnouncement = "本次选择了 ${providers.size} 张照片，正在添加。"
                                 providers.forEach { provider ->
                                     try {
                                         val data = provider.loadImageData()
@@ -151,6 +180,7 @@ actual fun AttachmentPickerButton(
                                             copiedCount++
                                             callback(attachment)
                                         }
+                                        pickerAnnouncement = "本次照片选择：已添加 $copiedCount / ${providers.size} 张。"
                                         coroutineContext.ensureActive()
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
@@ -158,10 +188,18 @@ actual fun AttachmentPickerButton(
                                         failedCount++
                                     }
                                 }
+                                pickerAnnouncement = if (failedCount > 0) {
+                                    "本次照片选择：已添加 $copiedCount 张，$failedCount 张失败。"
+                                } else {
+                                    "本次照片选择：已添加 $copiedCount 张。"
+                                }
                                 if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
                             }
                         },
-                        onCancelled = { errorCallback("未选择照片，已取消添加。") },
+                        onCancelled = {
+                            pickerAnnouncement = "未选择照片，已取消添加。"
+                            errorCallback(pickerAnnouncement)
+                        },
                         clear = { activePhotoDelegate = null },
                     )
                     activePhotoDelegate = delegate
@@ -171,10 +209,12 @@ actual fun AttachmentPickerButton(
             )
             DropdownMenuItem(
                 text = { Text("浏览文件") },
+                modifier = Modifier.semantics { contentDescription = "浏览文件并选择一个或多个附件" },
                 onClick = {
                     showPickerOptions = false
                     val presenter = topPresenter() ?: run {
-                        errorCallback("文件选择器暂不可用，请关闭其他弹窗后重试。")
+                        pickerAnnouncement = "文件选择器暂不可用，请关闭其他弹窗后重试。"
+                        errorCallback(pickerAnnouncement)
                         return@DropdownMenuItem
                     }
                     val picker = UIDocumentPickerViewController(
@@ -195,7 +235,16 @@ actual fun AttachmentPickerButton(
                                     callback(copied)
                                 }
                             }
+                            pickerAnnouncement = if (failedCount > 0) {
+                                "本次文件选择：已添加 $copiedCount 个，$failedCount 个失败。"
+                            } else {
+                                "本次文件选择：已添加 $copiedCount 个附件。"
+                            }
                             if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
+                        },
+                        onCancelled = {
+                            pickerAnnouncement = "未选择文件，已取消添加。"
+                            errorCallback(pickerAnnouncement)
                         },
                         clear = { activeDelegate = null },
                     )
@@ -205,6 +254,12 @@ actual fun AttachmentPickerButton(
                 },
             )
         }
+        Spacer(
+            Modifier.size(1.dp).semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = pickerAnnouncement
+            },
+        )
         if (showCameraSettingsDialog) {
             AlertDialog(
                 onDismissRequest = { showCameraSettingsDialog = false },
@@ -229,6 +284,7 @@ actual fun AttachmentPickerButton(
 /** Retained by Compose state while the picker is presented; the source URL is never persisted. */
 private class PickerDelegate(
     private val onPicked: (List<NSURL>) -> Unit,
+    private val onCancelled: () -> Unit,
     private val clear: () -> Unit,
 ) : NSObject(), UIDocumentPickerDelegateProtocol {
     override fun documentPicker(
@@ -240,6 +296,7 @@ private class PickerDelegate(
     }
 
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
+        onCancelled()
         clear()
     }
 }
