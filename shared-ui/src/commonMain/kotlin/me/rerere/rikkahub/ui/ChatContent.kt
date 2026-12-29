@@ -22,6 +22,7 @@ import me.rerere.rikkahub.ui.components.richtext.copyableTextParts
 import me.rerere.rikkahub.ui.components.richtext.usageSummaryText
 import me.rerere.rikkahub.ui.components.chat.editedUserMessageParts
 import me.rerere.rikkahub.ui.components.chat.messageFavoriteActionModel
+import me.rerere.rikkahub.ui.components.chat.messageForkActionModel
 import me.rerere.rikkahub.ui.components.chat.messageCopyFeedback
 import me.rerere.rikkahub.ui.components.chat.supportsMessageFork
 import me.rerere.rikkahub.ui.components.chat.rememberPlatformMessageShareLauncher
