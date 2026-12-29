@@ -24,6 +24,11 @@ internal fun favoriteMessageCardAccessibilityLabel(item: FavoriteMessageListItem
 internal fun removeFavoriteActionAccessibilityLabel(item: FavoriteMessageListItem): String =
     "取消收藏：${item.conversationTitle}中的${item.roleLabel}"
 
+internal fun favoriteRemovedSnackbarMessage(item: FavoriteMessageListItem): String =
+    "已取消收藏：${item.conversationTitle}中的${item.roleLabel}"
+
+internal const val FAVORITE_UNDO_ACTION_LABEL = "撤销"
+
 /** Builds the favorite list from persisted node flags; no Android FavoriteEntity is implied. */
 fun favoriteMessages(conversations: List<ChatConversation>): List<FavoriteMessageListItem> =
     conversations.flatMap { conversation ->

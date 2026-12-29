@@ -81,6 +81,8 @@ class FavoriteMessagesPanelTest {
 
         assertEquals("会话：项目讨论；用户消息；消息：检查发布构建", favoriteMessageCardAccessibilityLabel(item))
         assertEquals("取消收藏：项目讨论中的用户消息", removeFavoriteActionAccessibilityLabel(item))
+        assertEquals("已取消收藏：项目讨论中的用户消息", favoriteRemovedSnackbarMessage(item))
+        assertEquals("撤销", FAVORITE_UNDO_ACTION_LABEL)
     }
 
     private fun message(id: String, text: String, time: Long, role: ChatRole = ChatRole.USER) =
