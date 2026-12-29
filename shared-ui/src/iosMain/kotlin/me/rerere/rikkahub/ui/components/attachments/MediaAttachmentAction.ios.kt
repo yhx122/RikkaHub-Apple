@@ -40,7 +40,11 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
             val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
                 .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid media root") }
             require(roots.any { path.startsWith(it.trimEnd('/') + "/") })
-            require(NSFileManager.defaultManager.fileExistsAtPath(path))
+            val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(path, error = null)
+                ?: error("Media attachment is unavailable")
+            require((attributes["NSFileType"] as? String) == "NSFileTypeRegular") {
+                "Media attachment is not a regular file"
+            }
             val extension = path.substringAfterLast('.', "")
             require(localMediaPlaybackRoute(mimeType, extension, isVideo) == MediaPlaybackRoute.AVKitPlayer)
             val presenter = topPresenter() ?: error("No view controller available")
@@ -54,7 +58,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
     if (failed) AlertDialog(
         onDismissRequest = { failed = false },
         title = { Text("无法播放$label附件") },
-        text = { Text("文件不存在、格式不匹配，或播放器无法启动。") },
+        text = { Text("附件不是可播放的普通文件、格式不匹配，或播放器无法启动。") },
         confirmButton = { TextButton(onClick = { failed = false }) { Text("关闭") } },
     )
 }
