@@ -15,6 +15,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
@@ -44,7 +47,10 @@ fun FavoriteMessagesPanel(
         items(favorites, key = { "${it.conversationId}:${it.nodeId}" }) { item ->
             Card(
                 onClick = { onOpenMessage(item.conversationId, item.nodeId) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = favoriteMessageCardAccessibilityLabel(item)
+                    stateDescription = "已收藏"
+                },
                 colors = CardDefaults.cardColors(),
             ) {
                 Column(
@@ -71,6 +77,9 @@ fun FavoriteMessagesPanel(
                     )
                     TextButton(
                         onClick = { onRemoveFavorite(item.conversationId, item.nodeId) },
+                        modifier = Modifier.semantics {
+                            contentDescription = removeFavoriteActionAccessibilityLabel(item)
+                        },
                     ) {
                         Text("取消收藏")
                     }

@@ -18,6 +18,12 @@ data class FavoriteMessageListItem(
     val createdAtEpochMillis: Long,
 )
 
+internal fun favoriteMessageCardAccessibilityLabel(item: FavoriteMessageListItem): String =
+    "会话：${item.conversationTitle}；${item.roleLabel}；消息：${item.preview}"
+
+internal fun removeFavoriteActionAccessibilityLabel(item: FavoriteMessageListItem): String =
+    "取消收藏：${item.conversationTitle}中的${item.roleLabel}"
+
 /** Builds the favorite list from persisted node flags; no Android FavoriteEntity is implied. */
 fun favoriteMessages(conversations: List<ChatConversation>): List<FavoriteMessageListItem> =
     conversations.flatMap { conversation ->

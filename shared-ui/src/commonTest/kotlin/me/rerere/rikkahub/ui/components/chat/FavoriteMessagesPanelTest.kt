@@ -68,6 +68,21 @@ class FavoriteMessagesPanelTest {
         assertEquals("图片消息", favoriteMessages(listOf(conversation)).single().preview)
     }
 
+    @Test
+    fun favoriteCardAndRemoveActionLabelsIdentifyConversationRoleAndPreview() {
+        val item = FavoriteMessageListItem(
+            conversationId = "chat",
+            nodeId = "node",
+            conversationTitle = "项目讨论",
+            preview = "检查发布构建",
+            roleLabel = "用户消息",
+            createdAtEpochMillis = 1,
+        )
+
+        assertEquals("会话：项目讨论；用户消息；消息：检查发布构建", favoriteMessageCardAccessibilityLabel(item))
+        assertEquals("取消收藏：项目讨论中的用户消息", removeFavoriteActionAccessibilityLabel(item))
+    }
+
     private fun message(id: String, text: String, time: Long, role: ChatRole = ChatRole.USER) =
         ChatMessage(id = id, role = role, parts = listOf(ChatPart.Text(text)), createdAtEpochMillis = time)
 }
