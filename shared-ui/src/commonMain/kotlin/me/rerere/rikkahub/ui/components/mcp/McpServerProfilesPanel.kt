@@ -41,6 +41,7 @@ import me.rerere.rikkahub.shared.core.tools.McpRemotePrompt
 import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResource
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
+import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceTemplate
 import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.JsonObject
@@ -62,6 +63,7 @@ fun McpServerProfilesPanel(
     onGetPrompt: (suspend (AndroidMcpServerConfigRecord, String, JsonObject) -> McpRemotePromptResult)? = null,
     onPromptSelected: ((String) -> Unit)? = null,
     onListResources: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResource>)? = null,
+    onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: (suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -367,6 +369,7 @@ fun McpServerProfilesPanel(
             McpResourceBrowserDialog(
                 server = server,
                 onListResources = listResources,
+                onListResourceTemplates = onListResourceTemplates,
                 onReadResource = readResource,
                 onDismiss = { resourceServer = null },
             )

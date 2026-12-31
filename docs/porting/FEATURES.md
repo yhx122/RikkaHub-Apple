@@ -4,6 +4,7 @@
 
 - **本轮集成增量（2026-12-31）：** MCP 可分页列出 Resources 并查看有界文本内容；EPUB 沿 spine 顺序提取文本并进入 Provider 附件上下文，iOS/Android 文件读取仅对此格式放宽到 16 MiB；SearXNG 作为可选自托管搜索 provider，URL 与可选 Basic Auth 凭据经 CredentialVault 管理。共享 JVM harness 451/451、Android host 275/275、`:shared-ui:compileAndroidMain` 通过。以上实现尚未通过 Apple ARM64；#57 的 iOS 编译问题已修复，需新 workflow 验证。
 - **附件后续增量（2026-12-31）：** DOCX 正文段落和 PPTX 按 presentation relationship 顺序提取已接入同一 Provider 附件路由；三类封装文档均受文件、条目和累计解压限制。当前共享 JVM harness 459/459、Android host 275/275、`:shared-ui:compileAndroidMain` 通过。新文档解析尚未通过 Apple ARM64 验证。
+- **MCP 增量（2026-12-31）：** 服务器资源模板现在支持分页发现、模板变量编辑为具体 URI 和读取文本资源；binary 仍只报告存在，不把无界载荷复制到 UI。共享 JVM harness 461/461，Android host 275/275，CMP Android source compile 通过；Apple validation pending.
 
 - 聊天：消息卡片现可收藏，收藏面板列出真实收藏快照，点击会打开对应会话并定位消息，也可取消收藏；复制全部后的按钮与无障碍反馈同步更新。fork 从目标用户/助手节点创建并持久化新会话，复用消息前缀和所选回答分支。收藏基于 Apple 快照，不声称已迁移 Android 独立 FavoriteEntity；fork 不复制附件文件。
 - BetterText：多段 `<details>` 内容作为一个折叠块解析且保留后续源码偏移；新增流式 display math 展示。GFM、LaTeX、高亮整体仍需 Apple 原生编译/视觉验证。

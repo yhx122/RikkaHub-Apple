@@ -254,6 +254,51 @@ class KtorMcpSessionBoundary(
         }
     }
 
+    override suspend fun listResourceTemplates(serverId: String): List<McpRemoteResourceTemplate> = mutex.withLock {
+        val active = session(serverId)
+        try {
+            val templates = linkedMapOf<String, McpRemoteResourceTemplate>()
+            val seenCursors = mutableSetOf<String>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                if (pages++ >= MAX_MCP_RESOURCE_PAGES) {
+                    throw McpProtocolException("MCP resources/templates/list exceeded the page limit")
+                }
+                val result = rpc(active, "resources/templates/list", buildJsonObject {
+                    cursor?.let { put("cursor", it) }
+                })
+                val entries = result["resourceTemplates"] as? JsonArray
+                    ?: throw McpProtocolException("MCP resources/templates/list response is invalid")
+                entries.mapNotNull { element ->
+                    val item = element as? JsonObject ?: return@mapNotNull null
+                    val uriTemplate = item["uriTemplate"]?.jsonPrimitive?.contentOrNull
+                        ?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    val name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+                        ?: uriTemplate
+                    McpRemoteResourceTemplate(
+                        uriTemplate = uriTemplate,
+                        name = name,
+                        description = item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        mimeType = item["mimeType"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }.forEach { template -> templates[template.uriTemplate] = template }
+                val nextCursor = (result["nextCursor"] as? JsonPrimitive)
+                    ?.takeIf(JsonPrimitive::isString)
+                    ?.contentOrNull
+                    ?.takeIf(String::isNotBlank)
+                if (nextCursor != null && !seenCursors.add(nextCursor)) {
+                    throw McpProtocolException("MCP resources/templates/list cursor repeated")
+                }
+                cursor = nextCursor
+            } while (cursor != null)
+            templates.values.toList()
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
+        }
+    }
+
     private suspend fun session(serverId: String): Session {
         require(serverId.isNotBlank()) { "MCP server ID is required" }
         val config = resolveServer(serverId) ?: throw McpProtocolException("MCP server is not configured")

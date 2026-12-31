@@ -668,6 +668,7 @@ fun RikkaHubAppleRoot(
                             },
                             onPromptSelected = { draft -> updateDraft(library.activeId, draft) },
                             onListResources = { server -> mcpBoundary.listResources(server.id) },
+                            onListResourceTemplates = { server -> mcpBoundary.listResourceTemplates(server.id) },
                             onReadResource = { server, uri -> mcpBoundary.readResource(server.id, uri) },
                             modifier = Modifier.weight(1f),
                         )

@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,32 +34,71 @@ import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResource
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
+import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceTemplate
 
 @Composable
 internal fun McpResourceBrowserDialog(
     server: AndroidMcpServerConfigRecord,
     onListResources: suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResource>,
+    onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>,
     onDismiss: () -> Unit,
 ) {
     var resources by remember(server.id) { mutableStateOf<List<McpRemoteResource>?>(null) }
+    var templates by remember(server.id) { mutableStateOf<List<McpRemoteResourceTemplate>?>(null) }
     var selectedUri by remember(server.id) { mutableStateOf<String?>(null) }
+    var selectedTemplate by remember(server.id) { mutableStateOf<McpRemoteResourceTemplate?>(null) }
+    var uriDraft by remember(server.id) { mutableStateOf("") }
     var contents by remember(server.id) { mutableStateOf<List<McpRemoteResourceContent>?>(null) }
     var error by remember(server.id) { mutableStateOf<String?>(null) }
+    var templateError by remember(server.id) { mutableStateOf<String?>(null) }
     var loading by remember(server.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(server.id) {
         loading = true
         error = null
+        templateError = null
         try {
             resources = onListResources(server)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             error = failure.message?.take(180)?.let { "读取 resources 失败：$it" } ?: "读取 resources 失败，请检查连接和授权。"
-        } finally {
-            loading = false
+        }
+        val listTemplates = onListResourceTemplates
+        if (listTemplates != null) {
+            try {
+                templates = listTemplates(server)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                templateError = failure.message?.take(180)?.let { "读取资源模板失败：$it" }
+                    ?: "读取资源模板失败，请检查连接和服务器能力。"
+            }
+        }
+        loading = false
+    }
+
+    fun readResource(uri: String) {
+        selectedUri = uri
+        selectedTemplate = null
+        contents = null
+        error = null
+        loading = true
+        scope.launch {
+            try {
+                contents = onReadResource(server, uri)
+                if (contents.orEmpty().none { !it.text.isNullOrBlank() || it.hasBlob }) {
+                    error = "资源没有可预览的内容。"
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message?.take(180)?.let { "读取资源失败：$it" } ?: "读取资源失败，请稍后重试。"
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -70,27 +112,10 @@ internal fun McpResourceBrowserDialog(
             ) {
                 when {
                     loading && resources == null -> Text("正在读取资源…")
-                    resources?.isEmpty() == true -> Text("服务器没有公开可读资源。")
+                    !loading && resources?.isEmpty() == true && templates?.isEmpty() != false -> Text("服务器没有公开可读资源或资源模板。")
                     resources != null -> resources.orEmpty().forEach { resource ->
                         Card(Modifier.fillMaxWidth().clickable(enabled = !loading) {
-                            selectedUri = resource.uri
-                            contents = null
-                            error = null
-                            loading = true
-                            scope.launch {
-                                try {
-                                    contents = onReadResource(server, resource.uri)
-                                    if (contents.orEmpty().none { !it.text.isNullOrBlank() || it.hasBlob }) {
-                                        error = "资源没有可预览的内容。"
-                                    }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (failure: Exception) {
-                                    error = failure.message?.take(180)?.let { "读取资源失败：$it" } ?: "读取资源失败，请稍后重试。"
-                                } finally {
-                                    loading = false
-                                }
-                            }
+                            readResource(resource.uri)
                         }) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(resource.name, style = MaterialTheme.typography.titleSmall)
@@ -101,7 +126,56 @@ internal fun McpResourceBrowserDialog(
                         }
                     }
                 }
-                if (loading && resources != null) Text("正在读取资源内容…")
+                if (onListResourceTemplates != null) {
+                    Text("资源模板", style = MaterialTheme.typography.titleSmall)
+                    when {
+                        loading && templates == null -> Text("正在读取资源模板…")
+                        templates?.isEmpty() == true -> Text("服务器没有公开资源模板。", style = MaterialTheme.typography.bodySmall)
+                        templates != null -> templates.orEmpty().forEach { template ->
+                            Card(Modifier.fillMaxWidth().clickable(enabled = !loading) {
+                                selectedTemplate = template
+                                selectedUri = null
+                                contents = null
+                                error = null
+                                uriDraft = template.uriTemplate
+                            }) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(template.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(template.uriTemplate, style = MaterialTheme.typography.bodySmall)
+                                    template.description.takeIf(String::isNotBlank)?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    template.mimeType?.let {
+                                        Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    templateError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                }
+                selectedTemplate?.let { template ->
+                    Text("读取资源模板：${template.name}", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = uriDraft,
+                        onValueChange = { uriDraft = it },
+                        label = { Text("资源 URI") },
+                        supportingText = { Text("将模板变量替换为实际值后再读取。") },
+                        singleLine = true,
+                        enabled = !loading,
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            contentDescription = "资源模板 URI，${template.name}"
+                        },
+                    )
+                    Button(
+                        enabled = !loading && uriDraft.isNotBlank() && '{' !in uriDraft && '}' !in uriDraft,
+                        onClick = { readResource(uriDraft.trim()) },
+                        modifier = Modifier.semantics { contentDescription = "读取填写的 MCP 资源 URI" },
+                    ) { Text("读取资源 URI") }
+                }
+                if (loading && contents == null && selectedUri != null) Text("正在读取资源内容…")
                 if (selectedUri != null && contents != null) {
                     Text("预览：$selectedUri", style = MaterialTheme.typography.titleSmall)
                     contents.orEmpty().forEach { content ->

@@ -20,6 +20,75 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun listsPagedResourceTemplatesInServerOrder() = runTest {
+        val cursors = mutableListOf<String?>()
+        var page = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond(
+                    """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""",
+                    headers = headersOf("Mcp-Session-Id" to listOf("template-session")),
+                )
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("resources/templates/list") -> {
+                    val cursor = Json.parseToJsonElement(body)
+                        .jsonObject["params"]
+                        ?.jsonObject
+                        ?.get("cursor")
+                        ?.jsonPrimitive
+                        ?.content
+                    cursors += cursor
+                    page++
+                    if (page == 1) respond(
+                        """{"jsonrpc":"2.0","id":2,"result":{"resourceTemplates":[{"uriTemplate":"file:///{name}","name":"By name","description":"Named file","mimeType":"text/plain"}],"nextCursor":"opaque/template-cursor"}}""",
+                    ) else respond(
+                        """{"jsonrpc":"2.0","id":3,"result":{"resourceTemplates":[{"uriTemplate":"db:///{table}/{id}","name":"Record"}]}}""",
+                    )
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val templates = boundary.listResourceTemplates("template-server")
+
+        assertEquals(listOf(null, "opaque/template-cursor"), cursors)
+        assertEquals(listOf("file:///{name}", "db:///{table}/{id}"), templates.map(McpRemoteResourceTemplate::uriTemplate))
+        assertEquals("By name", templates.first().name)
+        assertEquals("Named file", templates.first().description)
+        assertEquals("text/plain", templates.first().mimeType)
+        client.close()
+    }
+
+    @Test
+    fun rejectsRepeatedResourceTemplateCursor() = runTest {
+        var templateListRequests = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond(
+                    """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""",
+                    headers = headersOf("Mcp-Session-Id" to listOf("template-loop-session")),
+                )
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("resources/templates/list") -> {
+                    templateListRequests++
+                    respond(
+                        """{"jsonrpc":"2.0","id":${templateListRequests + 1},"result":{"resourceTemplates":[],"nextCursor":"same"}}""",
+                    )
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        assertFailsWith<McpProtocolException> { boundary.listResourceTemplates("template-loop-server") }
+        assertEquals(2, templateListRequests)
+        client.close()
+    }
+
+    @Test
     fun listsPagedResourcesAndReadsTextWithoutReturningBinaryPayload() = runTest {
         val requests = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->
