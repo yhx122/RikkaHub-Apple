@@ -13,20 +13,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
 import me.rerere.rikkahub.shared.core.migration.AppleConversationCapsuleFileStore
 import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleFileStore
-import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
+import me.rerere.rikkahub.ui.components.attachments.readAttachmentFileBytes
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
-import platform.UniformTypeIdentifiers.UTTypeZipArchive
-import platform.Foundation.dataWithContentsOfFile
+import platform.UniformTypeIdentifiers.UTTypeItem
 import platform.darwin.NSObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,7 +48,9 @@ actual fun CapsuleArchivePickerButton(
                 errorCallback("无法打开系统文件选择器")
                 return@Button
             }
-            val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeZipArchive), asCopy = true)
+            // Validate ZIP contents in the importer; UTTypeZipArchive is absent from the current
+            // Kotlin/Native SDK's UniformTypeIdentifiers bindings.
+            val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true)
             picker.allowsMultipleSelection = true
             val delegate = CapsulePickerDelegate(
                 onPicked = { urls ->
@@ -109,10 +108,8 @@ private fun readArchives(urls: List<NSURL>): List<PickedCapsuleArchive> {
             val size = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: error("archive size unavailable")
             selectedSizes += size
             capsuleArchivePickerFailure(selectedSizes)?.let { throw CapsuleArchivePickerException(it) }
-            val data = NSData.dataWithContentsOfFile(path) ?: error("archive unavailable")
-            require(data.length.toLong() == size && data.length <= MAX_CAPSULE_ARCHIVE_BYTES.toULong())
-            val bytes = ByteArray(data.length.toInt())
-            if (bytes.isNotEmpty()) bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+            val bytes = readAttachmentFileBytes(path) ?: error("archive unavailable")
+            require(bytes.size.toLong() == size && bytes.size <= MAX_CAPSULE_ARCHIVE_BYTES)
             PickedCapsuleArchive(url.lastPathComponent?.take(160) ?: "conversation-capsule.zip", bytes)
         } finally {
             if (accessing) url.stopAccessingSecurityScopedResource()
