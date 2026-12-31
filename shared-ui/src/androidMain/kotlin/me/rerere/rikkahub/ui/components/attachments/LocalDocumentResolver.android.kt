@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import me.rerere.rikkahub.shared.core.document.EpubDocumentTextParser
+import me.rerere.rikkahub.shared.core.document.DocxDocumentTextParser
+import me.rerere.rikkahub.shared.core.document.PptxDocumentTextParser
 import me.rerere.rikkahub.shared.core.provider.LocalDocumentResolver
 import me.rerere.rikkahub.shared.core.provider.ResolvedDocumentPayload
 import java.io.ByteArrayOutputStream
@@ -49,8 +51,9 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
 }
 
 private fun maxDocumentBytes(expectedMediaType: String?): Int =
-    if (expectedMediaType?.substringBefore(';')?.trim()?.equals("application/epub+zip", ignoreCase = true) == true) {
-        EpubDocumentTextParser.MAX_ARCHIVE_BYTES
-    } else {
-        MAX_DOCUMENT_BYTES
+    when (expectedMediaType?.substringBefore(';')?.trim()?.lowercase()) {
+        "application/epub+zip" -> EpubDocumentTextParser.MAX_ARCHIVE_BYTES
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> DocxDocumentTextParser.MAX_ARCHIVE_BYTES
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> PptxDocumentTextParser.MAX_ARCHIVE_BYTES
+        else -> MAX_DOCUMENT_BYTES
     }

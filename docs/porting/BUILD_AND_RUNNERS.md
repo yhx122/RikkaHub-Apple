@@ -3,7 +3,7 @@
 ## 当前 Apple 验证状态（2026-12-31）
 
 - Run [#57](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52970603271)，SHA `73f027a86c0a1f0cabe90459501cdc486bb31707`，实际取得 `macos-26` ARM64 Runner 并完成 shared-core Simulator tests；随后 `:shared-ui:compileKotlinIosSimulatorArm64` 因 UIKit nullable/extension、NSData、AVSpeech、Speech enum 与插值源码错误失败。Framework 和 Xcode Release 未运行；不是容量失败，也未生成 IPA。
-- 当前修复与功能批次尚未提交/推送，Apple ARM64 复验待其稳定 SHA。工作流保留 Simulator、Framework 和 Xcode Release 验证，不生成 IPA。
+- Run [#58](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52974213676) 已对 `686ec94c53a2a1e60a88340582213edbb61302bb` 请求 `macos-26` ARM64 验证，当前排队。该提交含 #57 原生错误修复；后续 DOCX/PPTX 集成将在下一稳定提交验证。工作流保留 Simulator、Framework 和 Xcode Release 验证，不生成 IPA。
 
 ## 工具链与兼容性
 

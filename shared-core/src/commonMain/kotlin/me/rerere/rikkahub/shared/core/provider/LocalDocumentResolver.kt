@@ -2,11 +2,19 @@ package me.rerere.rikkahub.shared.core.provider
 
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.document.DocumentTextParseResult
+import me.rerere.rikkahub.shared.core.document.DocxDocumentTextParser
 import me.rerere.rikkahub.shared.core.document.EpubDocumentTextParser
+import me.rerere.rikkahub.shared.core.document.PptxDocumentTextParser
 import me.rerere.rikkahub.shared.core.document.PlainTextDocumentImportResult
 import me.rerere.rikkahub.shared.core.document.PlainTextDocumentImporter
 import me.rerere.rikkahub.shared.core.document.StructuredDocumentFormat
 import me.rerere.rikkahub.shared.core.document.StructuredDocumentTextImporter
+
+private val STRUCTURED_ATTACHMENT_PARSERS = mapOf(
+    StructuredDocumentFormat.DOCX to DocxDocumentTextParser,
+    StructuredDocumentFormat.PPTX to PptxDocumentTextParser,
+    StructuredDocumentFormat.EPUB to EpubDocumentTextParser,
+)
 
 /** Bytes read by a platform adapter from an app-owned file URI. Common code never opens files. */
 data class ResolvedDocumentPayload(val bytes: ByteArray, val mediaType: String)
@@ -21,10 +29,13 @@ internal fun resolveDocumentPrompt(part: ChatPart.Document, resolver: LocalDocum
         ?: throw ProviderRequestException(ProviderRequestProblem.INVALID_DOCUMENT_URI)
     val mediaType = resolved.mediaType.ifBlank { part.mimeType }
     val cleanMediaType = mediaType.substringBefore(';').trim()
-    val text = if (cleanMediaType.equals(StructuredDocumentFormat.EPUB.mediaType, ignoreCase = true)) {
+    val structuredFormat = StructuredDocumentFormat.entries.firstOrNull {
+        it.mediaType.equals(cleanMediaType, ignoreCase = true)
+    }
+    val text = if (structuredFormat != null) {
         when (
             val imported = StructuredDocumentTextImporter(
-                mapOf(StructuredDocumentFormat.EPUB to EpubDocumentTextParser),
+                STRUCTURED_ATTACHMENT_PARSERS,
             ).importDocument(part.fileName, mediaType, resolved.bytes)
         ) {
             is DocumentTextParseResult.Parsed -> imported.document.text
