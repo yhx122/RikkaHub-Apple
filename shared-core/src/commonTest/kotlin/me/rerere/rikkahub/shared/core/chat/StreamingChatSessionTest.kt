@@ -590,6 +590,45 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun oversizedStreamedToolArgumentsAreRejectedWithoutCallingHandler() = runTest {
+        val chunk = "x".repeat(40 * 1024)
+        var handlerCalls = 0
+        var transportTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("write", "Write", "{\"type\":\"object\"}")) {
+                handlerCalls++
+                JsonObject(emptyMap())
+            }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                transportTurns++
+                flow {
+                    if (transportTurns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "large-call", "write", chunk))
+                        emit(ChatStreamEvent.ToolCallDelta(0, null, null, chunk))
+                    } else emit(ChatStreamEvent.TextDelta("done"))
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        val tool = session.snapshot.value.conversation.selectedMessages
+            .flatMap(ChatMessage::parts)
+            .filterIsInstance<ChatPart.Tool>()
+            .single()
+        assertEquals(0, handlerCalls)
+        assertEquals(2, transportTurns)
+        assertEquals(ToolApproval.DENIED, tool.approval)
+        assertEquals("{\"error\":\"tool_not_executed\"}", tool.output)
+        assertEquals(chunk.length, tool.inputJson.length)
+    }
+
+    @Test
     fun approvalRequiredToolPausesUntilApprovedThenRunsAndResumesTransport() = runTest {
         var handlerCalls = 0
         var automaticCalls = 0

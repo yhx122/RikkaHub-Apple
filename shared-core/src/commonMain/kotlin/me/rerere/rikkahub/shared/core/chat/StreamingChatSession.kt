@@ -369,10 +369,13 @@ class StreamingChatSession(
                         }
                         is ChatStreamEvent.ToolCallDelta -> {
                             val previous = toolCalls[event.index] ?: ToolCallBuffer()
+                            val argumentsTooLarge = previous.argumentsTooLarge ||
+                                event.arguments.length > MAX_TOOL_ARGUMENT_CHARS - previous.arguments.length
                             toolCalls[event.index] = previous.copy(
                                 callId = event.callId ?: previous.callId,
                                 name = previous.name + event.name.orEmpty(),
-                                arguments = previous.arguments + event.arguments,
+                                arguments = if (argumentsTooLarge) previous.arguments else previous.arguments + event.arguments,
+                                argumentsTooLarge = argumentsTooLarge,
                             )
                         }
                         is ChatStreamEvent.Finished -> Unit
@@ -416,16 +419,19 @@ class StreamingChatSession(
                     toolRounds++
                     continue
                 }
-                val calls = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
-                    ChatPart.Tool(
-                        callId = call.callId.orEmpty(),
-                        name = call.name,
-                        inputJson = call.arguments,
+                val bufferedCalls = toolCalls.toList().sortedBy { it.first }.map { (_, buffered) ->
+                    val call = ChatPart.Tool(
+                        callId = buffered.callId.orEmpty(),
+                        name = buffered.name,
+                        inputJson = buffered.arguments,
                     )
+                    call to buffered.argumentsTooLarge
                 }
-                val duplicateIds = calls.groupingBy { it.callId }.eachCount().filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
-                val plans = calls.map { call ->
+                val duplicateIds = bufferedCalls.map { it.first }.groupingBy { it.callId }.eachCount()
+                    .filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
+                val plans = bufferedCalls.map { (call, argumentsTooLarge) ->
                     when {
+                        argumentsTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
                         call.callId in duplicateIds -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
                         conversation.config?.webSearchEnabled != true &&
                             call.name in setOf(SearchFunctionTools.SEARCH_WEB, SearchFunctionTools.SCRAPE_WEB) ->
@@ -616,6 +622,7 @@ class StreamingChatSession(
         val callId: String? = null,
         val name: String = "",
         val arguments: String = "",
+        val argumentsTooLarge: Boolean = false,
     )
 
     private data class PendingToolBatch(
@@ -629,6 +636,7 @@ class StreamingChatSession(
     )
 
     private companion object {
+        const val MAX_TOOL_ARGUMENT_CHARS = 64 * 1024
         const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
     }
 }
