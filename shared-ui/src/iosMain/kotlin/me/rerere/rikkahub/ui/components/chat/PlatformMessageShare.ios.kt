@@ -8,6 +8,8 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.NSURL
+import platform.CoreGraphics.CGRectGetMidX
+import platform.CoreGraphics.CGRectGetMidY
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIApplication
 import platform.UIKit.UIActivityViewController
@@ -27,12 +29,12 @@ actual fun rememberPlatformMessageShareLauncher(): MessageShareLauncher = rememb
             addAll(validatedShareAttachmentUrls(attachmentUris))
         }
         val activity = UIActivityViewController(activityItems, null)
-        activity.popoverPresentationController?.let { popover ->
+        activity.popoverPresentationController()?.let { popover ->
             popover.sourceView = presenter.view
             val bounds = presenter.view.bounds
             popover.sourceRect = CGRectMake(
-                bounds.origin.x + bounds.size.width / 2.0,
-                bounds.origin.y + bounds.size.height / 2.0,
+                CGRectGetMidX(bounds),
+                CGRectGetMidY(bounds),
                 1.0,
                 1.0,
             )

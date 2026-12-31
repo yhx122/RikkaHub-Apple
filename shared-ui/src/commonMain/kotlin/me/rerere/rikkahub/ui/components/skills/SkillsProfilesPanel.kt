@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.skills.IndexedSkill
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.SkillValidationResult
+import me.rerere.rikkahub.shared.core.skills.SkillValidator
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 
 /**
@@ -42,6 +44,8 @@ fun SkillsProfilesPanel(
     var status by remember(repository) { mutableStateOf<String?>(null) }
     var loading by remember(repository) { mutableStateOf(true) }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var replaceTarget by remember { mutableStateOf<String?>(null) }
+    var pendingReplacement by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun reload(showSuccess: String? = null) {
@@ -78,6 +82,12 @@ fun SkillsProfilesPanel(
             Text("Skills", style = MaterialTheme.typography.titleMedium)
             SkillMarkdownPickerButton(
                 onSkillFilePicked = { content ->
+                    val metadata = (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata
+                    if (metadata != null && skills.any { it.metadata.name == metadata.name }) {
+                        replaceTarget = metadata.name
+                        pendingReplacement = content
+                        return@SkillMarkdownPickerButton
+                    }
                     scope.launch {
                         when (val result = repository.install(content)) {
                             is SkillRepositoryResult.Success -> {
@@ -133,6 +143,31 @@ fun SkillsProfilesPanel(
                 }) { Text("移除") }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } },
+        )
+    }
+
+    replaceTarget?.let { name ->
+        AlertDialog(
+            onDismissRequest = {
+                replaceTarget = null
+                pendingReplacement = null
+            },
+            title = { Text("更新技能") },
+            text = { Text("已安装“$name”。用所选 SKILL.md 更新内容并保留当前启用状态？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val content = pendingReplacement
+                    replaceTarget = null
+                    pendingReplacement = null
+                    if (content != null) updateSkill({ repository.replace(content) }, "技能已更新。")
+                }) { Text("更新") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    replaceTarget = null
+                    pendingReplacement = null
+                }) { Text("取消") }
+            },
         )
     }
 }

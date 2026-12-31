@@ -4,10 +4,7 @@ package me.rerere.rikkahub.ui.components.attachments
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
 import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
-import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
@@ -16,6 +13,8 @@ import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Vision.VNImageRequestHandler
 import platform.Vision.VNRecognizeTextRequest
+import platform.Vision.VNRecognizedText
+import platform.Vision.VNRecognizedTextObservation
 import platform.Vision.VNRequestTextRecognitionLevelAccurate
 
 /**
@@ -31,25 +30,26 @@ object LocalAttachmentOcr {
                 return@withContext null
             }
             val path = fileUrl.path ?: return@withContext null
-            val resolvedPath = NSURL.fileURLWithPath(path).URLByResolvingSymlinksInPath().path
-                ?: return@withContext null
+            val resolvedUrl = NSURL.fileURLWithPath(path).URLByResolvingSymlinksInPath() ?: return@withContext null
+            val resolvedPath = resolvedUrl.path ?: return@withContext null
             val support = NSSearchPathForDirectoriesInDomains(
                 NSApplicationSupportDirectory,
                 NSUserDomainMask,
                 true,
             ).firstOrNull() as? String ?: return@withContext null
             val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
-                .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: return@withContext null }
+                .map {
+                    val rootUrl = NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath() ?: return@withContext null
+                    rootUrl.path ?: return@withContext null
+                }
             if (roots.none { isStrictDescendantPath(resolvedPath, it) }) return@withContext null
 
             val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(resolvedPath, error = null)
                 ?: return@withContext null
             val byteCount = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: return@withContext null
             if (!isValidPickedImageSize(byteCount)) return@withContext null
-            val imageData = NSData.dataWithContentsOfFile(resolvedPath) ?: return@withContext null
-            if (imageData.length.toLong() != byteCount) return@withContext null
-            val bytes = ByteArray(imageData.length.toInt())
-            if (bytes.isNotEmpty()) bytes.usePinned { imageData.getBytes(it.addressOf(0), bytes.size.toULong()) }
+            val bytes = readAttachmentFileBytes(resolvedPath) ?: return@withContext null
+            if (bytes.size.toLong() != byteCount) return@withContext null
             val mediaType = StagedImageAttachment.sniffMediaType(bytes) ?: return@withContext null
             if (mediaType !in SUPPORTED_VISION_IMAGE_TYPES) return@withContext null
 
@@ -60,7 +60,9 @@ object LocalAttachmentOcr {
             handler.performRequests(listOf(request), error = null)
             val observations = request.results ?: return@withContext ""
             observations.mapNotNull { observation ->
-                observation.topCandidates(1u).firstOrNull()?.string?.takeIf { it.isNotBlank() }
+                val recognized = observation as? VNRecognizedTextObservation ?: return@mapNotNull null
+                (recognized.topCandidates(1u).firstOrNull() as? VNRecognizedText)
+                    ?.string?.takeIf { it.isNotBlank() }
             }.joinToString("\n")
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled

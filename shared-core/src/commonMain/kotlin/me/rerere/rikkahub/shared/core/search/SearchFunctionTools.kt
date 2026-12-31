@@ -20,6 +20,10 @@ object SearchFunctionTools {
     const val SEARCH_WEB = "search_web"
     const val SCRAPE_WEB = "scrape_web"
 
+    /** Mirrors the app's configured-provider priority while keeping selection testable in common code. */
+    fun <T> firstConfiguredProviderTools(vararg candidates: Pair<Boolean, List<T>>): List<T> =
+        candidates.firstOrNull { (configured, _) -> configured }?.second.orEmpty()
+
     /** Keeps advertised definitions and the executable allowlist aligned with assistant settings. */
     fun createWhenAvailable(
         provider: SearchProviderBoundary,

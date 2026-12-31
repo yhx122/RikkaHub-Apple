@@ -34,7 +34,8 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
             require(isLocalAttachmentFileUri(uri))
             val url = NSURL.URLWithString(uri) ?: error("Invalid attachment URI")
             require(url.isFileURL())
-            val path = url.URLByResolvingSymlinksInPath().path ?: error("Invalid attachment path")
+            val canonicalUrl = url.URLByResolvingSymlinksInPath() ?: error("Invalid attachment path")
+            val path = canonicalUrl.path ?: error("Invalid attachment path")
             val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true)
                 .firstOrNull() as? String ?: error("Application Support unavailable")
             val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
@@ -46,7 +47,7 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
                 presenter.presentViewController(SingleDocumentPreviewController(safeUrl), animated = true, completion = null)
             } else {
                 val activity = UIActivityViewController(activityItems = listOf(safeUrl), applicationActivities = null)
-                activity.popoverPresentationController()?.let { popover ->
+                activity.popoverPresentationController?.let { popover ->
                     popover.sourceView = presenter.view
                     popover.sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
                 }
@@ -84,7 +85,7 @@ private class SingleDocumentPreviewController(
     override fun previewController(
         controller: QLPreviewController,
         previewItemAtIndex: Long,
-    ): QLPreviewItemProtocol? = fileUrl
+    ): QLPreviewItemProtocol = fileUrl as QLPreviewItemProtocol
 }
 
 private fun topPresenter(): UIViewController? {

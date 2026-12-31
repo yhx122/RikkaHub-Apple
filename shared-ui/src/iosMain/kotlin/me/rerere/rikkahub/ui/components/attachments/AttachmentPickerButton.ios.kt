@@ -24,8 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -37,10 +35,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
-import platform.AVFoundation.AVAuthorizationStatusAuthorized
-import platform.AVFoundation.AVAuthorizationStatusNotDetermined
-import platform.AVFoundation.AVCaptureDevice
-import platform.AVFoundation.AVMediaTypeVideo
+import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
 import platform.Foundation.NSData
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSItemProvider
@@ -62,9 +57,6 @@ import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
-import platform.UIKit.UIImagePickerControllerOriginalImage
-import platform.UIKit.UIImagePickerControllerSourceTypeCamera
-import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
@@ -86,7 +78,6 @@ actual fun AttachmentPickerButton(
     var activePhotoDelegate by remember { mutableStateOf<PhotoPickerDelegate?>(null) }
     var activeCameraDelegate by remember { mutableStateOf<CameraPickerDelegate?>(null) }
     var showPickerOptions by remember { mutableStateOf(false) }
-    var showCameraSettingsDialog by remember { mutableStateOf(false) }
     var pickerAnnouncement by remember { mutableStateOf("尚未添加附件") }
 
     Box(modifier) {
@@ -104,14 +95,12 @@ actual fun AttachmentPickerButton(
                 onClick = {
                     showPickerOptions = false
                     scope.launch {
-                        if (!UIImagePickerController.isSourceTypeAvailable(UIImagePickerControllerSourceTypeCamera)) {
+                        // UIImagePickerControllerSourceTypeCamera is not exported by the current
+                        // Kotlin/Native SDK; the Objective-C NS_ENUM camera value is 1.
+                        val cameraSourceType = 1L
+                        if (!UIImagePickerController.isSourceTypeAvailable(cameraSourceType)) {
                             pickerAnnouncement = "此设备没有可用相机。"
                             errorCallback(pickerAnnouncement)
-                            return@launch
-                        }
-                        if (!requestCameraAuthorization()) {
-                            pickerAnnouncement = "相机权限未开启。"
-                            showCameraSettingsDialog = true
                             return@launch
                         }
                         val presenter = topPresenter() ?: run {
@@ -120,7 +109,7 @@ actual fun AttachmentPickerButton(
                             return@launch
                         }
                         val picker = UIImagePickerController()
-                        picker.sourceType = UIImagePickerControllerSourceTypeCamera
+                        picker.sourceType = cameraSourceType
                         picker.allowsEditing = false
                         val delegate = CameraPickerDelegate(
                             onPicked = { image ->
@@ -224,23 +213,33 @@ actual fun AttachmentPickerButton(
                     picker.allowsMultipleSelection = true
                     val delegate = PickerDelegate(
                         onPicked = { urls ->
-                            var copiedCount = 0
-                            var failedCount = 0
-                            urls.forEach { url ->
-                                val copied = copyIntoPrivateStorage(url)
-                                if (copied == null) {
-                                    failedCount++
-                                } else {
-                                    copiedCount++
-                                    callback(copied)
+                            scope.launch {
+                                var copiedCount = 0
+                                var failedCount = 0
+                                pickerAnnouncement = "本次选择了 ${urls.size} 个文件，正在添加。"
+                                urls.forEach { url ->
+                                    val copied = try {
+                                        withContext(NonCancellable + Dispatchers.Default) { copyIntoPrivateStorage(url) }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                    if (copied == null) {
+                                        failedCount++
+                                    } else {
+                                        copiedCount++
+                                        callback(copied)
+                                    }
+                                    pickerAnnouncement = "本次文件选择：已添加 $copiedCount / ${urls.size} 个。"
                                 }
+                                pickerAnnouncement = if (failedCount > 0) {
+                                    "本次文件选择：已添加 $copiedCount 个，$failedCount 个失败。"
+                                } else {
+                                    "本次文件选择：已添加 $copiedCount 个附件。"
+                                }
+                                if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
                             }
-                            pickerAnnouncement = if (failedCount > 0) {
-                                "本次文件选择：已添加 $copiedCount 个，$failedCount 个失败。"
-                            } else {
-                                "本次文件选择：已添加 $copiedCount 个附件。"
-                            }
-                            if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
                         },
                         onCancelled = {
                             pickerAnnouncement = "未选择文件，已取消添加。"
@@ -260,30 +259,6 @@ actual fun AttachmentPickerButton(
                 contentDescription = pickerAnnouncement
             },
         )
-        if (showCameraSettingsDialog) {
-            AlertDialog(
-                onDismissRequest = { showCameraSettingsDialog = false },
-                title = { Text("相机权限未开启") },
-                text = { Text("请在系统设置中允许 RikkaHub 使用相机，然后返回重试。") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showCameraSettingsDialog = false
-                        NSURL.URLWithString(UIApplicationOpenSettingsURLString)?.let { settingsUrl ->
-                            scope.launch(Dispatchers.Main.immediate) {
-                                UIApplication.sharedApplication.openURL(
-                                    settingsUrl,
-                                    emptyMap<Any?, Any?>(),
-                                    null,
-                                )
-                            }
-                        }
-                    }) { Text("打开设置") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showCameraSettingsDialog = false }) { Text("取消") }
-                },
-            )
-        }
     }
 }
 
@@ -327,11 +302,11 @@ private class CameraPickerDelegate(
 ) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
     override fun imagePickerController(
         picker: UIImagePickerController,
-        didFinishPickingMediaWithInfo: Map<Any?, *>?,
+        didFinishPickingImage: UIImage?,
+        editingInfo: Map<Any?, *>?,
     ) {
         picker.dismissViewControllerAnimated(true, completion = null)
-        val image = didFinishPickingMediaWithInfo?.get(UIImagePickerControllerOriginalImage) as? UIImage
-        if (image != null) onPicked(image)
+        didFinishPickingImage?.let(onPicked)
         clear()
     }
 
@@ -340,18 +315,6 @@ private class CameraPickerDelegate(
         onCancelled()
         clear()
     }
-}
-
-private suspend fun requestCameraAuthorization(): Boolean = when (
-    AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeVideo)
-) {
-    AVAuthorizationStatusAuthorized -> true
-    AVAuthorizationStatusNotDetermined -> suspendCancellableCoroutine { continuation ->
-        AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
-            if (continuation.isActive) continuation.resume(granted)
-        }
-    }
-    else -> false
 }
 
 private suspend fun NSItemProvider.loadImageData(): NSData = suspendCancellableCoroutine { continuation ->
@@ -405,9 +368,7 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
                 ?: error("Copied attachment size is unavailable")
             require(isValidPickedAttachmentSize(destinationSize, mimeType)) { "Copied attachment is empty or too large" }
             if (mimeType.startsWith("image/", ignoreCase = true)) {
-                val data = NSData.dataWithContentsOfFile(destination) ?: error("Copied image is unavailable")
-                val bytes = ByteArray(data.length.toInt())
-                if (bytes.isNotEmpty()) bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+                val bytes = readAttachmentFileBytes(destination) ?: error("Copied image is unavailable")
                 val detectedMimeType = StagedImageAttachment.sniffMediaType(bytes)
                     ?: error("Selected image has invalid or unsupported content")
                 mimeType = detectedMimeType
@@ -429,8 +390,7 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 private fun copyPhotoDataIntoPrivateStorage(data: NSData): PickedAttachment? = runCatching {
     require(data.length in 1uL..MAX_PICKED_IMAGE_BYTES.toULong())
-    val bytes = ByteArray(data.length.toInt())
-    if (bytes.isNotEmpty()) bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+    val bytes = readAttachmentDataBytes(data) ?: error("Selected photo is empty")
     val mimeType = StagedImageAttachment.sniffMediaType(bytes) ?: error("Unsupported photo format")
     val extension = when (mimeType) {
         "image/jpeg" -> "jpg"

@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.material3.AlertDialog
@@ -27,18 +29,22 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
     var failed by remember(uri) { mutableStateOf(false) }
     val label = if (isVideo) "视频" else "音频"
     if (!isSupportedLocalMediaUri(uri)) {
-        Text("$label附件仅支持播放本地文件", modifier = modifier)
+        Text("${label}附件仅支持播放本地文件", modifier = modifier)
         return
     }
     TextButton(onClick = {
         failed = runCatching {
             val url = NSURL.URLWithString(uri) ?: error("Invalid media URI")
             require(url.isFileURL())
-            val path = url.URLByResolvingSymlinksInPath().path ?: error("Invalid media path")
+            val canonicalUrl = url.URLByResolvingSymlinksInPath() ?: error("Invalid media path")
+            val path = canonicalUrl.path ?: error("Invalid media path")
             val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true)
                 .firstOrNull() as? String ?: error("Application Support unavailable")
             val roots = listOf("$support/RikkaHub/Attachments", "$support/RikkaHub/CapsuleAttachments/files")
-                .map { NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath().path ?: error("Invalid media root") }
+                .map {
+                    val rootUrl = NSURL.fileURLWithPath(it).URLByResolvingSymlinksInPath() ?: error("Invalid media root")
+                    rootUrl.path ?: error("Invalid media root")
+                }
             require(roots.any { path.startsWith(it.trimEnd('/') + "/") })
             val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(path, error = null)
                 ?: error("Media attachment is unavailable")

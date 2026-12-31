@@ -43,6 +43,20 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun replacementUpdatesDocumentAndPreservesEnablement() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("rewrite", "old instructions"), enabled = true))
+
+        val replacement = skill("rewrite", "new instructions")
+        val updated = assertIs<SkillRepositoryResult.Success>(repo.replace(replacement))
+        assertEquals(replacement, updated.skills.single().content)
+        assertEquals(true, updated.skills.single().enabled)
+        assertEquals(SkillRepositoryResult.Reason.NOT_FOUND, assertIs<SkillRepositoryResult.Failure>(repo.replace(skill("missing"))).reason)
+        assertEquals(SkillRepositoryResult.Reason.INVALID_SKILL, assertIs<SkillRepositoryResult.Failure>(repo.replace("invalid")).reason)
+    }
+
+    @Test
     fun enableDisableAndDeletePersistActualCatalog() = runTest {
         val store = MemoryStore()
         val repo = SkillsRepository(store)
@@ -77,7 +91,7 @@ class SkillsRepositoryTest {
         assertEquals(false, store.documents.single().enabled)
     }
 
-    private fun skill(name: String) = "---\nname: $name\ndescription: Skill $name\n---\nInstructions for $name.\n"
+    private fun skill(name: String, body: String = "Instructions for $name.") = "---\nname: $name\ndescription: Skill $name\n---\n$body\n"
 
     private class MemoryStore : SkillStore {
         var documents: List<StoredSkill> = emptyList()

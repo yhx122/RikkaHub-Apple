@@ -98,6 +98,7 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
 import me.rerere.rikkahub.shared.core.search.BraveSearchProvider
 import me.rerere.rikkahub.shared.core.search.TavilySearchProvider
+import me.rerere.rikkahub.shared.core.search.KimiSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
@@ -225,6 +226,11 @@ fun RikkaHubAppleRoot(
             TavilySearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL) }),
         )
     }
+    val kimiTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            KimiSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL) }),
+        )
+    }
     var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
     val exaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank()
@@ -235,13 +241,16 @@ fun RikkaHubAppleRoot(
     val tavilyKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL).isNullOrBlank()
     }
-    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured) {
-        when {
-            exaKeyConfigured -> exaTools
-            braveKeyConfigured -> braveTools
-            tavilyKeyConfigured -> tavilyTools
-            else -> emptyList()
-        }
+    val kimiKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, kimiTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, kimiKeyConfigured) {
+        SearchFunctionTools.firstConfiguredProviderTools(
+            exaKeyConfigured to exaTools,
+            braveKeyConfigured to braveTools,
+            tavilyKeyConfigured to tavilyTools,
+            kimiKeyConfigured to kimiTools,
+        )
     }
     val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
         KtorMcpSessionBoundary(
@@ -289,7 +298,7 @@ fun RikkaHubAppleRoot(
         snapshot.conversation.config?.webSearchEnabled,
         snapshot.conversation.config?.mcpServerIds,
         snapshot.isGenerating,
-        exaKeyConfigured,
+        activeSearchTools,
         mcpCatalog,
     ) {
         if (!snapshot.isGenerating) {
@@ -902,6 +911,7 @@ private fun ProviderPanel(
     var exaApiKey by remember(vault) { mutableStateOf("") }
     var braveApiKey by remember(vault) { mutableStateOf("") }
     var tavilyApiKey by remember(vault) { mutableStateOf("") }
+    var kimiApiKey by remember(vault) { mutableStateOf("") }
     var exaKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank())
     }
@@ -910,6 +920,9 @@ private fun ProviderPanel(
     }
     var tavilyKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(TAVILY_CREDENTIAL_ID, TAVILY_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var kimiKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
     var tokenEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.tokenEndpoint.orEmpty()) }
@@ -1413,6 +1426,37 @@ private fun ProviderPanel(
                 Text(if (tavilyKeyConfigured) "Tavily 已配置" else "未配置 Tavily 密钥")
             }
         }
+        formItem(headlineContent = { Text("Kimi Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("未配置 Exa、Brave 或 Tavily 密钥时，助手的 search_web 和 scrape_web 工具可使用 Kimi Search。密钥仅保存在 Apple Keychain。")
+                OutlinedTextField(
+                    value = kimiApiKey,
+                    onValueChange = { kimiApiKey = it },
+                    label = { Text("Kimi Search API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && kimiApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL, kimiApiKey.trim())) {
+                            kimiApiKey = ""
+                            kimiKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (kimiKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL)) {
+                            kimiApiKey = ""
+                            kimiKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (kimiKeyConfigured) "Kimi Search 已配置" else "未配置 Kimi Search 密钥")
+            }
+        }
     }
     val profileForDisconnect = selected
     if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
@@ -1443,6 +1487,8 @@ private const val BRAVE_CREDENTIAL_ID = "brave-search"
 private const val BRAVE_API_KEY_CREDENTIAL = "apiKey"
 private const val TAVILY_CREDENTIAL_ID = "tavily"
 private const val TAVILY_API_KEY_CREDENTIAL = "apiKey"
+private const val KIMI_CREDENTIAL_ID = "kimi-search"
+private const val KIMI_API_KEY_CREDENTIAL = "apiKey"
 
 private fun rollbackProviderSecrets(
     vault: CredentialVault,

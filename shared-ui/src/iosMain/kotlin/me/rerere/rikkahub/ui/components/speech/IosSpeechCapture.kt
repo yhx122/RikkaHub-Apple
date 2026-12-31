@@ -7,7 +7,7 @@ import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryRecord
 import platform.AVFAudio.AVAudioSessionModeMeasurement
-import platform.Foundation.NSLocale
+import platform.AVFAudio.setActive
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognizer
 import platform.Speech.SFSpeechRecognizerAuthorizationStatus
@@ -37,10 +37,10 @@ class IosSpeechCapture(
             dispatch_async(dispatch_get_main_queue()) {
                 if (stopped) return@dispatch_async
                 when (status) {
-                    SFSpeechRecognizerAuthorizationStatus.Authorized -> requestMicrophone()
-                    SFSpeechRecognizerAuthorizationStatus.NotDetermined,
-                    SFSpeechRecognizerAuthorizationStatus.Denied,
-                    SFSpeechRecognizerAuthorizationStatus.Restricted -> fail(SpeechCaptureError.PermissionDenied)
+                    SFSpeechRecognizerAuthorizationStatus.authorized -> requestMicrophone()
+                    SFSpeechRecognizerAuthorizationStatus.notDetermined,
+                    SFSpeechRecognizerAuthorizationStatus.denied,
+                    SFSpeechRecognizerAuthorizationStatus.restricted -> fail(SpeechCaptureError.PermissionDenied)
                     else -> fail(SpeechCaptureError.RecognitionUnavailable)
                 }
             }
@@ -58,7 +58,7 @@ class IosSpeechCapture(
 
     private fun beginRecognition() {
         if (stopped) return
-        val recognizer = SFSpeechRecognizer(locale = NSLocale.currentLocale) ?: run {
+        val recognizer = SFSpeechRecognizer() ?: run {
             fail(SpeechCaptureError.RecognitionUnavailable)
             return
         }

@@ -56,7 +56,9 @@ fun ConversationHistoryList(
     onDelete: ((ChatConversation) -> Unit)? = null,
     onPinnedChange: ((ChatConversation, Boolean) -> Unit)? = null,
 ) {
-    var query by remember { mutableStateOf(initialQuery) }
+    // The history surface can be opened by an external search shortcut. Keep the
+    // field editable while also honoring a new query supplied by that caller.
+    var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var messageSearch by remember { mutableStateOf(false) }
     var nextScrollRequestId by remember { mutableStateOf(0L) }
     val sections = remember(conversations, query) { conversationHistorySections(conversations, query) }

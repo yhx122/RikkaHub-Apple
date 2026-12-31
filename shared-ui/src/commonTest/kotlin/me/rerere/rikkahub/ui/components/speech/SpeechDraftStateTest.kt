@@ -20,10 +20,22 @@ class SpeechDraftStateTest {
     }
 
     @Test
-    fun cancellationClearsSessionAndPermissionFailureIsRecoverable() {
-        assertEquals(SpeechDraftState(), SpeechDraftState().start("draft").cancel())
+    fun cancellationKeepsComposerTextAndIgnoresLateNativeCallbacks() {
+        val cancelled = SpeechDraftState().start("keep this").partial("discard me").cancel()
+        assertEquals(SpeechCapturePhase.Idle, cancelled.phase)
+        assertEquals("keep this", cancelled.composedText)
+        assertEquals(cancelled, cancelled.partial("late partial"))
+        assertEquals(cancelled, cancelled.finish("late final"))
+        assertEquals(cancelled, cancelled.fail(SpeechCaptureError.RecognitionFailed))
+    }
+
+    @Test
+    fun permissionFailureIsRecoverableAndTerminalCallbacksCannotReplaceIt() {
         val denied = SpeechDraftState().start("draft").fail(SpeechCaptureError.PermissionDenied)
         assertEquals(SpeechCapturePhase.Failed, denied.phase)
         assertEquals(SpeechCaptureError.PermissionDenied, denied.error)
+        assertEquals(denied, denied.partial("late partial"))
+        assertEquals(denied, denied.finish("late final"))
+        assertEquals(SpeechCapturePhase.RequestingPermission, denied.start("retry").phase)
     }
 }

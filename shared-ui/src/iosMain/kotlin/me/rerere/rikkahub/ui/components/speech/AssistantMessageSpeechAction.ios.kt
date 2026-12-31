@@ -5,8 +5,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.weight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -23,15 +23,15 @@ import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.speech.assistantSpeechRateLabel
 import me.rerere.rikkahub.shared.core.speech.nextAssistantSpeechRate
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.AVFAudio.AVSpeechBoundaryImmediate
+import platform.AVFAudio.AVSpeechBoundary
 import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
 import platform.AVFAudio.AVSpeechUtterance
 import platform.AVFAudio.AVSpeechUtteranceDefaultSpeechRate
 import platform.AVFAudio.speakUtterance
-import platform.Foundation.NSObject
 import platform.Foundation.NSUserDefaults
+import platform.darwin.NSObject
 
 private const val SYSTEM_DEFAULT_VOICE = "__system_default__"
 private const val SPEECH_VOICE_PREFERENCE_KEY = "rikkahub.apple.assistantSpeechVoice"
@@ -87,7 +87,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         synthesizer.delegate = delegate
         onDispose {
             if (activeSpeechId == speechId) {
-                synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.immediate)
                 activeSpeechId = null
                 stopActiveSpeech = null
             }
@@ -129,7 +129,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
             enabled = text.isNotBlank(),
             onClick = {
                 if (speaking) {
-                    synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                    synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.immediate)
                     speaking = false
                     if (activeSpeechId == speechId) {
                         activeSpeechId = null
@@ -146,7 +146,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
                         speaking = true
                         activeSpeechId = speechId
                         stopActiveSpeech = {
-                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.immediate)
                             speaking = false
                         }
                     } catch (_: Throwable) {

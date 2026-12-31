@@ -71,6 +71,18 @@ class SkillsRepository(private val store: SkillStore) {
         persist(documents + StoredSkill(content, enabled))
     }
 
+    /** Replaces an installed document with the same validated name, preserving its enablement state. */
+    suspend fun replace(content: String): SkillRepositoryResult = mutex.withLock {
+        ensureLoaded() ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+        val metadata = (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata
+            ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
+        val targetIndex = documents.indexOfFirst { it.validMetadata()?.name == metadata.name }
+        if (targetIndex < 0) return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.NOT_FOUND)
+        persist(documents.toMutableList().also { existing ->
+            existing[targetIndex] = existing[targetIndex].copy(content = content)
+        })
+    }
+
     suspend fun setEnabled(name: String, enabled: Boolean): SkillRepositoryResult = mutex.withLock {
         ensureLoaded() ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
         val targetIndex = documents.indexOfFirst { it.validMetadata()?.name == name }

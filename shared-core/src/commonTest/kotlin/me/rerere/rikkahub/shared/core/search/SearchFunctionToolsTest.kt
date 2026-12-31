@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.RegisteredFunctionTool
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionPlan
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionResult
 import kotlin.test.Test
@@ -22,6 +23,41 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class SearchFunctionToolsTest {
+    @Test
+    fun configuredKimiProviderCanBeSelectedAndExecutedByChatToolRegistry() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("/v1/tools/search_pro", request.url.encodedPath)
+            respond(
+                """{"search_results":[{"title":"Kotlin","url":"https://kotlinlang.org","snippet":"Kotlin docs"}]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        })
+        try {
+            val kimiTools = SearchFunctionTools.createWhenAvailable(
+                KimiSearchProvider(client, SearchCredentialProvider { "kimi-key" }),
+                assistantEnabled = true,
+                credentialAvailable = true,
+            )
+            val selected = SearchFunctionTools.firstConfiguredProviderTools(
+                false to emptyList<RegisteredFunctionTool>(),
+                false to emptyList<RegisteredFunctionTool>(),
+                false to emptyList<RegisteredFunctionTool>(),
+                true to kimiTools,
+            )
+            assertEquals(listOf("search_web", "scrape_web"), selected.map { it.definition.name })
+
+            val registry = FunctionToolRegistry(selected)
+            val result = assertIs<ToolExecutionResult.Success>(registry.execute(
+                ChatPart.Tool("kimi-search", SearchFunctionTools.SEARCH_WEB, """{"query":"Kotlin"}"""),
+            ))
+            val output = Json.parseToJsonElement(result.outputJson).jsonObject
+            assertEquals("Kotlin", output["items"]?.jsonArray?.single()?.jsonObject?.get("title")?.jsonPrimitive?.content)
+            assertEquals("Kotlin docs", output["items"]?.jsonArray?.single()?.jsonObject?.get("text")?.jsonPrimitive?.content)
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun searchToolsAreUnavailableUntilAssistantAndCredentialAreEnabled() {
         val provider = object : SearchProviderBoundary {

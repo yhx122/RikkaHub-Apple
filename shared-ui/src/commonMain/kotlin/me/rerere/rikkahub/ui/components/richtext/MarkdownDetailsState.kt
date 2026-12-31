@@ -66,7 +66,7 @@ internal fun markdownDetailsDocument(markdown: String): MarkdownDetailsDocument 
             if (block.startOffset + offset < block.endOffset) masked[block.startOffset + offset] = character
         }
     }
-    return MarkdownDetailsDocument(String(masked), blocks)
+    return MarkdownDetailsDocument(masked.concatToString(), blocks)
 }
 
 private val DETAILS_BLOCK = Regex(

@@ -21,7 +21,18 @@ fun SpeechDraftState.start(base: String) = copy(
     error = null,
 )
 
-fun SpeechDraftState.partial(text: String) = copy(phase = SpeechCapturePhase.Listening, transcript = text, error = null)
-fun SpeechDraftState.finish(text: String) = copy(phase = SpeechCapturePhase.Idle, transcript = text, error = null)
-fun SpeechDraftState.cancel() = SpeechDraftState()
-fun SpeechDraftState.fail(reason: SpeechCaptureError) = copy(phase = SpeechCapturePhase.Failed, error = reason)
+private val SpeechDraftState.isCapturing: Boolean
+    get() = phase == SpeechCapturePhase.RequestingPermission || phase == SpeechCapturePhase.Listening
+
+/** Ignore callbacks queued by a recognizer after the user has cancelled or the session ended. */
+fun SpeechDraftState.partial(text: String) =
+    if (isCapturing) copy(phase = SpeechCapturePhase.Listening, transcript = text, error = null) else this
+
+fun SpeechDraftState.finish(text: String) =
+    if (isCapturing) copy(phase = SpeechCapturePhase.Idle, transcript = text, error = null) else this
+
+/** Cancel discards only this recognition attempt and keeps the text that was present before it. */
+fun SpeechDraftState.cancel() = copy(phase = SpeechCapturePhase.Idle, transcript = "", error = null)
+
+fun SpeechDraftState.fail(reason: SpeechCaptureError) =
+    if (isCapturing) copy(phase = SpeechCapturePhase.Failed, error = reason) else this
