@@ -237,6 +237,17 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 ### Current integration — 2026-12-29
 
 - JDK 21 / Gradle 9.6.0 shared JVM suite at the current integrated source: **416/416 passed**, 0 failures/errors. `:shared-ui:compileAndroidMain` also passed using the installed Android SDK.
-- Workflow now checks app and IPA embedded Bundle ID `me.rerere.rikkahub.apple` and version `3.4.1`, in addition to ARM64 executable checks and SHA-256 output.
+- Workflow checks the Xcode Release `.app` Bundle ID `me.rerere.rikkahub.apple`, version `3.4.1`, arm64 executable, app size, and executable SHA-256. IPA creation/upload is disabled in the current development phase.
 - Latest macOS ARM64 run #52 (`52533539456`, SHA `d15694c`) failed before acquiring a hosted runner because of capacity constraints. It is not a source failure and does not validate current commits. After pushing this integration, dispatch one `macos-26` run and record its exact result/artifact separately.
 - No current-source Kotlin/Native, iOS Simulator, Framework, Xcode Release, IPA or device verification exists yet. The IPA workflow is unsigned by explicit user choice; signing and installation are not claimed.
+
+### ARM64 capacity result — 2026-12-29
+
+- Run #53 (`52541093565`) targeted `ee35517` with `macos-26` and spent 15m03s without acquiring a hosted runner. GitHub reported hosted runner capacity constraints; no build step, Native compilation, IPA, or artifact ran. This does not represent a code failure.
+- Current local batch is newer than #53 and includes cross-session favorites/undo, provider OAuth refresh tests, bounded MCP tools pagination, iOS Speech adapter and composer keyboard shortcuts. Run one current-tip free ARM64 workflow only after the batch is validated and pushed; do not cancel/retry the old run (already terminal).
+
+### Latest shared and Compose validation — 2026-12-29
+
+- Shared JVM suite: **435/435 passed**, 0 failures/errors, after integrating OAuth refresh, model discovery, MCP, favorite undo, Skills, and keyboard helper tests.
+- `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL** after adding missing Compose `KeyEvent.key` / `type` imports for Cmd/Ctrl shortcuts. This is Android shared Compose compilation only.
+- No current-source iOS Simulator test, Kotlin/Native Framework, or Xcode Release validation has completed. Run #53 was a runner capacity failure on older SHA `ee35517`; one current-tip free ARM64 validation workflow remains necessary. Current workflow deliberately produces no IPA.

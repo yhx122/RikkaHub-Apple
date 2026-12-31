@@ -131,12 +131,11 @@ jobs:
           verify_arm64 "$framework"
           lipo -info "$framework"
 
-      - name: Build native iOS app and package unsigned IPA
+      - name: Build Xcode Release app (unsigned, no IPA)
         shell: bash
         run: |
           set -euo pipefail
           derived_data="$RUNNER_TEMP/xcode-derived"
-          ipa_root="$RUNNER_TEMP/ipa"
           result_bundle="$RUNNER_TEMP/RikkaHubApple.xcresult"
           xcodebuild -list -project iosApp/RikkaHubApple.xcodeproj 2>&1 | tee "$RUNNER_TEMP/xcode-build.log"
           xcodebuild \
@@ -168,28 +167,8 @@ jobs:
             *) echo "Expected arm64 app executable; found: $archs" >&2; exit 1 ;;
           esac
           lipo -info "$app_executable"
-
-          mkdir -p "$ipa_root/Payload"
-          ditto "$app" "$ipa_root/Payload/RikkaHubApple.app"
-          (cd "$ipa_root" && /usr/bin/zip -qry RikkaHub-Apple-unsigned.ipa Payload)
-          test -s "$ipa_root/RikkaHub-Apple-unsigned.ipa"
-          mkdir -p "$ipa_root/verify"
-          unzip -p "$ipa_root/RikkaHub-Apple-unsigned.ipa" Payload/RikkaHubApple.app/RikkaHubApple > "$ipa_root/verify/RikkaHubApple"
-          unzip -p "$ipa_root/RikkaHub-Apple-unsigned.ipa" Payload/RikkaHubApple.app/Info.plist > "$ipa_root/verify/Info.plist"
-          plutil -lint "$ipa_root/verify/Info.plist"
-          ipa_bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$ipa_root/verify/Info.plist")"
-          ipa_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ipa_root/verify/Info.plist")"
-          test "$ipa_bundle_id" = "me.rerere.rikkahub.apple"
-          test "$ipa_version" = "3.4.1"
-          printf 'IPA bundle ID: %s\nIPA version: %s\n' "$ipa_bundle_id" "$ipa_version"
-          ipa_archs="$(lipo -archs "$ipa_root/verify/RikkaHubApple")"
-          printf 'IPA embedded app executable architectures: %s\n' "$ipa_archs"
-          case " $ipa_archs " in
-            *" arm64 "*) ;;
-            *) echo "Expected arm64 IPA executable; found: $ipa_archs" >&2; exit 1 ;;
-          esac
-          lipo -info "$ipa_root/verify/RikkaHubApple"
-          shasum -a 256 "$ipa_root/RikkaHub-Apple-unsigned.ipa"
+          du -sh "$app"
+          shasum -a 256 "$app_executable"
 
       - name: Preserve simulator test reports
         if: always()
@@ -209,15 +188,6 @@ jobs:
           name: apple-xcode-build-log
           path: ${{ runner.temp }}/xcode-build.log
           if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Preserve unsigned ARM64 IPA
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: RikkaHub-Apple-unsigned-ARM64-IPA
-          path: ${{ runner.temp }}/ipa/RikkaHub-Apple-unsigned.ipa
-          if-no-files-found: error
           retention-days: 7
 
       - name: Preserve build log

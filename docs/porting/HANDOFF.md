@@ -2,11 +2,11 @@
 
 ## 2026-12-29 最新集成状态
 
-- 本轮代码提交：`420ba5b`、`ee14dc7`、`9dc920a`、`92a701e`、`b2d6854`、`638283b`、`ce781be`、`481381a`、`3629d07`、`e87bc4d`、`5f76fd6`、`a9cdf50`、`2ef9806`、`abfe4c0`、`23f2ca7`、`7807ca1`、`b59bd6d`。消息 fork、收藏消息列表与跨会话定位、复制反馈、多段 HTML details、流式 LaTeX、文件分享/播放路径校验、相机权限和附件 VoiceOver 等增量已集成。
-- 当前 JDK 21 shared JVM suite **420/420 通过**；`:shared-ui:compileAndroidMain` 成功。前者为共享逻辑测试，后者只证明 Android Compose source 编译。
-- 工作流增加 `.app` 与 unsigned IPA 内嵌 `Info.plist` 的 Bundle ID / 3.4.1 版本断言。Settings 跳转改为主线程 UIKit 三参数 `openURL` 调用；此 Kotlin/Native binding 尚待 macOS 编译确认。
-- 上次 macOS ARM64 hosted run 因容量无法获取 runner 而终止，未运行 Native / Framework / Xcode / IPA 步骤。最新稳定提交推送后只 dispatch 一次免费 `macos-26` 构建；构建中继续本地开发。
-- 仓库现为 Public；unsigned IPA 不带 Apple 开发者签名，不可直接安装到设备。Firebase 缺失配置不阻塞 shared/iOS 构建，本轮不生成 APK 或伪造配置。
+- 本轮代码提交包括消息 fork、收藏列表/跨会话定位/撤销、复制反馈、Markdown details/流式 math、附件/图像 VoiceOver、iOS speech capture、Cmd/Ctrl+Enter 发送、Cmd/Ctrl+N 新建会话、OpenAI/Anthropic OAuth 401 refresh 单次重试与模型发现、MCP tools/list 分页和 prompts/list/get。详见最新 Git history。
+- 当前 JDK 21 shared JVM suite **435/435 通过**；`:shared-ui:compileAndroidMain` 成功。前者为共享逻辑测试，后者只证明 Android Compose source 编译。
+- Apple workflow 保留 iOS Simulator tests、ARM64 Framework、Xcode Release `.app` build、Bundle ID/version/architecture 检查和日志 artifact；IPA 创建与上传步骤已移除。Settings、Speech、UIKit bindings 仍待 macOS 编译验证。
+- macOS ARM64 run #53 (`52541093565`, SHA `ee35517`) 等待 15m03s 后因 hosted runner capacity 失败，未运行 Native / Framework / Xcode / IPA 步骤。当前较新代码尚待推送并在队列释放后进行一次免费 `macos-26` 构建。
+- 仓库现为 Public；当前阶段禁止生成 IPA。Firebase 缺失配置不阻塞 shared/iOS 构建，本轮不生成 APK 或伪造配置。
 
 更新日期：2026-12-27
 

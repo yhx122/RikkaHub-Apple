@@ -4,7 +4,8 @@
 
 - 聊天：消息卡片现可收藏，收藏面板列出真实收藏快照，点击会打开对应会话并定位消息，也可取消收藏；复制全部后的按钮与无障碍反馈同步更新。fork 从目标用户/助手节点创建并持久化新会话，复用消息前缀和所选回答分支。收藏基于 Apple 快照，不声称已迁移 Android 独立 FavoriteEntity；fork 不复制附件文件。
 - BetterText：多段 `<details>` 内容作为一个折叠块解析且保留后续源码偏移；新增流式 display math 展示。GFM、LaTeX、高亮整体仍需 Apple 原生编译/视觉验证。
-- Apple 适配：iOS Settings 权限入口、附件 picker 的取消/添加数量及文档动作 VoiceOver 反馈、受限 app-owned 分享和常规文件播放检查已接入。共享 JVM **420/420**、Android shared Compose compile 通过；这些结果不代表 Kotlin/Native、Xcode 或真机验证。
+- Apple 适配：iOS Settings 权限入口、附件 picker 的取消/添加数量及文档动作 VoiceOver 反馈、受限 app-owned 分享和常规文件播放检查已接入。iOS workflow 保留 Simulator tests、ARM64 Framework 和 Xcode Release `.app` 检查；当前阶段不生成 IPA。
+- 后续增量：iOS Speech capture adapter 区分权限拒绝、recognizer unavailable 与识别失败，并覆盖等待授权时取消的竞态；聊天 composer 支持 Cmd/Ctrl+Enter 发送、Cmd/Ctrl+N 新建会话、Cmd/Ctrl+F 历史/搜索。助手设置可从已安装 skill 多选且保留未知快照项，Agent 只注入助手明确选择的已安装技能。OpenAI-compatible/Anthropic chat 与 discovery 有 401 refresh + 单次 retry tests；MCP 有限分页 tools/list 及 prompts/list/get。shared JVM **435/435**、Android shared Compose compile 通过；Apple Native/Xcode/设备仍待验证。
 
 **范围决定：原版实际存在的普通用户与高级功能均保留在目标中。** 移植阶段按依赖顺序推进；阶段里程碑不构成 Lite/MVP 交付。尚未从源码确认的用户清单项标为“待源码定位”，不会据此臆造原版实现。
 
