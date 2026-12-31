@@ -16,12 +16,14 @@ class AndroidConversationCapsuleFileStoreTest {
     @Test
     fun stagesAtomicallyCommitsWithinAppRootAndRollbackRemovesPublishedFiles() = withTempDirectory { filesDir ->
         val store = AndroidConversationCapsuleFileStore(filesDir)
-        val staged = store.stageBatch(
-            listOf(
-                attachment("file:///source/one", "../../outside/one image.png", byteArrayOf(1, 2, 3)),
-                attachment("file:///source/two", "two.txt", byteArrayOf(4, 5)),
-            ),
-        )
+        val staged = kotlinx.coroutines.runBlocking {
+            store.stageBatch(
+                listOf(
+                    attachment("file:///source/one", "../../outside/one image.png", byteArrayOf(1, 2, 3)),
+                    attachment("file:///source/two", "two.txt", byteArrayOf(4, 5)),
+                ),
+            )
+        }
         assertEquals(2, staged.replacementUris.size)
         val finalFiles = staged.replacementUris.values.map { uri ->
             assertTrue(uri.startsWith("file:///"))
@@ -31,10 +33,10 @@ class AndroidConversationCapsuleFileStoreTest {
             }
         }
 
-        staged.commit()
+        kotlinx.coroutines.runBlocking { staged.commit() }
 
         assertEquals(listOf(listOf(1.toByte(), 2, 3), listOf(4.toByte(), 5)), finalFiles.map { it.readBytes().toList() })
-        staged.rollback()
+        kotlinx.coroutines.runBlocking { staged.rollback() }
         assertTrue(finalFiles.none(File::exists))
     }
 
@@ -42,17 +44,19 @@ class AndroidConversationCapsuleFileStoreTest {
     fun replacementUrisEscapeSpecialDirectoryCharactersAndKeepBytes() = withTempDirectory { temporaryRoot ->
         val filesDir = File(temporaryRoot, "Application Support #数据").apply { mkdirs() }
         val expectedBytes = byteArrayOf(0, 1, 0x7f, 0xff.toByte())
-        val staged = AndroidConversationCapsuleFileStore(filesDir).stageBatch(
-            listOf(attachment("file:///source/item", "item.bin", expectedBytes)),
-        )
+        val staged = kotlinx.coroutines.runBlocking {
+            AndroidConversationCapsuleFileStore(filesDir).stageBatch(
+                listOf(attachment("file:///source/item", "item.bin", expectedBytes)),
+            )
+        }
         val replacementUri = staged.replacementUris.values.single()
         assertTrue("%20" in replacementUri && "%23" in replacementUri)
         assertTrue(File(URI(replacementUri)).path.startsWith(filesDir.canonicalPath))
 
-        staged.commit()
+        kotlinx.coroutines.runBlocking { staged.commit() }
 
         assertContentEquals(expectedBytes, File(URI(replacementUri)).readBytes())
-        staged.rollback()
+        kotlinx.coroutines.runBlocking { staged.rollback() }
     }
 
     @Test
@@ -72,15 +76,21 @@ class AndroidConversationCapsuleFileStoreTest {
         assertTrue(abandoned.mkdirs())
         File(abandoned, "leftover").writeBytes(byteArrayOf(1))
 
-        val first = AndroidConversationCapsuleFileStore(filesDir).stageBatch(listOf(attachment("file:///one", "one", byteArrayOf(2))))
+        val first = kotlinx.coroutines.runBlocking {
+            AndroidConversationCapsuleFileStore(filesDir).stageBatch(listOf(attachment("file:///one", "one", byteArrayOf(2))))
+        }
         assertFalse(abandoned.exists())
         val firstActiveDirectory = stagingRoot.listFiles().orEmpty().single()
-        val second = AndroidConversationCapsuleFileStore(filesDir).stageBatch(listOf(attachment("file:///two", "two", byteArrayOf(3))))
+        val second = kotlinx.coroutines.runBlocking {
+            AndroidConversationCapsuleFileStore(filesDir).stageBatch(listOf(attachment("file:///two", "two", byteArrayOf(3))))
+        }
 
         assertTrue(firstActiveDirectory.exists())
         assertEquals(2, stagingRoot.listFiles().orEmpty().size)
-        first.rollback()
-        second.rollback()
+        kotlinx.coroutines.runBlocking {
+            first.rollback()
+            second.rollback()
+        }
     }
 
     @Test

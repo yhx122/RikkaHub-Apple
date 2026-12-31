@@ -20,6 +20,44 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun listsPagedResourcesAndReadsTextWithoutReturningBinaryPayload() = runTest {
+        val requests = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            requests += body
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond(
+                    """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""",
+                    headers = headersOf("Mcp-Session-Id" to listOf("resource-session")),
+                )
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("resources/list") && body.contains("\"cursor\":\"resource-page-2\"") -> respond(
+                    """{"jsonrpc":"2.0","id":3,"result":{"resources":[{"uri":"file:///notes.md","name":"Notes","mimeType":"text/markdown"}]}}""",
+                )
+                body.contains("resources/list") -> respond(
+                    """{"jsonrpc":"2.0","id":2,"result":{"resources":[{"uri":"file:///guide.md","name":"Guide","description":"Read me","mimeType":"text/markdown"}],"nextCursor":"resource-page-2"}}""",
+                )
+                body.contains("resources/read") -> respond(
+                    """{"jsonrpc":"2.0","id":4,"result":{"contents":[{"uri":"file:///guide.md","mimeType":"text/markdown","text":"# Guide"},{"uri":"file:///image.png","mimeType":"image/png","blob":"AAECAw=="}]}}""",
+                )
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val resources = boundary.listResources("resource-server")
+        val contents = boundary.readResource("resource-server", "file:///guide.md")
+
+        assertEquals(listOf("file:///guide.md", "file:///notes.md"), resources.map(McpRemoteResource::uri))
+        assertEquals("Read me", resources.first().description)
+        assertEquals("# Guide", contents.first().text)
+        assertTrue(contents.last().hasBlob)
+        assertEquals(null, contents.last().text)
+        assertTrue(requests.last().contains("file:///guide.md"))
+        client.close()
+    }
+
+    @Test
     fun listsEveryToolsPageWithOpaqueCursorAndSessionAuthentication() = runTest {
         val cursors = mutableListOf<String?>()
         var listRequests = 0

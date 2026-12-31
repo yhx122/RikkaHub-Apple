@@ -4,6 +4,7 @@ package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import me.rerere.rikkahub.shared.core.document.EpubDocumentTextParser
 import me.rerere.rikkahub.shared.core.provider.LocalDocumentResolver
 import me.rerere.rikkahub.shared.core.provider.ResolvedDocumentPayload
 import platform.Foundation.NSApplicationSupportDirectory
@@ -36,11 +37,19 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
                 val attributes = NSFileManager.defaultManager.attributesOfItemAtPath(resolvedPath, error = null)
                     ?: error("Document file is unavailable")
                 val size = (attributes["NSFileSize"] as? NSNumber)?.longLongValue ?: error("Document size is unavailable")
-                require(size in 1..MAX_DOCUMENT_BYTES.toLong())
+                val maxBytes = maxDocumentBytes(expectedMediaType)
+                require(size in 1..maxBytes.toLong())
                 val bytes = readAttachmentFileBytes(resolvedPath) ?: error("Document file is unavailable")
-                require(bytes.size.toLong() == size && bytes.size <= MAX_DOCUMENT_BYTES)
+                require(bytes.size.toLong() == size && bytes.size <= maxBytes)
                 ResolvedDocumentPayload(bytes, expectedMediaType?.takeIf(String::isNotBlank) ?: "text/plain")
             }.getOrNull()
         }
     }
 }
+
+private fun maxDocumentBytes(expectedMediaType: String?): Int =
+    if (expectedMediaType?.substringBefore(';')?.trim()?.equals("application/epub+zip", ignoreCase = true) == true) {
+        EpubDocumentTextParser.MAX_ARCHIVE_BYTES
+    } else {
+        MAX_DOCUMENT_BYTES
+    }

@@ -65,7 +65,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import io.ktor.http.URLBuilder
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
@@ -99,6 +103,7 @@ import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
 import me.rerere.rikkahub.shared.core.search.BraveSearchProvider
 import me.rerere.rikkahub.shared.core.search.TavilySearchProvider
 import me.rerere.rikkahub.shared.core.search.KimiSearchProvider
+import me.rerere.rikkahub.shared.core.search.SearXNGSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
@@ -244,12 +249,35 @@ fun RikkaHubAppleRoot(
     val kimiKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL).isNullOrBlank()
     }
-    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, kimiTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, kimiKeyConfigured) {
+    val searxBaseUrl = remember(credentialVault, exaCredentialRevision) {
+        credentialVault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_URL_CREDENTIAL)?.trim()?.trimEnd('/')
+    }
+    val searxUsername = remember(credentialVault, exaCredentialRevision) {
+        credentialVault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_USERNAME_CREDENTIAL)?.trim().orEmpty()
+    }
+    val searxPassword = remember(credentialVault, exaCredentialRevision) {
+        credentialVault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_PASSWORD_CREDENTIAL).orEmpty()
+    }
+    val searxConfigured = remember(searxBaseUrl, searxUsername, searxPassword) {
+        isValidSearXNGConfiguration(searxBaseUrl, searxUsername, searxPassword)
+    }
+    val searxTools = remember(client, searxBaseUrl, searxUsername, searxPassword, searxConfigured) {
+        if (!searxConfigured || searxBaseUrl == null) emptyList() else SearchFunctionTools.create(
+            SearXNGSearchProvider(client),
+            serviceOptions = buildJsonObject {
+                put("url", searxBaseUrl)
+                if (searxUsername.isNotBlank()) put("username", searxUsername)
+                if (searxPassword.isNotBlank()) put("password", searxPassword)
+            },
+        )
+    }
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, kimiTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, kimiKeyConfigured, searxConfigured) {
         SearchFunctionTools.firstConfiguredProviderTools(
             exaKeyConfigured to exaTools,
             braveKeyConfigured to braveTools,
             tavilyKeyConfigured to tavilyTools,
             kimiKeyConfigured to kimiTools,
+            searxConfigured to searxTools,
         )
     }
     val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
@@ -639,6 +667,8 @@ fun RikkaHubAppleRoot(
                                 mcpBoundary.getPrompt(server.id, promptName, arguments)
                             },
                             onPromptSelected = { draft -> updateDraft(library.activeId, draft) },
+                            onListResources = { server -> mcpBoundary.listResources(server.id) },
+                            onReadResource = { server, uri -> mcpBoundary.readResource(server.id, uri) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -919,6 +949,10 @@ private fun ProviderPanel(
     var braveApiKey by remember(vault) { mutableStateOf("") }
     var tavilyApiKey by remember(vault) { mutableStateOf("") }
     var kimiApiKey by remember(vault) { mutableStateOf("") }
+    var searxUrlDraft by remember(vault) { mutableStateOf(vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_URL_CREDENTIAL).orEmpty()) }
+    var searxUsernameDraft by remember(vault) { mutableStateOf(vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_USERNAME_CREDENTIAL).orEmpty()) }
+    var searxPasswordDraft by remember(vault) { mutableStateOf("") }
+    var searxStatus by remember(vault) { mutableStateOf<String?>(null) }
     var exaKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank())
     }
@@ -930,6 +964,15 @@ private fun ProviderPanel(
     }
     var kimiKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var searxConfigured by remember(vault) {
+        mutableStateOf(
+            isValidSearXNGConfiguration(
+                vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_URL_CREDENTIAL),
+                vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_USERNAME_CREDENTIAL).orEmpty(),
+                vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_PASSWORD_CREDENTIAL).orEmpty(),
+            ),
+        )
     }
     var authorizationEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.authorizationEndpoint.orEmpty()) }
     var tokenEndpoint by remember(selected?.id) { mutableStateOf(selected?.oauth?.tokenEndpoint.orEmpty()) }
@@ -1464,6 +1507,89 @@ private fun ProviderPanel(
                 Text(if (kimiKeyConfigured) "Kimi Search 已配置" else "未配置 Kimi Search 密钥")
             }
         }
+        formItem(headlineContent = { Text("SearXNG 搜索服务") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("配置自托管 SearXNG 实例。基础地址与可选 Basic Auth 凭据仅保存在 Apple Keychain；仅 HTTPS 地址允许保存认证信息。")
+                OutlinedTextField(
+                    value = searxUrlDraft,
+                    onValueChange = { searxUrlDraft = it },
+                    label = { Text("SearXNG 基础地址") },
+                    placeholder = { Text("https://search.example.com") },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = searxUsernameDraft,
+                    onValueChange = { searxUsernameDraft = it },
+                    label = { Text("Basic Auth 用户名（可选）") },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = searxPasswordDraft,
+                    onValueChange = { searxPasswordDraft = it },
+                    label = { Text("Basic Auth 密码（可选）") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = interactionEnabled && isValidSearXNGConfiguration(
+                            searxUrlDraft,
+                            searxUsernameDraft,
+                            searxPasswordDraft,
+                        ),
+                        onClick = {
+                            val credentialNames = listOf(
+                                SEARXNG_URL_CREDENTIAL,
+                                SEARXNG_USERNAME_CREDENTIAL,
+                                SEARXNG_PASSWORD_CREDENTIAL,
+                            )
+                            val previousValues = credentialNames.associateWith { vault.getSecret(SEARXNG_CREDENTIAL_ID, it) }
+                            val attempted = mutableListOf<String>()
+                            val saved = listOf(
+                                SEARXNG_URL_CREDENTIAL to searxUrlDraft.trim().trimEnd('/'),
+                                SEARXNG_USERNAME_CREDENTIAL to searxUsernameDraft.trim(),
+                                SEARXNG_PASSWORD_CREDENTIAL to searxPasswordDraft,
+                            ).all { (name, value) ->
+                                attempted += name
+                                vault.setSecret(SEARXNG_CREDENTIAL_ID, name, value)
+                            }
+                            if (saved) {
+                                searxPasswordDraft = ""
+                                searxConfigured = true
+                                searxStatus = "SearXNG 配置已安全保存。"
+                                onSearchCredentialChanged()
+                            } else {
+                                val rolledBack = rollbackProviderSecrets(vault, SEARXNG_CREDENTIAL_ID, previousValues, attempted)
+                                searxStatus = if (rolledBack) "SearXNG 配置保存失败；旧配置已恢复。" else "SearXNG 配置保存失败，且旧配置恢复未完成。"
+                            }
+                        },
+                    ) { Text("安全保存") }
+                    if (searxConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        val names = listOf(SEARXNG_URL_CREDENTIAL, SEARXNG_USERNAME_CREDENTIAL, SEARXNG_PASSWORD_CREDENTIAL)
+                        val removed = names.all { name ->
+                            vault.getSecret(SEARXNG_CREDENTIAL_ID, name) == null || vault.removeSecret(SEARXNG_CREDENTIAL_ID, name)
+                        }
+                        if (removed) {
+                            searxUrlDraft = ""
+                            searxUsernameDraft = ""
+                            searxPasswordDraft = ""
+                            searxConfigured = false
+                            searxStatus = "SearXNG 配置已删除。"
+                            onSearchCredentialChanged()
+                        } else {
+                            searxStatus = "SearXNG 配置删除失败。"
+                        }
+                    }) { Text("删除配置") }
+                }
+                Text(searxStatus ?: if (searxConfigured) "SearXNG 已配置" else "未配置 SearXNG")
+            }
+        }
     }
     val profileForDisconnect = selected
     if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
@@ -1496,6 +1622,21 @@ private const val TAVILY_CREDENTIAL_ID = "tavily"
 private const val TAVILY_API_KEY_CREDENTIAL = "apiKey"
 private const val KIMI_CREDENTIAL_ID = "kimi-search"
 private const val KIMI_API_KEY_CREDENTIAL = "apiKey"
+private const val SEARXNG_CREDENTIAL_ID = "searxng-search"
+private const val SEARXNG_URL_CREDENTIAL = "url"
+private const val SEARXNG_USERNAME_CREDENTIAL = "username"
+private const val SEARXNG_PASSWORD_CREDENTIAL = "password"
+
+private fun isValidSearXNGConfiguration(baseUrl: String?, username: String, password: String): Boolean {
+    val normalizedUrl = baseUrl?.trim()?.trimEnd('/')?.takeIf(String::isNotEmpty) ?: return false
+    val parsed = runCatching { URLBuilder(normalizedUrl).build() }.getOrNull() ?: return false
+    if (parsed.protocol.name !in setOf("http", "https") || parsed.host.isBlank()) return false
+    if (!parsed.user.isNullOrEmpty() || !parsed.password.isNullOrEmpty()) return false
+    if (!parsed.parameters.isEmpty() || parsed.fragment.isNotEmpty()) return false
+    val hasUsername = username.isNotBlank()
+    val hasPassword = password.isNotBlank()
+    return if (!hasUsername && !hasPassword) true else hasUsername && hasPassword && parsed.protocol.name == "https"
+}
 
 private fun rollbackProviderSecrets(
     vault: CredentialVault,

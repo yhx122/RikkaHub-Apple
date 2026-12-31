@@ -11,10 +11,6 @@ import platform.AVFAudio.setActive
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognizer
 import platform.Speech.SFSpeechRecognizerAuthorizationStatus
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusAuthorized
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusDenied
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusNotDetermined
-import platform.Speech.SFSpeechRecognizerAuthorizationStatusRestricted
 import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -41,10 +37,10 @@ class IosSpeechCapture(
             dispatch_async(dispatch_get_main_queue()) {
                 if (stopped) return@dispatch_async
                 when (status) {
-                    SFSpeechRecognizerAuthorizationStatusAuthorized -> requestMicrophone()
-                    SFSpeechRecognizerAuthorizationStatusNotDetermined,
-                    SFSpeechRecognizerAuthorizationStatusDenied,
-                    SFSpeechRecognizerAuthorizationStatusRestricted -> fail(SpeechCaptureError.PermissionDenied)
+                    SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusAuthorized -> requestMicrophone()
+                    SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusNotDetermined,
+                    SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusDenied,
+                    SFSpeechRecognizerAuthorizationStatus.SFSpeechRecognizerAuthorizationStatusRestricted -> fail(SpeechCaptureError.PermissionDenied)
                     else -> fail(SpeechCaptureError.RecognitionUnavailable)
                 }
             }

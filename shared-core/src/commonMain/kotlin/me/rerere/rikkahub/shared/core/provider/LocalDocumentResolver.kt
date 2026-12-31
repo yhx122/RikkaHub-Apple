@@ -1,8 +1,12 @@
 package me.rerere.rikkahub.shared.core.provider
 
 import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.document.DocumentTextParseResult
+import me.rerere.rikkahub.shared.core.document.EpubDocumentTextParser
 import me.rerere.rikkahub.shared.core.document.PlainTextDocumentImportResult
 import me.rerere.rikkahub.shared.core.document.PlainTextDocumentImporter
+import me.rerere.rikkahub.shared.core.document.StructuredDocumentFormat
+import me.rerere.rikkahub.shared.core.document.StructuredDocumentTextImporter
 
 /** Bytes read by a platform adapter from an app-owned file URI. Common code never opens files. */
 data class ResolvedDocumentPayload(val bytes: ByteArray, val mediaType: String)
@@ -16,21 +20,44 @@ internal fun resolveDocumentPrompt(part: ChatPart.Document, resolver: LocalDocum
     val resolved = resolver?.resolve(part.uri, part.mimeType)
         ?: throw ProviderRequestException(ProviderRequestProblem.INVALID_DOCUMENT_URI)
     val mediaType = resolved.mediaType.ifBlank { part.mimeType }
-    return when (val imported = PlainTextDocumentImporter.importDocument(part.fileName, mediaType, resolved.bytes)) {
-        is PlainTextDocumentImportResult.Imported -> buildString {
-            append("Attached document: ")
-            append(part.fileName.replace('\n', ' ').replace('\r', ' '))
-            append("\n--- document text ---\n")
-            append(imported.document.text)
-            append("\n--- end document ---")
+    val cleanMediaType = mediaType.substringBefore(';').trim()
+    val text = if (cleanMediaType.equals(StructuredDocumentFormat.EPUB.mediaType, ignoreCase = true)) {
+        when (
+            val imported = StructuredDocumentTextImporter(
+                mapOf(StructuredDocumentFormat.EPUB to EpubDocumentTextParser),
+            ).importDocument(part.fileName, mediaType, resolved.bytes)
+        ) {
+            is DocumentTextParseResult.Parsed -> imported.document.text
+            is DocumentTextParseResult.Rejected -> when (imported.reason) {
+                DocumentTextParseResult.Reason.UNSUPPORTED_FORMAT,
+                DocumentTextParseResult.Reason.PARSER_UNAVAILABLE ->
+                    throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_DOCUMENT_FORMAT)
+                DocumentTextParseResult.Reason.EMPTY_NAME,
+                DocumentTextParseResult.Reason.INVALID_LIMIT,
+                DocumentTextParseResult.Reason.TOO_LARGE,
+                DocumentTextParseResult.Reason.PARSE_FAILED,
+                DocumentTextParseResult.Reason.EMPTY_TEXT ->
+                    throw ProviderRequestException(ProviderRequestProblem.INVALID_DOCUMENT_CONTENT)
+            }
         }
-        is PlainTextDocumentImportResult.Rejected -> when (imported.reason) {
-            PlainTextDocumentImportResult.Reason.UNSUPPORTED_MEDIA_TYPE ->
-                throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_DOCUMENT_FORMAT)
-            PlainTextDocumentImportResult.Reason.TOO_LARGE,
-            PlainTextDocumentImportResult.Reason.INVALID_UTF8,
-            PlainTextDocumentImportResult.Reason.EMPTY_NAME ->
-                throw ProviderRequestException(ProviderRequestProblem.INVALID_DOCUMENT_CONTENT)
+    } else {
+        when (val imported = PlainTextDocumentImporter.importDocument(part.fileName, mediaType, resolved.bytes)) {
+            is PlainTextDocumentImportResult.Imported -> imported.document.text
+            is PlainTextDocumentImportResult.Rejected -> when (imported.reason) {
+                PlainTextDocumentImportResult.Reason.UNSUPPORTED_MEDIA_TYPE ->
+                    throw ProviderRequestException(ProviderRequestProblem.UNSUPPORTED_DOCUMENT_FORMAT)
+                PlainTextDocumentImportResult.Reason.TOO_LARGE,
+                PlainTextDocumentImportResult.Reason.INVALID_UTF8,
+                PlainTextDocumentImportResult.Reason.EMPTY_NAME ->
+                    throw ProviderRequestException(ProviderRequestProblem.INVALID_DOCUMENT_CONTENT)
+            }
         }
+    }
+    return buildString {
+        append("Attached document: ")
+        append(part.fileName.replace('\n', ' ').replace('\r', ' '))
+        append("\n--- document text ---\n")
+        append(text)
+        append("\n--- end document ---")
     }
 }

@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -44,6 +47,7 @@ fun SkillsProfilesPanel(
     var status by remember(repository) { mutableStateOf<String?>(null) }
     var loading by remember(repository) { mutableStateOf(true) }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
+    var previewTarget by remember { mutableStateOf<IndexedSkill?>(null) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
     var pendingReplacement by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -116,6 +120,7 @@ fun SkillsProfilesPanel(
                     onEnabledChange = { enabled ->
                         updateSkill({ repository.setEnabled(skill.metadata.name, enabled) }, "技能状态已保存。")
                     },
+                    onPreview = { previewTarget = skill },
                     onRemove = { deleteTarget = skill.metadata.name },
                 )
             }
@@ -143,6 +148,29 @@ fun SkillsProfilesPanel(
                 }) { Text("移除") }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } },
+        )
+    }
+
+    previewTarget?.let { skill ->
+        AlertDialog(
+            onDismissRequest = { previewTarget = null },
+            title = { Text(skill.metadata.name) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(skill.metadata.description, style = MaterialTheme.typography.bodyMedium)
+                    skill.metadata.compatibility?.takeIf { it.isNotBlank() }?.let { compatibility ->
+                        Text("兼容性：$compatibility", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("SKILL.md 原文", style = MaterialTheme.typography.labelMedium)
+                    Text(skill.content, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { previewTarget = null }) { Text("关闭") }
+            },
         )
     }
 
@@ -176,6 +204,7 @@ fun SkillsProfilesPanel(
 private fun SkillCard(
     skill: IndexedSkill,
     onEnabledChange: (Boolean) -> Unit,
+    onPreview: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -199,6 +228,7 @@ private fun SkillCard(
                 Switch(checked = skill.enabled, onCheckedChange = onEnabledChange)
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onPreview) { Text("查看") }
                 OutlinedButton(onClick = onRemove) { Text("移除") }
             }
         }

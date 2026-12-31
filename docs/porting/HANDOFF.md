@@ -1,5 +1,12 @@
 # RikkaHub-Apple 总指挥交接
 
+## 当前冲刺交接（2026-12-31）
+
+- 当前 worktree 的稳定基点此前为 `73f027a`；本批新增改动尚未提交/推送。完成的功能批次：MCP Resources 浏览、EPUB 附件文本解析、SearXNG 搜索设置与接入，并修复 Android capsule file URI 规范化与对应 host tests。
+- 验证：共享 JVM harness **451/451**；Android host suite **275/275**；`:shared-ui:compileAndroidMain` 通过。Apple 验证未完成，不能据此报告 iOS 编译通过。
+- GitHub Actions #57 在 `macos-26` ARM64 上因 `:shared-ui:compileKotlinIosSimulatorArm64` 的 6 组 Kotlin/Native 源码错误失败，不是 Runner 容量问题；Document/Media/Share/Skill picker/Speech 调用已修正。修复提交需 push 后触发一次 Apple workflow；IPA 构建仍关闭。
+- 下一步：确认 `git diff --check`、集成提交并正常 push；核对 `origin/main` SHA；为该 SHA 手动触发 `.github/workflows/apple-kmp-framework.yml`，并继续独立功能开发。
+
 ## 2026-12-29 最新集成状态
 
 - 本轮代码提交包括消息 fork、收藏列表/跨会话定位/撤销、复制反馈、Markdown details/流式 math、附件/图像 VoiceOver、iOS speech capture、Cmd/Ctrl+Enter 发送、Cmd/Ctrl+N 新建会话、OpenAI/Anthropic OAuth 401 refresh 单次重试与模型发现、MCP tools/list 分页和 prompts/list/get。详见最新 Git history。

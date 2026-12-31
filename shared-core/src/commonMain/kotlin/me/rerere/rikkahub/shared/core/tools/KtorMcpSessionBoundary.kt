@@ -30,6 +30,8 @@ import kotlinx.serialization.json.put
 
 private const val MAX_MCP_MESSAGE_BYTES = 1_048_576
 private const val MAX_MCP_PROMPT_MESSAGES = 100
+private const val MAX_MCP_RESOURCE_PAGES = 100
+private const val MAX_MCP_RESOURCE_CONTENTS = 100
 
 enum class McpHttpTransport { STREAMABLE_HTTP, SSE }
 
@@ -52,7 +54,7 @@ class KtorMcpSessionBoundary(
     private val client: HttpClient,
     private val resolveServer: (String) -> McpHttpServer?,
     private val json: Json = Json,
-) : McpSessionBoundary, McpPromptBoundary {
+) : McpSessionBoundary, McpPromptBoundary, McpResourceBoundary {
     private data class Session(
         val server: McpHttpServer,
         var sessionId: String? = null,
@@ -176,6 +178,76 @@ class KtorMcpSessionBoundary(
             if (rawMessages.size > MAX_MCP_PROMPT_MESSAGES) throw McpProtocolException("MCP prompt response exceeded the message limit")
             val messages = rawMessages.map { it as? JsonObject ?: throw McpProtocolException("MCP prompt response is invalid") }
             McpRemotePromptResult(result["description"]?.jsonPrimitive?.contentOrNull, messages)
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
+        }
+    }
+
+    override suspend fun listResources(serverId: String): List<McpRemoteResource> = mutex.withLock {
+        val active = session(serverId)
+        try {
+            val resources = linkedMapOf<String, McpRemoteResource>()
+            val seenCursors = mutableSetOf<String>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                if (pages++ >= MAX_MCP_RESOURCE_PAGES) throw McpProtocolException("MCP resources/list exceeded the page limit")
+                val result = rpc(active, "resources/list", buildJsonObject {
+                    cursor?.let { put("cursor", it) }
+                })
+                val entries = result["resources"] as? JsonArray
+                    ?: throw McpProtocolException("MCP resources/list response is invalid")
+                entries.mapNotNull { element ->
+                    val item = element as? JsonObject ?: return@mapNotNull null
+                    val uri = item["uri"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+                        ?: return@mapNotNull null
+                    val name = item["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+                        ?: uri
+                    McpRemoteResource(
+                        uri = uri,
+                        name = name,
+                        description = item["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        mimeType = item["mimeType"]?.jsonPrimitive?.contentOrNull,
+                    )
+                }.forEach { resource -> resources[resource.uri] = resource }
+                val nextCursor = (result["nextCursor"] as? JsonPrimitive)
+                    ?.takeIf(JsonPrimitive::isString)
+                    ?.contentOrNull
+                    ?.takeIf(String::isNotBlank)
+                if (nextCursor != null && !seenCursors.add(nextCursor)) {
+                    throw McpProtocolException("MCP resources/list cursor repeated")
+                }
+                cursor = nextCursor
+            } while (cursor != null)
+            resources.values.toList()
+        } catch (failure: Exception) {
+            sessions.remove(serverId)
+            throw failure
+        }
+    }
+
+    override suspend fun readResource(serverId: String, uri: String): List<McpRemoteResourceContent> = mutex.withLock {
+        require(uri.isNotBlank()) { "MCP resource URI is required" }
+        val active = session(serverId)
+        try {
+            val result = rpc(active, "resources/read", buildJsonObject { put("uri", uri) })
+            val contents = result["contents"] as? JsonArray
+                ?: throw McpProtocolException("MCP resources/read response is invalid")
+            if (contents.size > MAX_MCP_RESOURCE_CONTENTS) throw McpProtocolException("MCP resource response exceeded the content limit")
+            contents.map { element ->
+                val item = element as? JsonObject ?: throw McpProtocolException("MCP resource response is invalid")
+                val resourceUri = item["uri"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+                    ?: throw McpProtocolException("MCP resource response is invalid")
+                val text = item["text"]?.jsonPrimitive?.takeIf(JsonPrimitive::isString)?.contentOrNull
+                val blob = item["blob"]?.jsonPrimitive?.takeIf(JsonPrimitive::isString)?.contentOrNull
+                McpRemoteResourceContent(
+                    uri = resourceUri,
+                    mimeType = item["mimeType"]?.jsonPrimitive?.contentOrNull,
+                    text = text,
+                    hasBlob = !blob.isNullOrEmpty(),
+                )
+            }
         } catch (failure: Exception) {
             sessions.remove(serverId)
             throw failure

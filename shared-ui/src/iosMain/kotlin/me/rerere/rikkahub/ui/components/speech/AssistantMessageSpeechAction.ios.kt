@@ -24,7 +24,7 @@ import me.rerere.rikkahub.shared.core.speech.assistantSpeechRateLabel
 import me.rerere.rikkahub.shared.core.speech.nextAssistantSpeechRate
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCSignatureOverride
-import platform.AVFAudio.AVSpeechBoundaryImmediate
+import platform.AVFAudio.AVSpeechBoundary
 import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
@@ -131,7 +131,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
             enabled = text.isNotBlank(),
             onClick = {
                 if (speaking) {
-                    synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                    synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.AVSpeechBoundaryImmediate)
                     speaking = false
                     if (activeSpeechId == speechId) {
                         activeSpeechId = null
@@ -144,11 +144,11 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
                         val utterance = AVSpeechUtterance(string = latestText)
                         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * speechRate
                         utterance.voice = selectedVoice
-                        synthesizer.speak(utterance)
+                        synthesizer.speakUtterance(utterance)
                         speaking = true
                         activeSpeechId = speechId
                         stopActiveSpeech = {
-                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.AVSpeechBoundaryImmediate)
                             speaking = false
                         }
                     } catch (_: Throwable) {

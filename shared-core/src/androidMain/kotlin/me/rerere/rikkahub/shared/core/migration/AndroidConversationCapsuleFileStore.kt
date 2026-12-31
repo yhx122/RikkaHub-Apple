@@ -145,7 +145,7 @@ class AndroidConversationCapsuleFileStore(
     }
 
     private fun String.asTripleSlashFileUri(): String =
-        if (startsWith("file:/") && !startsWith("file:///")) replaceFirst("file:/", "file://") else this
+        if (startsWith("file:/") && !startsWith("file:///")) replaceFirst("file:/", "file:///") else this
 
     companion object {
         const val DEFAULT_MAX_ATTACHMENT_BYTES = 64L * 1024 * 1024

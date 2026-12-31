@@ -25,7 +25,7 @@ sourceSets {
                 '**/AssistantProfilesPanel.kt', '**/PlatformAssistantProfileStore.kt',
                 '**/FunctionToolApprovalCard.kt', '**/MessageBranchControls.kt',
                 '**/ProviderModelDiscoveryPanel.kt', '**/PlatformMessageShare.kt',
-                '**/McpServerProfilesPanel.kt', '**/McpPromptPickerDialog.kt', '**/PlatformMcpServerCatalogStore.kt'
+                '**/McpServerProfilesPanel.kt', '**/McpResourceBrowserDialog.kt', '**/McpPromptPickerDialog.kt', '**/PlatformMcpServerCatalogStore.kt'
     }
     test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext',

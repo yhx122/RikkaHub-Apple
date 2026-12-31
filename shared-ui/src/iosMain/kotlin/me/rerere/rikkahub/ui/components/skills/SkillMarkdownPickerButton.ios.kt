@@ -13,8 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.readBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -99,8 +98,7 @@ private fun readSkillDocument(url: platform.Foundation.NSURL): String {
         require(size in 0..MAX_SKILL_FILE_BYTES)
         val data = NSData.dataWithContentsOfFile(path) ?: error("file unavailable")
         require(data.length.toLong() == size)
-        val bytes = ByteArray(data.length.toInt())
-        if (bytes.isNotEmpty()) bytes.usePinned { data.getBytes(it.addressOf(0), data.length) }
+        val bytes = data.bytes?.readBytes(data.length.toInt()) ?: error("file data unavailable")
         return bytes.decodeToString(throwOnInvalidSequence = true)
     } finally {
         if (accessing) url.stopAccessingSecurityScopedResource()

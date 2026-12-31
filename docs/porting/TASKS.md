@@ -2,7 +2,8 @@
 
 ## 最新验证增量（2026-12-29）
 
-- shared JVM suite 当前 **435/435**；`:shared-ui:compileAndroidMain` 已通过。完整 Kotlin/Native、iOS Simulator tests、Framework 与 Xcode Release 仍以 ARM64 CI 结果为准；当前 CI 不创建 IPA。
+- 当前共享 JVM harness **451/451**，`:shared-core:testAndroidHostTest` **275/275**，`:shared-ui:compileAndroidMain` 通过。最新本地 Android host/Compose 编译不能替代 Apple 验证；Kotlin/Native、iOS Simulator tests、Framework 与 Xcode Release 仍以 ARM64 CI 结果为准，CI 不创建 IPA。
+- 新增 EPUB 有界文本提取并接入 Provider 文档附件上下文；MCP Resources 列表/文本读取已接入配置页；SearXNG 自托管搜索已接入 Provider 设置与搜索工具；#57 报出的 iOS 原生编译错误已逐项修复，待新提交的 ARM64 workflow 验证。
 - 已集成消息节点 fork、快照收藏列表/定位/撤销、复制反馈、Details 多段解析、流式 display math、iOS Speech input、外接键盘发送/新建会话/历史搜索、附件/图像 VoiceOver、OAuth refresh/retry、MCP tools pagination/prompts、已安装 Skill 选择与严格 prompt 注入。详见 `FEATURES.md` 的状态边界。
 - 下一步：正常推送本批并对该精确 SHA 启动一次免费 ARM64 workflow；随后修复 CI 首个真实错误并继续完整移植。最终 Release IPA 仅在产品交付条件满足后生成。
 

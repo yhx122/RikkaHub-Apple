@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import me.rerere.rikkahub.shared.core.document.EpubDocumentTextParser
 import me.rerere.rikkahub.shared.core.provider.LocalDocumentResolver
 import me.rerere.rikkahub.shared.core.provider.ResolvedDocumentPayload
 import java.io.ByteArrayOutputStream
@@ -26,7 +27,8 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
                 require(parsed.scheme == "file")
                 val file = File(parsed.path ?: error("Invalid file URI")).canonicalFile
                 require(roots.any { isStrictDescendantPath(file.path, it.path) } && file.isFile)
-                require(file.length() in 1..MAX_DOCUMENT_BYTES.toLong())
+                val maxBytes = maxDocumentBytes(expectedMediaType)
+                require(file.length() in 1..maxBytes.toLong())
                 val bytes = FileInputStream(file).use { input ->
                     val output = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
@@ -35,7 +37,7 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
-                        require(total <= MAX_DOCUMENT_BYTES)
+                        require(total <= maxBytes)
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
@@ -45,3 +47,10 @@ actual fun rememberPlatformLocalDocumentResolver(): LocalDocumentResolver {
         }
     }
 }
+
+private fun maxDocumentBytes(expectedMediaType: String?): Int =
+    if (expectedMediaType?.substringBefore(';')?.trim()?.equals("application/epub+zip", ignoreCase = true) == true) {
+        EpubDocumentTextParser.MAX_ARCHIVE_BYTES
+    } else {
+        MAX_DOCUMENT_BYTES
+    }

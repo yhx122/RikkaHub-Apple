@@ -60,7 +60,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
             controller.player = player
             presenter.presentViewController(controller, animated = true, completion = null)
         }.isFailure
-    }, modifier = modifier.semantics { contentDescription = "播放$label附件" }) { Text("播放$label") }
+    }, modifier = modifier.semantics { contentDescription = "播放${label}附件" }) { Text("播放${label}") }
     if (failed) AlertDialog(
         onDismissRequest = { failed = false },
         title = { Text("无法播放$label附件") },
