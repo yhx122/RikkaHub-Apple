@@ -3,7 +3,7 @@
 ## 当前 Apple 验证状态（2026-12-31）
 
 - Run [#58](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52974213676)，SHA `686ec94c53a2a1e60a88340582213edbb61302bb`，实际取得 `macos-26` ARM64 Runner 并通过 shared-core Simulator tests；随后 UI Simulator Kotlin/Native 编译因 Media 附件插值和 AVSpeechBoundary enum 限定失败。Framework/Xcode 未运行；不是容量错误，也未生成 IPA。这两处已修复。
-- Run [#59](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52978992072)，目标 SHA `9c0db4b1085217e6d54d5098c80a4ba0fdb53aa0`，最后观测为排队；该基线不包含当前本地批次。当前本地验证为 shared JVM **476/476** 与 `:shared-ui:compileAndroidMain` 通过。当前批推送后，等 #59 释放 Runner 再为新 SHA 触发一次 workflow。保留 Simulator/Framework/Xcode 检查，不生成 IPA。
+- Run [#59](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52978992072)，目标 SHA `9c0db4b1085217e6d54d5098c80a4ba0fdb53aa0`，最终失败原因为 hosted macOS ARM64 Runner 多次未能取得任务；annotation 明确提示容量限制，Runner ID 为 0、未执行任何 step。当前本地验证为 shared JVM **495/495** 与 `:shared-ui:compileAndroidMain` 通过。当前批推送后，对最新 SHA 启动一次免费 workflow；保留 Simulator/Framework/Xcode 检查，不生成 IPA。
 
 ## 工具链与兼容性
 

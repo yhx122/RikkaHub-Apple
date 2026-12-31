@@ -591,7 +591,7 @@ class StreamingChatSessionTest {
 
     @Test
     fun oversizedStreamedToolArgumentsAreRejectedWithoutCallingHandler() = runTest {
-        val chunk = "x".repeat(40 * 1024)
+        val chunk = "x".repeat(70 * 1024)
         var handlerCalls = 0
         var transportTurns = 0
         val registry = FunctionToolRegistry(

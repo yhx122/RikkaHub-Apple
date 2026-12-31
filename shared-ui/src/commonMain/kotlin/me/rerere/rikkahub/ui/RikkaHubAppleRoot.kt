@@ -94,7 +94,11 @@ import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
+import me.rerere.rikkahub.shared.core.assistant.AssistantProfileCatalog
 import me.rerere.rikkahub.shared.core.assistant.initialConversationConfig
+import me.rerere.rikkahub.shared.core.memory.MemoryRepository
+import me.rerere.rikkahub.shared.core.memory.buildMemoryFunctionTools
+import me.rerere.rikkahub.shared.core.memory.buildMemoryPrompt
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
@@ -165,6 +169,8 @@ import me.rerere.rikkahub.ui.components.speech.SpeechInputButton
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
 import me.rerere.rikkahub.ui.components.skills.SkillsProfilesPanel
 import me.rerere.rikkahub.ui.components.skills.rememberPlatformSkillStore
+import me.rerere.rikkahub.ui.components.memory.MemoryFilesPanel
+import me.rerere.rikkahub.ui.components.memory.rememberPlatformMemoryFileStore
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
@@ -190,8 +196,13 @@ fun RikkaHubAppleRoot(
     val latexRendering = rememberLatexRenderingSetting()
     val assistantStore = rememberPlatformAssistantProfileStore()
     val assistantRepository = remember(assistantStore) { AssistantProfileRepository(assistantStore) }
+    var assistantCatalog by remember(assistantRepository) {
+        mutableStateOf(runCatching(assistantRepository::load).getOrElse { AssistantProfileCatalog.empty() })
+    }
     val skillStore = rememberPlatformSkillStore()
     val skillsRepository = remember(skillStore) { SkillsRepository(skillStore) }
+    val memoryFileStore = rememberPlatformMemoryFileStore()
+    val memoryRepository = remember(memoryFileStore) { MemoryRepository(memoryFileStore) }
     val profileRepository = remember(providerProfileStore) { ProviderProfileRepository(providerProfileStore) }
     val conversationRepository = remember(conversationSnapshotStore) { ConversationLibraryRepository(conversationSnapshotStore) }
     val mcpCatalogStore = rememberPlatformMcpServerCatalogStore()
@@ -209,6 +220,15 @@ fun RikkaHubAppleRoot(
         })
     }
     val initialConversation = library.active
+    val activeAssistantSnapshot = assistantCatalog.entries[initialConversation.assistantId]?.assistant
+    val assistantMemoryEnabled = activeAssistantSnapshot?.get("enableMemory")
+        ?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+    val assistantUsesGlobalMemory = activeAssistantSnapshot?.get("useGlobalMemory")
+        ?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+    val activeMemoryId = if (assistantUsesGlobalMemory) MemoryRepository.GLOBAL_MEMORY_ID else {
+        activeAssistantSnapshot?.get("memoryId")?.let { (it as? JsonPrimitive)?.contentOrNull }
+            ?.takeIf(String::isNotBlank) ?: initialConversation.assistantId
+    }
     var activeProfileId by remember(library) {
         mutableStateOf(initialConversation.config?.providerId ?: catalog.activeProfileId)
     }
@@ -303,7 +323,8 @@ fun RikkaHubAppleRoot(
     var skillsOpen by remember { mutableStateOf(false) }
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
-    val transport = remember(credentialVault, client, imageResolver, documentResolver) {
+    val latestAssistantCatalog = rememberUpdatedState(assistantCatalog)
+    val transport = remember(credentialVault, client, imageResolver, documentResolver, memoryRepository) {
         ProfileChatTransport(
             client,
             credentialVault,
@@ -311,6 +332,18 @@ fun RikkaHubAppleRoot(
             documentResolver = documentResolver,
             toolDefinitions = { _, _ -> activeToolDefinitions },
             loadAgentSkills = { selectedNames -> skillsRepository.enabledSkills(selectedNames) },
+            loadMemoryContext = { conversation ->
+                val assistant = latestAssistantCatalog.value.entries[conversation.assistantId]?.assistant
+                val enabled = assistant?.get("enableMemory")?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+                if (!enabled) "" else {
+                    val global = assistant?.get("useGlobalMemory")?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+                    val memoryId = if (global) MemoryRepository.GLOBAL_MEMORY_ID else {
+                        assistant?.get("memoryId")?.let { (it as? JsonPrimitive)?.contentOrNull }
+                            ?.takeIf(String::isNotBlank) ?: conversation.assistantId
+                    }
+                    buildMemoryPrompt(memoryRepository.getFiles(memoryId))
+                }
+            },
         ) { catalog }
     }
     val session = remember(initialConversation.id, transport) {
@@ -336,6 +369,8 @@ fun RikkaHubAppleRoot(
         snapshot.conversation.config?.webSearchEnabled,
         snapshot.conversation.config?.mcpServerIds,
         skillsOpen,
+        assistantCatalog,
+        snapshot.conversation.assistantId,
         snapshot.isGenerating,
         activeSearchTools,
         mcpCatalog,
@@ -347,6 +382,18 @@ fun RikkaHubAppleRoot(
                 if (config?.agentModeEnabled == true) {
                     val selectedSkills = skillsRepository.enabledSkills(config.enabledSkills)
                     addAll(AgentSkillTools.create(selectedSkills))
+                }
+                val assistant = assistantCatalog.entries[snapshot.conversation.assistantId]?.assistant
+                val memoryEnabled = assistant?.get("enableMemory")
+                    ?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+                if (memoryEnabled) {
+                    val global = assistant?.get("useGlobalMemory")
+                        ?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+                    val memoryId = if (global) MemoryRepository.GLOBAL_MEMORY_ID else {
+                        assistant?.get("memoryId")?.let { (it as? JsonPrimitive)?.contentOrNull }
+                            ?.takeIf(String::isNotBlank) ?: snapshot.conversation.assistantId
+                    }
+                    addAll(buildMemoryFunctionTools(memoryRepository, memoryId))
                 }
             }
             val registry = runCatching {
@@ -396,6 +443,7 @@ fun RikkaHubAppleRoot(
     var assistantSettingsOpen by remember { mutableStateOf(false) }
     var installedAssistantSkills by remember(skillsRepository) { mutableStateOf<List<AssistantSkillOption>>(emptyList()) }
     var mcpServersOpen by remember { mutableStateOf(false) }
+    var memoryOpen by remember { mutableStateOf(false) }
     var renameConversation by remember { mutableStateOf<ChatConversation?>(null) }
     var renameConversationTitle by remember { mutableStateOf("") }
     var deleteConversation by remember { mutableStateOf<ChatConversation?>(null) }
@@ -601,6 +649,7 @@ fun RikkaHubAppleRoot(
                             availableSkills = installedAssistantSkills,
                             modifier = Modifier.weight(1f),
                             onCatalogPersisted = { next ->
+                                assistantCatalog = next
                                 val selectedId = next.currentAssistantId ?: return@AssistantProfilesPanel
                                 val current = library.active
                                 if (current.selectedMessages.isEmpty() && current.assistantId != selectedId) {
@@ -706,6 +755,32 @@ fun RikkaHubAppleRoot(
                             TextButton(onClick = { skillsOpen = false }) { Text("完成") }
                         }
                         SkillsProfilesPanel(repository = skillsRepository, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (memoryOpen) {
+            Dialog(onDismissRequest = { memoryOpen = false }) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 860.dp),
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("助手记忆", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { memoryOpen = false }) { Text("完成") }
+                        }
+                        Text(
+                            if (assistantMemoryEnabled) "记忆已启用：个人资料会加入聊天上下文，其他文件由助手按需读取。"
+                            else "当前助手未启用记忆。文件保存在本机，启用后可用于聊天。",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        MemoryFilesPanel(
+                            repository = memoryRepository,
+                            memoryId = activeMemoryId,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -874,7 +949,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -890,7 +965,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
                 }
             }
@@ -1740,6 +1815,7 @@ private fun ChatPanel(
     onAssistants: () -> Unit,
     onMcpServers: () -> Unit,
     onSkills: () -> Unit,
+    onMemory: () -> Unit,
     onForkMessage: (ChatMessage) -> Unit,
     onSetNodeFavorite: (String, Boolean) -> Unit,
     pendingScrollTarget: ChatMessageScrollTarget?,
@@ -1781,6 +1857,7 @@ private fun ChatPanel(
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMcpServers) { Text("MCP") }
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onSkills) { Text("Skills") }
+                TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMemory) { Text("记忆") }
                 TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
                 TextButton(enabled = canExportCapsule && !snapshot.isGenerating && !saving, onClick = onExportCapsule) { Text("导出") }
                 if (snapshot.isGenerating) {

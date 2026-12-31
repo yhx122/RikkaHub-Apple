@@ -3,6 +3,8 @@ package me.rerere.rikkahub.shared.core.tools
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.ChatPart
@@ -101,5 +103,28 @@ class FunctionToolRegistryTest {
         assertFailsWith<CancellationException> {
             registry.execute(ChatPart.Tool("call-cancel", "cancel", "{}"))
         }
+    }
+
+    @Test
+    fun oversizedSerializedResultBecomesBoundedJsonErrorAndRemainsCompleted() = runTest {
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("large", "Large result", "{\"type\":\"object\"}")) {
+                    JsonObject(mapOf("value" to JsonPrimitive("x".repeat(MAX_TOOL_RESULT_CHARS))))
+                },
+            ),
+        )
+
+        val success = assertIs<ToolExecutionResult.Success>(
+            registry.execute(ChatPart.Tool("call-large", "large", "{}")),
+        )
+        assertEquals("call-large", success.callId)
+        assertEquals("large", success.name)
+        assertEquals("{\"error\":\"tool_result_too_large\"}", success.outputJson)
+        assertEquals(
+            "tool_result_too_large",
+            Json.parseToJsonElement(success.outputJson).jsonObject["error"]!!.jsonPrimitive.content,
+        )
+        assertEquals(true, success.outputJson.length <= MAX_TOOL_RESULT_CHARS)
     }
 }

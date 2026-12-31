@@ -31,6 +31,36 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun memoryContextIsAddedToTheOutgoingSystemPromptWithoutChangingConversationHistory() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "memory-provider",
+            name = "Memory Provider",
+            baseUrl = "https://api.test/v1",
+            modelId = "model",
+        )
+        val requestBodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            requestBodies += (request.body as TextContent).text
+            respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = ProfileChatTransport(
+                client,
+                RecordingVault(emptyMap()),
+                loadMemoryContext = { "<memory_system>distinct enabled memory context</memory_system>" },
+            ) { ProviderProfileCatalog(listOf(profile), profile.id) }
+            val conversation = ChatConversation("memory-chat", "assistant", createdAtEpochMillis = 1)
+
+            transport.stream(conversation, emptyList()).toList()
+
+            assertTrue(requestBodies.single().contains("distinct enabled memory context"))
+            assertTrue(conversation.nodes.isEmpty())
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun agentChatInjectsOnlyAssistantSelectedPersistedSkills() = runTest {
         val source = """---
             |name: selected

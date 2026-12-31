@@ -8,6 +8,10 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
 
+/** Maximum serialized tool-result size, measured in Kotlin String characters. */
+internal const val MAX_TOOL_RESULT_CHARS = 128 * 1024
+private const val OVERSIZED_TOOL_RESULT_JSON = "{\"error\":\"tool_result_too_large\"}"
+
 /** A named, explicitly registered function. Handler arguments are validated JSON objects. */
 data class RegisteredFunctionTool(
     val definition: OpenAiToolDefinition,
@@ -96,10 +100,15 @@ class FunctionToolRegistry(
         } catch (_: Exception) {
             return ToolExecutionResult.Rejected(ToolExecutionProblem.HANDLER_FAILED)
         }
+        val serializedOutput = json.encodeToString(JsonObject.serializer(), output)
         return ToolExecutionResult.Success(
             callId = call.callId,
             name = call.name,
-            outputJson = json.encodeToString(JsonObject.serializer(), output),
+            outputJson = if (serializedOutput.length <= MAX_TOOL_RESULT_CHARS) {
+                serializedOutput
+            } else {
+                OVERSIZED_TOOL_RESULT_JSON
+            },
         )
     }
 }

@@ -2,7 +2,7 @@
 
 ## 最新功能状态增量（2026-12-31）
 
-- **当前冲刺增量：** iOS 附件聊天新增 PDFKit 有界文本提取和图片系统分享/保存；Agent Skills 改为目录摘要加按需 `use_skill` 白名单；Function Calling 对超过 32 次调用的整批响应在执行前拒绝；iPhone 窄屏工具栏可横向访问。476/476 shared JVM tests 和 Android shared Compose 编译通过；新增 iOS 原生路径尚无 Apple ARM64 结果。
+- **当前冲刺增量：** iOS 附件聊天新增 PDFKit 有界文本提取和图片系统分享/保存；Agent Skills 改为目录摘要加按需 `use_skill` 白名单；助手记忆支持本机 Markdown 文件 CRUD、聊天 profile/preferences 注入与版本化 memory tools（自动后台整理、Android Room 迁入仍未完成）；Function Calling 对每轮超过 32 个调用的整批响应在执行前拒绝，并限制工具参数/结果大小；iPhone 窄屏工具栏可横向访问。shared JVM harness **495/495**、Android shared Compose 编译通过；iOS 原生路径尚无 Apple ARM64 结果。
 
 - **当前验证批（2026-12-31）：** Provider 网页搜索设置可指定已配置服务优先项，默认仍按固定顺序选择；Android 会话导入投影保留模型名快照、token usage、生成时长与检查点；SKILL.md 文件上限在 common 验证器统一为 1 MiB。DOCX/PPTX/EPUB 附件上下文明确指出截断。Android/iOS 系统朗读先去除 code/math/image payload 并保留链接标签。共享 JVM harness **471/471** 与 `:shared-ui:compileAndroidMain` 通过；新增 Apple 原生路径待 ARM64 CI，#58 的两处 iOS compile 错误已修复。
 

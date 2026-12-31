@@ -2,9 +2,9 @@
 
 ## 当前冲刺交接（2026-12-31）
 
-- 已推送基线为 `9c0db4b`。当前本地批继续接入 iOS PDFKit 文本抽取、iOS 图片系统分享/保存、Skills 按需 `use_skill`、32-call 批量拒绝边界，并修复 iPhone 窄屏聊天工具栏横向可达性。共享 JVM harness **476/476**；`:shared-ui:compileAndroidMain` 通过。iOS 新原生代码尚未过 ARM64 编译。
-- GitHub Actions #58 在 `macos-26` Runner 上的真实失败是两处 Kotlin/Native 源码错误（Media 文案插值、Speech enum 限定），不是容量；已在本地修复。#59 最后观测为排队且目标 SHA 为 `9c0db4b`，不覆盖当前工作区批次。
-- 下一步：检查并整合当前功能批，正常提交推送。只有确认 #59 已释放 Runner 后，为新 SHA 启动一次免费 Apple workflow；不生成 IPA。
+- 已推送基线为 `4414245`。当前本地批新增助手记忆 Markdown 持久化、编辑 UI、按需聊天上下文和六种版本化函数工具，另有 PDFKit、iOS 图片分享、Skills 按需激活与 Function Calling 容量边界。共享 JVM harness **495/495**；`:shared-ui:compileAndroidMain` 通过。iOS 原生代码尚未过 ARM64 编译。
+- #58 真实失败是 Media 文案插值和 Speech enum 限定两处源码错误，已修复。#59 的 annotations 明确报告 hosted ARM64 Runner 多次无法取得任务，且提示容量限制；无任何构建步骤执行。
+- 下一步：提交推送当前稳定批，为最新 SHA 安排一次免费 Apple workflow；不生成 IPA。
 
 ## 2026-12-29 最新集成状态
 

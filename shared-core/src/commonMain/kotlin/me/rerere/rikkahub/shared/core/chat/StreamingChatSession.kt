@@ -660,7 +660,7 @@ class StreamingChatSession(
 
     private companion object {
         const val MAX_TOOL_CALLS_PER_ROUND = 32
-        const val MAX_TOOL_ARGUMENT_CHARS = 64 * 1024
+        const val MAX_TOOL_ARGUMENT_CHARS = 128 * 1024
         const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
     }
 }

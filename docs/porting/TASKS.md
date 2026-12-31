@@ -2,9 +2,9 @@
 
 ## 最新验证增量（2026-12-31）
 
-- 当前共享 JVM harness **476/476**，`:shared-ui:compileAndroidMain` 通过。Apple Native、iOS Simulator、Framework 与 Xcode 仍待 ARM64 CI；未生成 IPA。
-- 新增 iOS PDFKit 有界文本提取、iOS 图片系统分享/保存入口、Skills 按需白名单激活，以及一轮最多 32 个工具调用的拒绝边界；窄屏聊天快捷入口可横向访问。#58 源码错误已修复，#59 最后观测仍排队于旧基线 `9c0db4b`。
-- 下一步：集成并推送当前批；确认 #59 已结束后，为新 SHA 只启动一次免费 ARM64 Apple workflow。
+- 当前共享 JVM harness **495/495**，`:shared-ui:compileAndroidMain` 通过。Apple Native、iOS Simulator、Framework 与 Xcode 仍待 ARM64 CI；未生成 IPA。
+- 当前批增加 iOS PDFKit/图片分享、Agent Skills 按需激活、助手记忆文件/工具/聊天注入、工具调用/参数/结果边界和窄屏聊天工具可达性。#58 的源码错误已修复；#59 结束时未取得 hosted ARM64 Runner，GitHub 注释说明多次未分配 Runner 和容量限制。
+- 下一步：提交并推送此批，为最新 SHA 启动一次免费 ARM64 Apple workflow。
 
 此表用于跟踪正式移植，不改变已批准的完整功能范围。阶段节点用于降低风险和尽早获得真实可用能力；不是单独 Lite/MVP 发布计划。
 

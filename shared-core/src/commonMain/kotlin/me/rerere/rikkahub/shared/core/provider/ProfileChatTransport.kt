@@ -14,6 +14,7 @@ import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
 import me.rerere.rikkahub.shared.core.skills.IndexedSkill
+import me.rerere.rikkahub.shared.core.memory.appendMemoryContext
 
 private const val AGENT_MODE_INSTRUCTION =
     "You are operating in Agent mode. Work through the user's task in deliberate steps. " +
@@ -29,6 +30,7 @@ class ProfileChatTransport(
     private val documentResolver: LocalDocumentResolver? = null,
     private val toolDefinitions: (ChatConversation, List<ChatMessage>) -> List<OpenAiToolDefinition> = { _, _ -> emptyList() },
     private val loadAgentSkills: suspend (Set<String>) -> List<IndexedSkill> = { emptyList() },
+    private val loadMemoryContext: suspend (ChatConversation) -> String = { "" },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
     private val oauthTokens = OAuthAccessTokenResolver(client, vault)
@@ -48,7 +50,8 @@ class ProfileChatTransport(
         val agentSkills = if (config?.agentModeEnabled == true) {
             loadAgentSkills(config.enabledSkills)
         } else emptyList()
-        val requestMessages = addAgentModeInstruction(conversation, messages, agentSkills)
+        val agentMessages = addAgentModeInstruction(conversation, messages, agentSkills)
+        val requestMessages = appendMemoryContext(agentMessages, loadMemoryContext(conversation))
         val tools = filterAssistantToolDefinitions(conversation, toolDefinitions(conversation, requestMessages))
         val oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
             oauthTokens.resolve(profile.id, profile.oauth)
