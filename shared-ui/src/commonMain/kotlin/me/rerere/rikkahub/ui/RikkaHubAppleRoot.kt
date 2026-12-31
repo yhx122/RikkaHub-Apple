@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -166,6 +167,7 @@ import me.rerere.rikkahub.ui.components.skills.SkillsProfilesPanel
 import me.rerere.rikkahub.ui.components.skills.rememberPlatformSkillStore
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
+import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
@@ -298,6 +300,7 @@ fun RikkaHubAppleRoot(
     var activeToolDefinitions by remember(initialConversation.config?.webSearchEnabled, activeSearchTools) {
         mutableStateOf(activeSearchTools.takeIf { initialConversation.config?.webSearchEnabled == true }.orEmpty().map { it.definition })
     }
+    var skillsOpen by remember { mutableStateOf(false) }
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val transport = remember(credentialVault, client, imageResolver, documentResolver) {
@@ -328,16 +331,26 @@ fun RikkaHubAppleRoot(
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
     LaunchedEffect(
         session,
+        snapshot.conversation.config?.agentModeEnabled,
+        snapshot.conversation.config?.enabledSkills,
         snapshot.conversation.config?.webSearchEnabled,
         snapshot.conversation.config?.mcpServerIds,
+        skillsOpen,
         snapshot.isGenerating,
         activeSearchTools,
         mcpCatalog,
     ) {
         if (!snapshot.isGenerating) {
-            val baseTools = activeSearchTools.takeIf { snapshot.conversation.config?.webSearchEnabled == true }.orEmpty()
+            val config = snapshot.conversation.config
+            val baseTools = buildList {
+                if (config?.webSearchEnabled == true) addAll(activeSearchTools)
+                if (config?.agentModeEnabled == true) {
+                    val selectedSkills = skillsRepository.enabledSkills(config.enabledSkills)
+                    addAll(AgentSkillTools.create(selectedSkills))
+                }
+            }
             val registry = runCatching {
-                mcpRegistryFactory.createRegistry(mcpCatalog, snapshot.conversation.config?.mcpServerIds.orEmpty(), baseTools)
+                mcpRegistryFactory.createRegistry(mcpCatalog, config?.mcpServerIds.orEmpty(), baseTools)
             }.getOrElse { FunctionToolRegistry(baseTools) }
             if (session.updateToolRegistry(registry.takeIf { it.definitions.isNotEmpty() })) {
                 activeToolDefinitions = registry.definitions
@@ -383,7 +396,6 @@ fun RikkaHubAppleRoot(
     var assistantSettingsOpen by remember { mutableStateOf(false) }
     var installedAssistantSkills by remember(skillsRepository) { mutableStateOf<List<AssistantSkillOption>>(emptyList()) }
     var mcpServersOpen by remember { mutableStateOf(false) }
-    var skillsOpen by remember { mutableStateOf(false) }
     var renameConversation by remember { mutableStateOf<ChatConversation?>(null) }
     var renameConversationTitle by remember { mutableStateOf("") }
     var deleteConversation by remember { mutableStateOf<ChatConversation?>(null) }
@@ -1760,16 +1772,21 @@ private fun ChatPanel(
                 Text(snapshot.conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleLarge)
                 Text(profile?.let { "${it.name} · ${it.modelId}" } ?: "请先配置模型提供方", style = MaterialTheme.typography.labelMedium)
             }
-            TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
-            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onFavorites) { Text("收藏") }
-            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
-            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMcpServers) { Text("MCP") }
-            TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onSkills) { Text("Skills") }
-            TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
-            TextButton(enabled = canExportCapsule && !snapshot.isGenerating && !saving, onClick = onExportCapsule) { Text("导出") }
-            if (snapshot.isGenerating) {
-                CircularProgressIndicator()
-                TextButton(onClick = session::stop) { Text("停止") }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed, onClick = onHistory) { Text("会话") }
+                TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onFavorites) { Text("收藏") }
+                TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
+                TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMcpServers) { Text("MCP") }
+                TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onSkills) { Text("Skills") }
+                TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
+                TextButton(enabled = canExportCapsule && !snapshot.isGenerating && !saving, onClick = onExportCapsule) { Text("导出") }
+                if (snapshot.isGenerating) {
+                    CircularProgressIndicator()
+                    TextButton(onClick = session::stop) { Text("停止") }
+                }
             }
         }
         ReasoningLevelPicker(

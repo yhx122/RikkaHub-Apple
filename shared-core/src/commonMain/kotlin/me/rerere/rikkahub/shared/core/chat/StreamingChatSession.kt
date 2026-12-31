@@ -358,6 +358,7 @@ class StreamingChatSession(
         try {
             while (true) {
                 val toolCalls = linkedMapOf<Int, ToolCallBuffer>()
+                var tooManyToolCalls = false
                 transport.stream(conversation, contextMessages).collect { event ->
                     val now = nowMillis()
                     when (event) {
@@ -368,7 +369,13 @@ class StreamingChatSession(
                             assistant = assistant.copy(usage = usage)
                         }
                         is ChatStreamEvent.ToolCallDelta -> {
-                            val previous = toolCalls[event.index] ?: ToolCallBuffer()
+                            val previous = toolCalls[event.index] ?: run {
+                                if (toolCalls.size >= MAX_TOOL_CALLS_PER_ROUND) {
+                                    tooManyToolCalls = true
+                                    return@collect
+                                }
+                                ToolCallBuffer()
+                            }
                             val argumentsTooLarge = previous.argumentsTooLarge ||
                                 event.arguments.length > MAX_TOOL_ARGUMENT_CHARS - previous.arguments.length
                             toolCalls[event.index] = previous.copy(
@@ -385,6 +392,22 @@ class StreamingChatSession(
                 }
 
                 if (toolCalls.isEmpty()) break
+                if (tooManyToolCalls) {
+                    errorMessage = "The tool call limit was reached."
+                    val rejectedTools = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
+                        ChatPart.Tool(
+                            callId = call.callId.orEmpty(),
+                            name = call.name,
+                            inputJson = call.arguments,
+                            output = TOOL_NOT_EXECUTED_JSON,
+                            approval = ToolApproval.DENIED,
+                        )
+                    }
+                    assistant = assistant.copy(parts = assistant.parts + rejectedTools)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    conversation = appendToolResultMessages(conversation, rejectedTools)
+                    break
+                }
                 val pendingTools = toolCalls.toList().sortedBy { it.first }.map { (_, call) ->
                     ChatPart.Tool(
                         callId = call.callId.orEmpty(),
@@ -636,6 +659,7 @@ class StreamingChatSession(
     )
 
     private companion object {
+        const val MAX_TOOL_CALLS_PER_ROUND = 32
         const val MAX_TOOL_ARGUMENT_CHARS = 64 * 1024
         const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
     }

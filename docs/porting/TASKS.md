@@ -1,11 +1,10 @@
 # 工程实施任务与依赖
 
-## 最新验证增量（2026-12-29）
+## 最新验证增量（2026-12-31）
 
-- 当前共享 JVM harness **471/471**，`:shared-core:testAndroidHostTest` **275/275**，`:shared-ui:compileAndroidMain` 通过。Android host/Compose 编译不能替代 Apple 验证；Kotlin/Native、iOS Simulator tests、Framework 与 Xcode Release 仍以 ARM64 CI 结果为准，CI 不创建 IPA。
-- EPUB、DOCX、PPTX 有界文本提取接入 Provider 文档上下文并显式标记截断；MCP Resources/模板可分页浏览和读取；SearXNG 与搜索服务优先选择可在设置中配置。消息导入投影保留模型名/usage 等元数据，Skills 文件有 common 1 MiB 约束，TTS 朗读跳过 Markdown 代码、公式和图片并保留链接标签。#58 真实失败为两处 iOS Kotlin/Native 源码错误，已在当前未推送批修复。
-- 已集成消息节点 fork、快照收藏列表/定位/撤销、复制反馈、Details 多段解析、流式 display math、iOS Speech input、外接键盘发送/新建会话/历史搜索、附件/图像 VoiceOver、OAuth refresh/retry、MCP tools pagination/prompts、已安装 Skill 选择与严格 prompt 注入。详见 `FEATURES.md` 的状态边界。
-- 下一步：提交并推送当前稳定批，核对远端 SHA 后为它安排一次免费 ARM64 workflow；#58 旧 SHA 不覆盖本批。最终 Release IPA 仅在产品交付条件满足后生成。
+- 当前共享 JVM harness **476/476**，`:shared-ui:compileAndroidMain` 通过。Apple Native、iOS Simulator、Framework 与 Xcode 仍待 ARM64 CI；未生成 IPA。
+- 新增 iOS PDFKit 有界文本提取、iOS 图片系统分享/保存入口、Skills 按需白名单激活，以及一轮最多 32 个工具调用的拒绝边界；窄屏聊天快捷入口可横向访问。#58 源码错误已修复，#59 最后观测仍排队于旧基线 `9c0db4b`。
+- 下一步：集成并推送当前批；确认 #59 已结束后，为新 SHA 只启动一次免费 ARM64 Apple workflow。
 
 此表用于跟踪正式移植，不改变已批准的完整功能范围。阶段节点用于降低风险和尽早获得真实可用能力；不是单独 Lite/MVP 发布计划。
 

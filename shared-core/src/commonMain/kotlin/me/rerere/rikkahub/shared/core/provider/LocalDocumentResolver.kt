@@ -8,6 +8,7 @@ import me.rerere.rikkahub.shared.core.document.PptxDocumentTextParser
 import me.rerere.rikkahub.shared.core.document.PlainTextDocumentImportResult
 import me.rerere.rikkahub.shared.core.document.PlainTextDocumentImporter
 import me.rerere.rikkahub.shared.core.document.StructuredDocumentFormat
+import me.rerere.rikkahub.shared.core.document.StructuredDocumentParser
 import me.rerere.rikkahub.shared.core.document.StructuredDocumentTextImporter
 
 private val STRUCTURED_ATTACHMENT_PARSERS = mapOf(
@@ -17,7 +18,12 @@ private val STRUCTURED_ATTACHMENT_PARSERS = mapOf(
 )
 
 /** Bytes read by a platform adapter from an app-owned file URI. Common code never opens files. */
-data class ResolvedDocumentPayload(val bytes: ByteArray, val mediaType: String)
+data class ResolvedDocumentPayload(
+    val bytes: ByteArray,
+    val mediaType: String,
+    /** Optional platform parser for formats whose native implementation is unavailable in common code. */
+    val structuredParser: StructuredDocumentParser? = null,
+)
 
 /** Platform boundary for reading an app-private document attachment. */
 fun interface LocalDocumentResolver {
@@ -36,7 +42,9 @@ internal fun resolveDocumentPrompt(part: ChatPart.Document, resolver: LocalDocum
     val text = if (structuredFormat != null) {
         when (
             val imported = StructuredDocumentTextImporter(
-                STRUCTURED_ATTACHMENT_PARSERS,
+                STRUCTURED_ATTACHMENT_PARSERS + listOfNotNull(
+                    resolved.structuredParser?.let { parser -> structuredFormat to parser },
+                ).toMap(),
             ).importDocument(part.fileName, mediaType, resolved.bytes)
         ) {
             is DocumentTextParseResult.Parsed -> {

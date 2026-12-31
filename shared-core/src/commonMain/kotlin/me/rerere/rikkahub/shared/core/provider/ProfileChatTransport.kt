@@ -12,6 +12,7 @@ import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
+import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
 import me.rerere.rikkahub.shared.core.skills.IndexedSkill
 
 private const val AGENT_MODE_INSTRUCTION =
@@ -19,8 +20,6 @@ private const val AGENT_MODE_INSTRUCTION =
         "Use available tools when useful, inspect their results, and continue with further steps when needed. " +
         "Respect tool approval requests and do not claim an action succeeded unless its result confirms it. " +
         "Give a concise final response when the task is complete."
-private const val MAX_AGENT_SKILL_CONTEXT_CHARS = 24_000
-private const val MAX_AGENT_SKILL_CHARS = 12_000
 
 /** Resolve the conversation's provider before looking up any credentials. */
 class ProfileChatTransport(
@@ -113,7 +112,7 @@ internal fun addAgentModeInstruction(
     val agentInstruction = buildString {
         append(AGENT_MODE_INSTRUCTION)
         if (context.isNotEmpty()) {
-            append("\n\nEnabled skill instructions follow. Apply only the skills relevant to the task.\n")
+            append("\n\nSelected skill summaries follow. Load a matching skill with `use_skill` before applying its instructions.\n")
             append(context)
         }
     }
@@ -130,31 +129,7 @@ internal fun addAgentModeInstruction(
     return listOf(instruction) + messages
 }
 
-internal fun buildAgentSkillContext(skills: List<IndexedSkill>): String = buildString {
-    var remaining = MAX_AGENT_SKILL_CONTEXT_CHARS
-    for (skill in skills) {
-        if (remaining <= 0) break
-        if (skill.content.isBlank()) continue
-        val safeName = skill.metadata.name.take(128)
-            .replace("&", "&amp;")
-            .replace("\"", "&quot;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-        val safeDescription = skill.metadata.description.take(512)
-            .replace("&", "&amp;")
-            .replace("\"", "&quot;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-        val opening = "<skill name=\"$safeName\" description=\"$safeDescription\">\n"
-        val closing = "\n</skill>\n"
-        val contentBudget = (remaining - opening.length - closing.length).coerceAtLeast(0)
-        if (contentBudget == 0) break
-        val content = skill.content.take(minOf(MAX_AGENT_SKILL_CHARS, contentBudget))
-        val section = opening + content + closing
-        append(section)
-        remaining -= section.length
-    }
-}
+internal fun buildAgentSkillContext(skills: List<IndexedSkill>): String = AgentSkillTools.promptContext(skills)
 
 /** Android exposes search_web/scrape_web only when the selected assistant enables web search. */
 internal fun filterAssistantToolDefinitions(

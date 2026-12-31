@@ -1,0 +1,58 @@
+package me.rerere.rikkahub.shared.core.skills
+
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AgentSkillToolsTest {
+    @Test
+    fun publishesOnlySelectedEnabledSkillSummariesAndActivatesByExactName() = kotlinx.coroutines.test.runTest {
+        val selected = skill("research", "Use primary sources.", enabled = true)
+        val unselected = skill("private", "Do not publish this.", enabled = false)
+        val disabled = skill("disabled", "Unavailable.", enabled = false)
+        val context = AgentSkillTools.promptContext(listOf(unselected, disabled, selected))
+
+        assertTrue(context.contains("<name>research</name>"))
+        assertFalse(context.contains("Do not publish this."))
+        assertFalse(context.contains("Unavailable."))
+        assertFalse(context.contains("Use primary sources."))
+
+        val tool = AgentSkillTools.create(listOf(unselected, disabled, selected)).single()
+        assertEquals(AgentSkillTools.USE_SKILL, tool.definition.name)
+        val result = tool.execute(buildJsonObject { put("name", "research") })
+        assertEquals("research", result["name"]?.jsonPrimitive?.content)
+        assertEquals("Use primary sources.", result["instructions"]?.jsonPrimitive?.content)
+        assertEquals("false", result["truncated"]?.jsonPrimitive?.content)
+        val failure = runCatching { tool.execute(buildJsonObject { put("name", "private") }) }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+    }
+
+    @Test
+    fun escapesThirdPartyMetadataAndBoundsActivatedInstructions() = kotlinx.coroutines.test.runTest {
+        val malicious = skill("<research>", "Use & verify", enabled = true).copy(
+            metadata = SkillFrontmatter("<research>", "Use <source> & verify"),
+        )
+        val context = AgentSkillTools.promptContext(listOf(malicious))
+        assertTrue(context.contains("&lt;research&gt;"))
+        assertTrue(context.contains("Use &lt;source&gt; &amp; verify"))
+
+        val long = skill("long", "Long instructions", enabled = true).copy(
+            content = "---\nname: long\ndescription: Long instructions\n---\n" +
+                "x".repeat(AgentSkillTools.MAX_ACTIVATED_BODY_CHARS + 10),
+        )
+        val result = AgentSkillTools.create(listOf(long)).single()
+            .execute(buildJsonObject { put("name", "long") })
+        assertEquals(AgentSkillTools.MAX_ACTIVATED_BODY_CHARS, result["instructions"]?.jsonPrimitive?.content?.length)
+        assertEquals("true", result["truncated"]?.jsonPrimitive?.content)
+    }
+
+    private fun skill(name: String, body: String, enabled: Boolean) = IndexedSkill(
+        metadata = SkillFrontmatter(name, "Description for $name"),
+        content = "---\nname: $name\ndescription: Description\n---\n$body",
+        enabled = enabled,
+    )
+}

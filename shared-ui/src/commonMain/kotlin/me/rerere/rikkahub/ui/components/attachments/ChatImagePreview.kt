@@ -96,6 +96,7 @@ fun ChatImagePreview(
         )
     }
     LocalImageOcrAction(uri)
+    ShareImageAttachmentAction(uri)
     if (fullScreen) {
         FullScreenChatImagePreview(
             uri = uri,

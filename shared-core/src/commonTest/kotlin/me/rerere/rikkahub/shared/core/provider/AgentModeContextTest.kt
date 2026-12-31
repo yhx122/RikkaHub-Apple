@@ -24,7 +24,7 @@ class AgentModeContextTest {
     }
 
     @Test
-    fun addsAgentInstructionToProviderContextButLeavesNormalModeUntouched() {
+    fun addsAgentInstructionAndSkillCatalogButLeavesNormalModeUntouched() {
         val conversation = ChatConversation(
             "conversation", "assistant", createdAtEpochMillis = 42,
             config = ConversationConfig(agentModeEnabled = true),
@@ -51,7 +51,9 @@ class AgentModeContextTest {
         assertEquals("assistant prompt", (agentMessages.first().parts.first() as ChatPart.Text).text)
         val instruction = agentMessages.first().parts.drop(1).filterIsInstance<ChatPart.Text>().single().text
         assertTrue(instruction.contains("Agent mode"))
-        assertTrue(instruction.contains("Use primary sources"))
+        assertTrue(instruction.contains("<name>research</name>"))
+        assertTrue(instruction.contains("use_skill"))
+        assertFalse(instruction.contains("Use primary sources"))
         assertEquals(user, agentMessages.last())
         val normalMessages = addAgentModeInstruction(
             conversation.copy(config = ConversationConfig()),

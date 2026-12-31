@@ -1,0 +1,109 @@
+package me.rerere.rikkahub.shared.core.skills
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
+import me.rerere.rikkahub.shared.core.tools.RegisteredFunctionTool
+
+/** On-demand Agent Skills activation for the installed skills selected by one assistant. */
+object AgentSkillTools {
+    const val USE_SKILL = "use_skill"
+    const val MAX_ACTIVATED_BODY_CHARS = 12_000
+    const val MAX_PROMPT_CONTEXT_CHARS = 24_000
+
+    /** Short metadata directory for the system prompt; full instructions are returned only on activation. */
+    fun promptContext(skills: List<IndexedSkill>): String {
+        val available = selectedEnabled(skills)
+        if (available.isEmpty()) return ""
+        return buildString {
+            appendLine("Available skills are listed below. When a task matches one, call the `use_skill` tool to load its instructions before proceeding.")
+            appendLine("<available_skills>")
+            var remaining = MAX_PROMPT_CONTEXT_CHARS - length - "</available_skills>".length
+            available.forEach { skill ->
+                if (remaining <= 0) return@forEach
+                val name = skill.metadata.name.take(128).escapeXml()
+                val open = "  <skill>\n    <name>$name</name>\n    <description>"
+                val close = "</description>\n  </skill>\n"
+                val descriptionBudget = (remaining - open.length - close.length).coerceAtLeast(0)
+                if (descriptionBudget == 0) return@forEach
+                val description = skill.metadata.description.take(minOf(1024, descriptionBudget)).escapeXml()
+                val section = open + description + close
+                if (section.length > remaining) return@forEach
+                append(section)
+                remaining -= section.length
+            }
+            append("</available_skills>")
+        }
+    }
+
+    /** Creates a single read-only activation tool. No file path or arbitrary resource access is accepted. */
+    fun create(skills: List<IndexedSkill>, json: Json = Json): List<RegisteredFunctionTool> {
+        val available = selectedEnabled(skills)
+        if (available.isEmpty()) return emptyList()
+        val schema = buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject {
+                put("name", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Exact name of an available skill")
+                })
+            })
+            put("required", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("name")) })
+            put("additionalProperties", false)
+        }
+        return listOf(
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(
+                    name = USE_SKILL,
+                    description = "Load the instructions for a selected Agent Skill when the user's request matches it.",
+                    parametersJson = json.encodeToString(JsonObject.serializer(), schema),
+                ),
+            ) { arguments ->
+                val name = arguments["name"]?.jsonPrimitive?.takeIf { it.isString }?.content
+                    ?: error("Skill name is required")
+                val skill = available.firstOrNull { it.metadata.name == name }
+                    ?: error("Skill is not available to this assistant")
+                val body = extractInstructions(skill.content)
+                val truncated = body.length > MAX_ACTIVATED_BODY_CHARS
+                buildJsonObject {
+                    put("name", skill.metadata.name)
+                    put("instructions", body.take(MAX_ACTIVATED_BODY_CHARS))
+                    put("truncated", truncated)
+                }
+            },
+        )
+    }
+
+    private fun selectedEnabled(skills: List<IndexedSkill>): List<IndexedSkill> = skills
+        .asSequence()
+        .filter(IndexedSkill::enabled)
+        .distinctBy { it.metadata.name }
+        .sortedBy { it.metadata.name }
+        .toList()
+
+    private fun extractInstructions(content: String): String {
+        val lines = content.split('\n')
+        if (lines.firstOrNull()?.removeSuffix("\r") != "---") return content.trim()
+        val end = (1 until lines.size).firstOrNull { lines[it].removeSuffix("\r") == "---" } ?: return content.trim()
+        return lines.drop(end + 1).joinToString("\n").trim()
+    }
+
+    private fun String.escapeXml(): String = buildString(length) {
+        for (character in this@escapeXml) {
+            append(
+                when (character) {
+                    '&' -> "&amp;"
+                    '<' -> "&lt;"
+                    '>' -> "&gt;"
+                    '"' -> "&quot;"
+                    '\'' -> "&apos;"
+                    else -> character.toString()
+                },
+            )
+        }
+    }
+}

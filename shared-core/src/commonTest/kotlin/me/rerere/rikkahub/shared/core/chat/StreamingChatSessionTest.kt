@@ -629,6 +629,42 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun oversizedToolCallBatchIsRejectedBeforeAnyToolExecutes() = runTest {
+        var handlerCalls = 0
+        var transportTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("read", "Read", "{\"type\":\"object\"}")) {
+                handlerCalls++
+                JsonObject(emptyMap())
+            }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("c", "a", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                transportTurns++
+                flow {
+                    repeat(33) { index ->
+                        emit(ChatStreamEvent.ToolCallDelta(index, "call-$index", "read", "{}"))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        val toolParts = session.snapshot.value.conversation.selectedMessages
+            .flatMap(ChatMessage::parts)
+            .filterIsInstance<ChatPart.Tool>()
+        assertEquals(0, handlerCalls)
+        assertEquals(1, transportTurns)
+        assertEquals(32, toolParts.size)
+        assertTrue(toolParts.all { it.approval == ToolApproval.DENIED && it.output == "{\"error\":\"tool_not_executed\"}" })
+        assertEquals("The tool call limit was reached.", session.snapshot.value.errorMessage)
+    }
+
+    @Test
     fun approvalRequiredToolPausesUntilApprovedThenRunsAndResumesTransport() = runTest {
         var handlerCalls = 0
         var automaticCalls = 0

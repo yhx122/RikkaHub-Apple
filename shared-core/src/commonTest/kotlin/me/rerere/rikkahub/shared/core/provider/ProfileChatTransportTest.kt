@@ -73,7 +73,8 @@ class ProfileChatTransportTest {
 
             assertEquals(2, requestBodies.size)
             assertFalse(requestBodies.first().contains("unique full instructions"))
-            assertTrue(requestBodies.last().contains("Use only the selected skill's unique full instructions."))
+            assertTrue(requestBodies.last().contains("use_skill"))
+            assertFalse(requestBodies.last().contains("Use only the selected skill's unique full instructions."))
         } finally {
             client.close()
         }
