@@ -1,10 +1,39 @@
 package me.rerere.rikkahub.ui.components.mcp
 
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigJsonDecoder
+import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class McpServerProfilesPanelStateTest {
+    @Test
+    fun convertsPromptTextBlocksIntoOrderedChatDraftAndSkipsNonTextBlocks() {
+        val result = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"text","text":"Summarize this"},{"type":"image","data":"ignored"}]}""").jsonObject,
+            Json.parseToJsonElement("""{"role":"assistant","content":"Include the key points."}""").jsonObject,
+        ))
+
+        assertEquals(
+            "[user]\nSummarize this\n\n[assistant]\nInclude the key points.",
+            mcpPromptDraftText(result),
+        )
+    }
+
+    @Test
+    fun rejectsPromptResultsWithoutTextAndBoundsInsertedDraftSize() {
+        val imageOnly = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"image","data":"ignored"}]}""").jsonObject,
+        ))
+        val longText = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":"abcdef"}""").jsonObject,
+        ))
+
+        assertEquals(null, mcpPromptDraftText(imageOnly))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(longText, maxCharacters = 5) }
+    }
+
     @Test
     fun reportsMissingImportedHeadersAndReadyCredentialStateWithoutExposingValues() {
         val server = AndroidMcpServerConfigJsonDecoder.decode(

@@ -23,13 +23,13 @@ import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.speech.assistantSpeechRateLabel
 import me.rerere.rikkahub.shared.core.speech.nextAssistantSpeechRate
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.AVFAudio.AVSpeechBoundary
+import kotlinx.cinterop.ObjCSignatureOverride
+import platform.AVFAudio.AVSpeechBoundaryImmediate
 import platform.AVFAudio.AVSpeechSynthesisVoice
 import platform.AVFAudio.AVSpeechSynthesizer
 import platform.AVFAudio.AVSpeechSynthesizerDelegateProtocol
 import platform.AVFAudio.AVSpeechUtterance
 import platform.AVFAudio.AVSpeechUtteranceDefaultSpeechRate
-import platform.AVFAudio.speakUtterance
 import platform.Foundation.NSUserDefaults
 import platform.darwin.NSObject
 
@@ -66,6 +66,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
     val speechId = remember(synthesizer) { platform.Foundation.NSUUID().UUIDString }
     val delegate = remember(synthesizer) {
         object : NSObject(), AVSpeechSynthesizerDelegateProtocol {
+            @ObjCSignatureOverride
             override fun speechSynthesizer(synthesizer: AVSpeechSynthesizer, didFinishSpeechUtterance: AVSpeechUtterance) {
                 if (activeSpeechId == speechId) {
                     speaking = false
@@ -74,6 +75,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
                 }
             }
 
+            @ObjCSignatureOverride
             override fun speechSynthesizer(synthesizer: AVSpeechSynthesizer, didCancelSpeechUtterance: AVSpeechUtterance) {
                 if (activeSpeechId == speechId) {
                     speaking = false
@@ -87,7 +89,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         synthesizer.delegate = delegate
         onDispose {
             if (activeSpeechId == speechId) {
-                synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.immediate)
+                synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
                 activeSpeechId = null
                 stopActiveSpeech = null
             }
@@ -129,7 +131,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
             enabled = text.isNotBlank(),
             onClick = {
                 if (speaking) {
-                    synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.immediate)
+                    synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
                     speaking = false
                     if (activeSpeechId == speechId) {
                         activeSpeechId = null
@@ -139,14 +141,14 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
                     failed = false
                     try {
                         stopActiveSpeech?.invoke()
-                        val utterance = AVSpeechUtterance(latestText)
+                        val utterance = AVSpeechUtterance(string = latestText)
                         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * speechRate
                         utterance.voice = selectedVoice
-                        synthesizer.speakUtterance(utterance)
+                        synthesizer.speak(utterance)
                         speaking = true
                         activeSpeechId = speechId
                         stopActiveSpeech = {
-                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.immediate)
+                            synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
                             speaking = false
                         }
                     } catch (_: Throwable) {

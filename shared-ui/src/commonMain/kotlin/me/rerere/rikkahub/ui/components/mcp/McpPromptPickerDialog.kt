@@ -1,0 +1,173 @@
+package me.rerere.rikkahub.ui.components.mcp
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
+import me.rerere.rikkahub.shared.core.tools.McpPromptArgument
+import me.rerere.rikkahub.shared.core.tools.McpRemotePrompt
+import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
+
+@Composable
+internal fun McpPromptPickerDialog(
+    server: AndroidMcpServerConfigRecord,
+    onListPrompts: suspend (AndroidMcpServerConfigRecord) -> List<McpRemotePrompt>,
+    onGetPrompt: suspend (AndroidMcpServerConfigRecord, String, JsonObject) -> McpRemotePromptResult,
+    onUseDraft: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var prompts by remember(server.id) { mutableStateOf<List<McpRemotePrompt>?>(null) }
+    var selected by remember(server.id) { mutableStateOf<McpRemotePrompt?>(null) }
+    var arguments by remember(server.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var draft by remember(server.id) { mutableStateOf<String?>(null) }
+    var error by remember(server.id) { mutableStateOf<String?>(null) }
+    var loading by remember(server.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(server.id) {
+        loading = true
+        error = null
+        try {
+            prompts = onListPrompts(server)
+            selected = prompts?.firstOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            error = failure.message?.take(180)?.let { "读取 prompts 失败：$it" } ?: "读取 prompts 失败，请检查连接和授权。"
+        } finally {
+            loading = false
+        }
+    }
+
+    val missingRequiredArgument = selected?.arguments.orEmpty().firstOrNull { argument ->
+        argument.required && arguments[argument.name].isNullOrBlank()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("MCP Prompts · ${server.name.ifBlank { server.id }}") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when {
+                    loading && prompts == null -> Text("正在读取服务器 prompts…")
+                    error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    prompts.isNullOrEmpty() -> Text("此服务器没有可用的 prompts。")
+                }
+                prompts?.forEach { prompt ->
+                    Card(
+                        onClick = {
+                            selected = prompt
+                            arguments = emptyMap()
+                            draft = null
+                            error = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = if (selected?.name == prompt.name) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(prompt.name, style = MaterialTheme.typography.titleSmall)
+                            if (prompt.description.isNotBlank()) Text(prompt.description, style = MaterialTheme.typography.bodySmall)
+                            if (selected?.name == prompt.name) Text("已选择", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                selected?.let { prompt ->
+                    if (prompt.arguments.isNotEmpty()) {
+                        Text("参数", style = MaterialTheme.typography.titleSmall)
+                        prompt.arguments.forEach { argument -> PromptArgumentField(argument, arguments) { value ->
+                            arguments = arguments + (argument.name to value)
+                            draft = null
+                            error = null
+                        } }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !loading && missingRequiredArgument == null, onClick = {
+                            loading = true
+                            draft = null
+                            error = null
+                            scope.launch {
+                                try {
+                                    val requestArguments = JsonObject(arguments.filterValues(String::isNotBlank).mapValues { JsonPrimitive(it.value) })
+                                    val result = onGetPrompt(server, prompt.name, requestArguments)
+                                    draft = try {
+                                        mcpPromptDraftText(result)
+                                    } catch (failure: IllegalArgumentException) {
+                                        error = failure.message ?: "Prompt 内容超出可插入范围。"
+                                        null
+                                    }
+                                    if (draft == null && error == null) error = "Prompt 没有可插入的文本内容。"
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    error = failure.message?.take(180)?.let { "获取 prompt 失败：$it" } ?: "获取 prompt 失败，请检查服务器连接。"
+                                } finally {
+                                    loading = false
+                                }
+                            }
+                        }) { Text(if (loading) "正在获取…" else "预览") }
+                        if (draft != null) Button(enabled = !loading, onClick = { onUseDraft(draft!!); onDismiss() }) { Text("插入聊天") }
+                    }
+                    missingRequiredArgument?.let { Text("请填写必填参数：${it.name}", color = MaterialTheme.colorScheme.error) }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                draft?.let { preview ->
+                    Text("预览", style = MaterialTheme.typography.titleSmall)
+                    Card(Modifier.fillMaxWidth()) {
+                        Text(preview, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun PromptArgumentField(
+    argument: McpPromptArgument,
+    values: Map<String, String>,
+    onChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = values[argument.name].orEmpty(),
+        onValueChange = onChange,
+        label = { Text(if (argument.required) "${argument.name} *" else argument.name) },
+        supportingText = { if (argument.description.isNotBlank()) Text(argument.description) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

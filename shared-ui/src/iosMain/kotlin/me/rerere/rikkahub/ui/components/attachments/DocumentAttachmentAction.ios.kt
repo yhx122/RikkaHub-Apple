@@ -47,9 +47,9 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
                 presenter.presentViewController(SingleDocumentPreviewController(safeUrl), animated = true, completion = null)
             } else {
                 val activity = UIActivityViewController(activityItems = listOf(safeUrl), applicationActivities = null)
-                activity.popoverPresentationController?.let { popover ->
-                    popover.sourceView = presenter.view
-                    popover.sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
+                activity.popoverPresentationController?.apply {
+                    sourceView = presenter.view
+                    sourceRect = CGRectMake(0.0, 0.0, 1.0, 1.0)
                 }
                 presenter.presentViewController(activity, animated = true, completion = null)
             }

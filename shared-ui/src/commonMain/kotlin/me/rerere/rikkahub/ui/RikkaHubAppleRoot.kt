@@ -632,6 +632,11 @@ fun RikkaHubAppleRoot(
                                     McpProfileConnectionTestResult.Failed
                                 }
                             },
+                            onListPrompts = { server -> mcpBoundary.listPrompts(server.id) },
+                            onGetPrompt = { server, promptName, arguments ->
+                                mcpBoundary.getPrompt(server.id, promptName, arguments)
+                            },
+                            onPromptSelected = { draft -> updateDraft(library.activeId, draft) },
                             modifier = Modifier.weight(1f),
                         )
                     }

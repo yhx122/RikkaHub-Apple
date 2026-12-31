@@ -37,6 +37,8 @@ import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalog
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.migration.validateMcpServerProfile
 import me.rerere.rikkahub.shared.core.tools.McpHttpTransport
+import me.rerere.rikkahub.shared.core.tools.McpRemotePrompt
+import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
 import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.JsonObject
@@ -54,6 +56,9 @@ fun McpServerProfilesPanel(
     onSave: (AndroidMcpServerConfigRecord) -> Boolean,
     onRemove: (String) -> Boolean,
     onTestConnection: suspend (AndroidMcpServerConfigRecord) -> McpProfileConnectionTestResult,
+    onListPrompts: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemotePrompt>)? = null,
+    onGetPrompt: (suspend (AndroidMcpServerConfigRecord, String, JsonObject) -> McpRemotePromptResult)? = null,
+    onPromptSelected: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -72,6 +77,7 @@ fun McpServerProfilesPanel(
     var credentialsRevision by remember { mutableStateOf(0) }
     var testingServerId by remember { mutableStateOf<String?>(null) }
     var connectionResults by remember { mutableStateOf<Map<String, McpProfileConnectionTestResult>>(emptyMap()) }
+    var promptServer by remember { mutableStateOf<AndroidMcpServerConfigRecord?>(null) }
     val scope = rememberCoroutineScope()
     val editing = catalog.servers.firstOrNull { it.id == editingId }
 
@@ -175,6 +181,9 @@ fun McpServerProfilesPanel(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onListPrompts != null && onGetPrompt != null && onPromptSelected != null) {
+                            TextButton(enabled = !saving && testingServerId == null, onClick = { promptServer = server }) { Text("Prompts") }
+                        }
                         TextButton(enabled = !saving, onClick = { begin(server) }) { Text("编辑") }
                         TextButton(enabled = !saving, onClick = { deleting = server; deleteError = null }) { Text("删除") }
                     }
@@ -325,6 +334,23 @@ fun McpServerProfilesPanel(
             },
             dismissButton = { TextButton(enabled = !saving, onClick = { deleting = null }) { Text("取消") } },
         )
+    }
+
+    promptServer?.let { server ->
+        val listPrompts = onListPrompts
+        val getPrompt = onGetPrompt
+        val usePrompt = onPromptSelected
+        if (listPrompts != null && getPrompt != null && usePrompt != null) {
+            McpPromptPickerDialog(
+                server = server,
+                onListPrompts = listPrompts,
+                onGetPrompt = getPrompt,
+                onUseDraft = usePrompt,
+                onDismiss = { promptServer = null },
+            )
+        } else {
+            promptServer = null
+        }
     }
 }
 

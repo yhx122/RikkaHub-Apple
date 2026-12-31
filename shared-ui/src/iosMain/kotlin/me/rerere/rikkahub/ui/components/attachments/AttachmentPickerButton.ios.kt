@@ -3,11 +3,9 @@
 package me.rerere.rikkahub.ui.components.attachments
 
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -24,6 +22,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -57,6 +57,8 @@ import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
+import platform.UIKit.UIImagePickerControllerOriginalImage
+import platform.UIKit.UIImagePickerControllerSourceType
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
@@ -95,9 +97,7 @@ actual fun AttachmentPickerButton(
                 onClick = {
                     showPickerOptions = false
                     scope.launch {
-                        // UIImagePickerControllerSourceTypeCamera is not exported by the current
-                        // Kotlin/Native SDK; the Objective-C NS_ENUM camera value is 1.
-                        val cameraSourceType = 1L
+                        val cameraSourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
                         if (!UIImagePickerController.isSourceTypeAvailable(cameraSourceType)) {
                             pickerAnnouncement = "此设备没有可用相机。"
                             errorCallback(pickerAnnouncement)
@@ -302,11 +302,11 @@ private class CameraPickerDelegate(
 ) : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
     override fun imagePickerController(
         picker: UIImagePickerController,
-        didFinishPickingImage: UIImage?,
-        editingInfo: Map<Any?, *>?,
+        didFinishPickingMediaWithInfo: Map<Any?, *>,
     ) {
         picker.dismissViewControllerAnimated(true, completion = null)
-        didFinishPickingImage?.let(onPicked)
+        val image = didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage] as? UIImage
+        image?.let(onPicked)
         clear()
     }
 
