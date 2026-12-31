@@ -530,7 +530,9 @@ fun RikkaHubAppleRoot(
             val next = current.update(conversation.copy(draftText = text))
             library = next
             scope.launch {
-                writer.withLock { persistenceFailed = !persist(next) }
+                // Persist the newest library snapshot after acquiring the writer. Capturing `next`
+                // here lets a queued draft write overwrite messages or metadata saved meanwhile.
+                writer.withLock { persistenceFailed = !persist(library) }
             }
         }
     }
