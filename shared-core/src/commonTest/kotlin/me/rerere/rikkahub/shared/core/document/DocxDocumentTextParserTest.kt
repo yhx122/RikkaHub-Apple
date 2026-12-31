@@ -57,10 +57,23 @@ class DocxDocumentTextParserTest {
         assertTrue("deleted text" !in prompt)
     }
 
-    private fun docx(extraPath: String? = null, validContentTypes: Boolean = true): ByteArray {
+    @Test
+    fun providerPromptClearlyMarksStructuredDocumentContextTruncation() {
+        val archive = docx(additionalText = "x".repeat(StructuredDocumentTextImporter.DEFAULT_MAX_OUTPUT_CHARACTERS + 1))
+        val prompt = resolveDocumentPrompt(
+            ChatPart.Document("file:///private/report.docx", "report.docx", StructuredDocumentFormat.DOCX.mediaType),
+            LocalDocumentResolver { _, mediaType -> ResolvedDocumentPayload(archive, mediaType!!) },
+        )
+
+        assertTrue("[Document text truncated at the supported context limit; remaining content was not included.]" in prompt)
+        val includedTextLength = Regex("x+").findAll(prompt).maxOfOrNull { it.value.length } ?: 0
+        assertTrue(includedTextLength in 199_000 until StructuredDocumentTextImporter.DEFAULT_MAX_OUTPUT_CHARACTERS)
+    }
+
+    private fun docx(extraPath: String? = null, validContentTypes: Boolean = true, additionalText: String = ""): ByteArray {
         val contentType = if (validContentTypes) MAIN_CONTENT_TYPE else "application/zip"
         val contentTypes = """<?xml version="1.0"?><Types><Override PartName="/word/document.xml" ContentType="$contentType"/></Types>"""
-        val document = """<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First &amp; second</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>column</w:t></w:r></w:p><w:p><w:r><w:t>continued</w:t><w:br/><w:t>resumed</w:t></w:r></w:p><w:p><w:r><w:delText>deleted text</w:delText><w:t>Final paragraph</w:t></w:r></w:p></w:body></w:document>"""
+        val document = """<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First &amp; second</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>column</w:t></w:r></w:p><w:p><w:r><w:t>continued</w:t><w:br/><w:t>resumed</w:t></w:r></w:p><w:p><w:r><w:delText>deleted text</w:delText><w:t>Final paragraph</w:t></w:r></w:p><w:p><w:r><w:t>$additionalText</w:t></w:r></w:p></w:body></w:document>"""
         val files = mutableListOf(
             "[Content_Types].xml" to contentTypes,
             "word/document.xml" to document,

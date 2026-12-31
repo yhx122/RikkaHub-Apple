@@ -24,6 +24,36 @@ import kotlin.test.assertIs
 
 class SearchFunctionToolsTest {
     @Test
+    fun preferredConfiguredProviderWinsAndMissingPreferenceUsesConfiguredFallback() {
+        val exa = listOf("exa-tool")
+        val brave = listOf("brave-tool")
+        assertEquals(
+            brave,
+            SearchFunctionTools.preferredConfiguredProviderTools(
+                "brave",
+                Triple("exa", true, exa),
+                Triple("brave", true, brave),
+            ),
+        )
+        assertEquals(
+            exa,
+            SearchFunctionTools.preferredConfiguredProviderTools(
+                "searxng",
+                Triple("exa", true, exa),
+                Triple("brave", false, brave),
+            ),
+        )
+        assertEquals(
+            emptyList(),
+            SearchFunctionTools.preferredConfiguredProviderTools(
+                "brave",
+                Triple("exa", false, exa),
+                Triple("brave", false, brave),
+            ),
+        )
+    }
+
+    @Test
     fun configuredKimiProviderCanBeSelectedAndExecutedByChatToolRegistry() = runTest {
         val client = HttpClient(MockEngine { request ->
             assertEquals("/v1/tools/search_pro", request.url.encodedPath)

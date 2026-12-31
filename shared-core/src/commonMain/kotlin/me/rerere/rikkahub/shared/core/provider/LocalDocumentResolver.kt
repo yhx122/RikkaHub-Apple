@@ -32,13 +32,17 @@ internal fun resolveDocumentPrompt(part: ChatPart.Document, resolver: LocalDocum
     val structuredFormat = StructuredDocumentFormat.entries.firstOrNull {
         it.mediaType.equals(cleanMediaType, ignoreCase = true)
     }
+    var truncated = false
     val text = if (structuredFormat != null) {
         when (
             val imported = StructuredDocumentTextImporter(
                 STRUCTURED_ATTACHMENT_PARSERS,
             ).importDocument(part.fileName, mediaType, resolved.bytes)
         ) {
-            is DocumentTextParseResult.Parsed -> imported.document.text
+            is DocumentTextParseResult.Parsed -> {
+                truncated = imported.document.truncated
+                imported.document.text
+            }
             is DocumentTextParseResult.Rejected -> when (imported.reason) {
                 DocumentTextParseResult.Reason.UNSUPPORTED_FORMAT,
                 DocumentTextParseResult.Reason.PARSER_UNAVAILABLE ->
@@ -69,6 +73,9 @@ internal fun resolveDocumentPrompt(part: ChatPart.Document, resolver: LocalDocum
         append(part.fileName.replace('\n', ' ').replace('\r', ' '))
         append("\n--- document text ---\n")
         append(text)
+        if (truncated) {
+            append("\n[Document text truncated at the supported context limit; remaining content was not included.]")
+        }
         append("\n--- end document ---")
     }
 }

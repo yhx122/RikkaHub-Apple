@@ -24,6 +24,13 @@ object SearchFunctionTools {
     fun <T> firstConfiguredProviderTools(vararg candidates: Pair<Boolean, List<T>>): List<T> =
         candidates.firstOrNull { (configured, _) -> configured }?.second.orEmpty()
 
+    /** Uses an explicit service choice when it is configured; otherwise keeps ordered fallback. */
+    fun <T> preferredConfiguredProviderTools(
+        preferredId: String?,
+        vararg candidates: Triple<String, Boolean, List<T>>,
+    ): List<T> = candidates.firstOrNull { (id, configured, _) -> id == preferredId && configured }?.third
+        ?: firstConfiguredProviderTools(*candidates.map { it.second to it.third }.toTypedArray())
+
     /** Keeps advertised definitions and the executable allowlist aligned with assistant settings. */
     fun createWhenAvailable(
         provider: SearchProviderBoundary,

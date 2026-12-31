@@ -256,3 +256,9 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Shared JVM suite: **435/435 passed**, 0 failures/errors, after integrating OAuth refresh, model discovery, MCP, favorite undo, Skills, and keyboard helper tests.
 - `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL** after adding missing Compose `KeyEvent.key` / `type` imports for Cmd/Ctrl shortcuts. This is Android shared Compose compilation only.
 - No current-source iOS Simulator test, Kotlin/Native Framework, or Xcode Release validation has completed. Run #53 was a runner capacity failure on older SHA `ee35517`; one current-tip free ARM64 validation workflow remains necessary. Current workflow deliberately produces no IPA.
+
+### Apple workflow #58 failure — 2026-12-31
+
+- Run #58 ([Actions](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52974213676)) used `macos-26` ARM64 on SHA `686ec94`. Shared-core iOS Simulator tests passed. `:shared-ui:compileKotlinIosSimulatorArm64` then failed before UI tests, Framework, and Xcode Release.
+- First source errors: `MediaAttachmentAction.ios.kt` interpolated `$label附件` as an unresolved `label附件`; `AssistantMessageSpeechAction.ios.kt` used an unqualified AVSpeechBoundary value. Both fixes are in the current unpushed batch. This was a code failure, not runner capacity.
+- Current local validation is shared JVM **471/471**, Android shared UI `:shared-ui:compileAndroidMain` **BUILD SUCCESSFUL**. It does not establish Apple Native or simulator success. Schedule one workflow for the latest pushed SHA after integration; no IPA is produced.

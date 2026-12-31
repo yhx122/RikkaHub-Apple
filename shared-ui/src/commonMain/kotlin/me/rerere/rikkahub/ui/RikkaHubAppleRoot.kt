@@ -21,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -237,6 +238,9 @@ fun RikkaHubAppleRoot(
         )
     }
     var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
+    var preferredSearchProviderId by remember(credentialVault) {
+        mutableStateOf(credentialVault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
+    }
     val exaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(EXA_CREDENTIAL_ID, EXA_API_KEY_CREDENTIAL).isNullOrBlank()
     }
@@ -271,13 +275,14 @@ fun RikkaHubAppleRoot(
             },
         )
     }
-    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, kimiTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, kimiKeyConfigured, searxConfigured) {
-        SearchFunctionTools.firstConfiguredProviderTools(
-            exaKeyConfigured to exaTools,
-            braveKeyConfigured to braveTools,
-            tavilyKeyConfigured to tavilyTools,
-            kimiKeyConfigured to kimiTools,
-            searxConfigured to searxTools,
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, kimiTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, kimiKeyConfigured, searxConfigured, preferredSearchProviderId) {
+        SearchFunctionTools.preferredConfiguredProviderTools(
+            preferredSearchProviderId,
+            Triple("exa", exaKeyConfigured, exaTools),
+            Triple("brave", braveKeyConfigured, braveTools),
+            Triple("tavily", tavilyKeyConfigured, tavilyTools),
+            Triple("kimi", kimiKeyConfigured, kimiTools),
+            Triple("searxng", searxConfigured, searxTools),
         )
     }
     val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
@@ -855,7 +860,7 @@ fun RikkaHubAppleRoot(
                                 latexEnabled = latexRendering.enabled,
                                 onLatexToggle = latexRendering.onEnabledChange,
                             )
-                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
+                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
                     }
@@ -870,7 +875,7 @@ fun RikkaHubAppleRoot(
                         }
                         if (providerPanelOpen) {
                             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ })
+                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
@@ -920,6 +925,7 @@ private fun ProviderPanel(
     onSelect: (String?) -> Boolean,
     onSaved: (ProviderProfileCatalog) -> Unit,
     onSearchCredentialChanged: () -> Unit,
+    onSearchProviderSelected: (String?) -> Unit,
 ) {
     val selected = catalog.profiles.firstOrNull { it.id == activeId }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -950,6 +956,9 @@ private fun ProviderPanel(
     var braveApiKey by remember(vault) { mutableStateOf("") }
     var tavilyApiKey by remember(vault) { mutableStateOf("") }
     var kimiApiKey by remember(vault) { mutableStateOf("") }
+    var preferredSearchProvider by remember(vault) {
+        mutableStateOf(vault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
+    }
     var searxUrlDraft by remember(vault) { mutableStateOf(vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_URL_CREDENTIAL).orEmpty()) }
     var searxUsernameDraft by remember(vault) { mutableStateOf(vault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_USERNAME_CREDENTIAL).orEmpty()) }
     var searxPasswordDraft by remember(vault) { mutableStateOf("") }
@@ -1384,6 +1393,39 @@ private fun ProviderPanel(
         }
     }
     CardGroup(title = { Text("网页搜索") }) {
+        formItem(headlineContent = { Text("搜索服务优先项") }) {
+            Column {
+                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、Kimi、SearXNG 顺序选择。")
+                val configuredProviders = listOfNotNull(
+                    "exa".takeIf { exaKeyConfigured }?.let { it to "Exa" },
+                    "brave".takeIf { braveKeyConfigured }?.let { it to "Brave Search" },
+                    "tavily".takeIf { tavilyKeyConfigured }?.let { it to "Tavily" },
+                    "kimi".takeIf { kimiKeyConfigured }?.let { it to "Kimi Search" },
+                    "searxng".takeIf { searxConfigured }?.let { it to "SearXNG" },
+                )
+                (listOf(null to "自动") + configuredProviders).forEach { (id, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = preferredSearchProvider == id,
+                            enabled = interactionEnabled,
+                            onClick = {
+                                val saved = if (id == null) {
+                                    vault.removeSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY) ||
+                                        vault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY) == null
+                                } else {
+                                    vault.setSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY, id)
+                                }
+                                if (saved) {
+                                    preferredSearchProvider = id
+                                    onSearchProviderSelected(id)
+                                }
+                            },
+                        )
+                        Text(label)
+                    }
+                }
+            }
+        }
         formItem(headlineContent = { Text("Exa API Key") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("密钥仅保存在 Apple Keychain，用于助手启用网页搜索后的 search_web 和 scrape_web 工具。")
@@ -1623,6 +1665,8 @@ private const val TAVILY_CREDENTIAL_ID = "tavily"
 private const val TAVILY_API_KEY_CREDENTIAL = "apiKey"
 private const val KIMI_CREDENTIAL_ID = "kimi-search"
 private const val KIMI_API_KEY_CREDENTIAL = "apiKey"
+private const val SEARCH_PREFERENCE_CREDENTIAL_ID = "search-settings"
+private const val SEARCH_PREFERENCE_CREDENTIAL_KEY = "preferredProvider"
 private const val SEARXNG_CREDENTIAL_ID = "searxng-search"
 private const val SEARXNG_URL_CREDENTIAL = "url"
 private const val SEARXNG_USERNAME_CREDENTIAL = "username"

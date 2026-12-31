@@ -52,6 +52,13 @@ class SkillFrontmatterTest {
         assertInvalid("# no frontmatter\nname: ignored\ndescription: ignored", SkillValidationError.MissingName)
     }
 
+    @Test
+    fun rejectsSkillDocumentsLargerThanThePlatformImportLimit() {
+        val content = "---\nname: bounded\ndescription: valid\n---\n" +
+            "x".repeat(SkillValidator.MAX_CONTENT_BYTES)
+        assertInvalid(content, SkillValidationError.ContentTooLarge)
+    }
+
     private fun assertInvalid(content: String, expected: SkillValidationError) {
         val result = assertIs<SkillValidationResult.Invalid>(SkillValidator.validate(content))
         assertEquals(expected, result.error)

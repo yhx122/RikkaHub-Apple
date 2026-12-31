@@ -153,6 +153,7 @@ object SkillFrontmatterParser {
 }
 
 enum class SkillValidationError {
+    ContentTooLarge,
     MissingName,
     NameHasSurroundingWhitespace,
     NameTooLong,
@@ -169,8 +170,13 @@ sealed interface SkillValidationResult {
 
 object SkillValidator {
     const val MAX_NAME_LENGTH = 64
+    /** Matches the bound enforced by the Android and iOS document pickers. */
+    const val MAX_CONTENT_BYTES = 1024 * 1024
 
     fun validate(content: String): SkillValidationResult {
+        if (content.encodeToByteArray().size > MAX_CONTENT_BYTES) {
+            return SkillValidationResult.Invalid(SkillValidationError.ContentTooLarge)
+        }
         val fields = when (val parsed = SkillFrontmatterParser.parse(content)) {
             is SkillFrontmatterParseResult.Valid -> parsed.fields
             SkillFrontmatterParseResult.MissingOrMalformed ->

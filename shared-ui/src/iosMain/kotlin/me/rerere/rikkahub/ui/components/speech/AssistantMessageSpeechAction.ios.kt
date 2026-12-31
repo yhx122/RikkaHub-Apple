@@ -42,7 +42,8 @@ private var stopActiveSpeech: (() -> Unit)? = null
 @OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
-    val latestText by rememberUpdatedState(text)
+    val latestText by rememberUpdatedState(assistantSpeechText(text))
+    val speechText = assistantSpeechText(text)
     var speaking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var speechRate by remember { mutableFloatStateOf(1f) }
@@ -89,7 +90,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         synthesizer.delegate = delegate
         onDispose {
             if (activeSpeechId == speechId) {
-                synthesizer.stopSpeakingAtBoundary(AVSpeechBoundaryImmediate)
+                synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.AVSpeechBoundaryImmediate)
                 activeSpeechId = null
                 stopActiveSpeech = null
             }
@@ -128,7 +129,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
             }
         }
         TextButton(
-            enabled = text.isNotBlank(),
+            enabled = speechText.isNotBlank(),
             onClick = {
                 if (speaking) {
                     synthesizer.stopSpeakingAtBoundary(AVSpeechBoundary.AVSpeechBoundaryImmediate)

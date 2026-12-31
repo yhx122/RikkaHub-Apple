@@ -63,7 +63,7 @@ actual fun MediaAttachmentAction(uri: String, mimeType: String?, isVideo: Boolea
     }, modifier = modifier.semantics { contentDescription = "播放${label}附件" }) { Text("播放${label}") }
     if (failed) AlertDialog(
         onDismissRequest = { failed = false },
-        title = { Text("无法播放$label附件") },
+        title = { Text("无法播放${label}附件") },
         text = { Text("附件不是可播放的普通文件、格式不匹配，或播放器无法启动。") },
         confirmButton = { TextButton(onClick = { failed = false }) { Text("关闭") } },
     )

@@ -1,5 +1,8 @@
 package me.rerere.rikkahub.ui.components.speech
 
+fun mergeSpeechTranscript(baseText: String, transcript: String): String =
+    baseText + if (transcript.isBlank()) "" else if (baseText.isBlank()) transcript else " $transcript"
+
 enum class SpeechCapturePhase { Idle, RequestingPermission, Listening, Failed }
 
 data class SpeechDraftState(

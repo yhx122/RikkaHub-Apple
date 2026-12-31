@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRawPayload
@@ -16,6 +18,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
+import me.rerere.rikkahub.shared.core.chat.ChatUsage
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.shared.core.chat.ToolApproval
@@ -139,7 +142,24 @@ private fun JsonObject.toChatMessage(defaultCreatedAt: Long): ChatMessage {
         role = role,
         parts = typedParts,
         createdAtEpochMillis = defaultCreatedAt,
+        providerId = this["providerId"].stringValue(),
+        modelId = this["modelId"].stringValue(),
+        modelNameSnapshot = (this["modelSnapshot"] as? JsonObject)?.get("displayName").stringValue(),
         toolCallId = this["toolCallId"].stringValue(),
+        usage = (this["usage"] as? JsonObject)?.toChatUsage(),
+        generationTimeMillis = this["generationTimeMs"].longValue(),
+        isContextCheckpoint = this["isContextCheckpoint"].booleanValue() == true,
+    )
+}
+
+private fun JsonObject.toChatUsage(): ChatUsage {
+    val promptTokens = this["promptTokens"].intValue() ?: 0
+    val completionTokens = this["completionTokens"].intValue() ?: 0
+    return ChatUsage(
+        promptTokens = promptTokens,
+        completionTokens = completionTokens,
+        cachedTokens = this["cachedTokens"].intValue() ?: 0,
+        totalTokens = this["totalTokens"].intValue() ?: promptTokens + completionTokens,
     )
 }
 
@@ -175,3 +195,6 @@ private fun JsonElement?.toChatPart(): ChatPart? {
 }
 
 private fun JsonElement?.stringValue(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+private fun JsonElement?.intValue(): Int? = (this as? JsonPrimitive)?.intOrNull
+private fun JsonElement?.longValue(): Long? = (this as? JsonPrimitive)?.longOrNull
+private fun JsonElement?.booleanValue(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull

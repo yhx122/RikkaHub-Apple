@@ -14,7 +14,8 @@ sourceSets {
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/chat',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/provider',
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/mcp',
-                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/tools'
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/tools',
+                '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/speech'
         // Transport tests supply a Ktor MockEngine instead of the Darwin/OkHttp factory.
         exclude '**/PlatformChatHttpClient.kt', '**/AttachmentPickerButton.kt', '**/DocumentAttachmentAction.kt', '**/StagedAttachmentLifecycle.kt', '**/MediaAttachmentAction.kt', '**/ChatImagePreview.kt', '**/LocalImageOcrAction.kt',
                 '**/ChatCodeTextStyle.kt', '**/PlatformLocalImageResolver.kt',
@@ -26,6 +27,7 @@ sourceSets {
                 '**/FunctionToolApprovalCard.kt', '**/MessageBranchControls.kt',
                 '**/ProviderModelDiscoveryPanel.kt', '**/PlatformMessageShare.kt',
                 '**/McpServerProfilesPanel.kt', '**/McpResourceBrowserDialog.kt', '**/McpPromptPickerDialog.kt', '**/PlatformMcpServerCatalogStore.kt'
+        exclude '**/AssistantMessageSpeechAction.kt', '**/SpeechInputButton.kt'
     }
     test.kotlin.srcDirs '../../shared-core/src/commonTest/kotlin',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/richtext',
@@ -35,7 +37,8 @@ sourceSets {
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/chat',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/provider',
             '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/mcp',
-            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/tools'
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/tools',
+            '../../shared-ui/src/commonTest/kotlin/me/rerere/rikkahub/ui/components/speech'
     test.kotlin.exclude '**/ChatImagePreviewTest.kt', '**/ChatCodeTextStyleTest.kt'
 }
 

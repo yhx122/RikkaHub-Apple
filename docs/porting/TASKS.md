@@ -2,10 +2,10 @@
 
 ## 最新验证增量（2026-12-29）
 
-- 当前共享 JVM harness **461/461**，`:shared-core:testAndroidHostTest` **275/275**，`:shared-ui:compileAndroidMain` 通过。最新本地 Android host/Compose 编译不能替代 Apple 验证；Kotlin/Native、iOS Simulator tests、Framework 与 Xcode Release 仍以 ARM64 CI 结果为准，CI 不创建 IPA。
-- EPUB、DOCX、PPTX 有界文本提取已接入 Provider 文档附件上下文；MCP Resources 与资源模板列表/URI 读取已接入配置页；SearXNG 自托管搜索已接入 Provider 设置与搜索工具。#57 报出的 iOS 原生编译错误已逐项修复；#58 针对 `686ec94` 已排队验证，不包含后续提交。
+- 当前共享 JVM harness **471/471**，`:shared-core:testAndroidHostTest` **275/275**，`:shared-ui:compileAndroidMain` 通过。Android host/Compose 编译不能替代 Apple 验证；Kotlin/Native、iOS Simulator tests、Framework 与 Xcode Release 仍以 ARM64 CI 结果为准，CI 不创建 IPA。
+- EPUB、DOCX、PPTX 有界文本提取接入 Provider 文档上下文并显式标记截断；MCP Resources/模板可分页浏览和读取；SearXNG 与搜索服务优先选择可在设置中配置。消息导入投影保留模型名/usage 等元数据，Skills 文件有 common 1 MiB 约束，TTS 朗读跳过 Markdown 代码、公式和图片并保留链接标签。#58 真实失败为两处 iOS Kotlin/Native 源码错误，已在当前未推送批修复。
 - 已集成消息节点 fork、快照收藏列表/定位/撤销、复制反馈、Details 多段解析、流式 display math、iOS Speech input、外接键盘发送/新建会话/历史搜索、附件/图像 VoiceOver、OAuth refresh/retry、MCP tools pagination/prompts、已安装 Skill 选择与严格 prompt 注入。详见 `FEATURES.md` 的状态边界。
-- 下一步：推送 DOCX/PPTX 附件集成批；等待 #58 后对该批精确 SHA 安排一次免费 ARM64 workflow；随后修复 CI 首个真实错误并继续完整移植。最终 Release IPA 仅在产品交付条件满足后生成。
+- 下一步：提交并推送当前稳定批，核对远端 SHA 后为它安排一次免费 ARM64 workflow；#58 旧 SHA 不覆盖本批。最终 Release IPA 仅在产品交付条件满足后生成。
 
 此表用于跟踪正式移植，不改变已批准的完整功能范围。阶段节点用于降低风险和尽早获得真实可用能力；不是单独 Lite/MVP 发布计划。
 

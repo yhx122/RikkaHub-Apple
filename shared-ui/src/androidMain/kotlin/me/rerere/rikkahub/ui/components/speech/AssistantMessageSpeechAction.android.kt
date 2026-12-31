@@ -31,7 +31,8 @@ private var stopActiveSpeech: (() -> Unit)? = null
 @Composable
 actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
     val context = LocalContext.current
-    val latestText by rememberUpdatedState(text)
+    val latestText by rememberUpdatedState(assistantSpeechText(text))
+    val speechText = assistantSpeechText(text)
     var ready by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -81,7 +82,7 @@ actual fun AssistantMessageSpeechAction(text: String, modifier: Modifier) {
         Text(assistantSpeechRateLabel(speechRate), modifier = Modifier.semantics { contentDescription = assistantSpeechRateLabel(speechRate) })
         TextButton(enabled = speechRate < 1.5f, onClick = { speechRate = nextAssistantSpeechRate(speechRate, 1) }, modifier = Modifier.semantics { contentDescription = "加快朗读速度" }) { Text("+") }
         TextButton(
-            enabled = text.isNotBlank() && (ready || speaking || failed),
+            enabled = speechText.isNotBlank() && (ready || speaking || failed),
             onClick = {
                 if (speaking) {
                     engine.stop()

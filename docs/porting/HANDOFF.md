@@ -2,9 +2,9 @@
 
 ## 当前冲刺交接（2026-12-31）
 
-- 已提交/推送 `686ec94`（MCP Resources、EPUB、SearXNG 和 #57 iOS Native 源码修复）及 `ff81e5b`（DOCX/PPTX 附件解析）。当前工作区另有未提交 MCP 资源模板分页、URI 编辑和读取 UI/协议集成。共享 JVM harness **461/461**、Android host suite **275/275**、`:shared-ui:compileAndroidMain` 通过。Apple 验证仍待 ARM64 CI。
-- GitHub Actions #57 在 `macos-26` ARM64 上因 `:shared-ui:compileKotlinIosSimulatorArm64` 的 Kotlin/Native 源码错误失败，不是 Runner 容量问题；Document/Media/Share/Skill picker/Speech 调用已修正。#58 已针对 `686ec94` 以 `macos-26` 排队；该 run 不包含后续 DOCX/PPTX。
-- 下一步：确认当前批 `git diff --check`、提交并正常推送；等待 #58 结果后对本批精确 SHA 安排一次 Apple ARM64 workflow，不生成 IPA。
+- 已提交/推送 `686ec94`（MCP Resources、EPUB、SearXNG）、`ff81e5b`（DOCX/PPTX）及 `05a39ae`（MCP resource templates）。本地新批包含搜索服务优先项、Android 导入消息元数据投影、SKILL.md 1 MiB 上限、附件截断提示和 Markdown TTS 清理，并修复 #58 两处 iOS Native 源码错误。共享 JVM harness **471/471**、`:shared-ui:compileAndroidMain` 通过；Apple 验证仍待 ARM64 CI。
+- GitHub Actions #58 在 `macos-26` ARM64 Runner 上运行，Simulator core test 成功；UI simulator 阶段因 Kotlin/Native 编译失败。错误为 Media 附件 `$label附件` 插值和 AVSpeechBoundary 未限定枚举；Runner 容量不是原因。当前源码已修复，#58 的旧 SHA 不含修复。
+- 下一步：提交并正常推送该批，核对 `origin/main` SHA，然后对最新 SHA 只启动一次 `macos-26` workflow；不生成 IPA。
 
 ## 2026-12-29 最新集成状态
 

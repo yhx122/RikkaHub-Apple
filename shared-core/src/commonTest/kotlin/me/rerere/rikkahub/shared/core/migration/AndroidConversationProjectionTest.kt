@@ -15,13 +15,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatUsage
 
 class AndroidConversationProjectionTest {
     @Test
     fun snapshotReloadThenExporterKeepsUnknownAndroidRowNodeMessageAndPartFields() = runTest {
         val sourceUrl = "file:///android/files/upload/photo.png"
         val localUrl = "file:///apple/capsule/photo"
-        val rawMessages = """[{"id":"$messageId","role":"assistant","parts":[{"type":"image","url":"$sourceUrl","mime":"image/png","futurePart":{"keep":true}},{"type":"search","futureSearch":{"raw":7}}],"futureMessage":{"keep":true}}]"""
+        val rawMessages = """[{"id":"$messageId","role":"assistant","modelId":"model-1","modelSnapshot":{"modelId":"model-1","displayName":"Original Model"},"usage":{"promptTokens":12,"completionTokens":8,"cachedTokens":3,"totalTokens":20},"generationTimeMs":450,"isContextCheckpoint":true,"parts":[{"type":"image","url":"$sourceUrl","mime":"image/png","futurePart":{"keep":true}},{"type":"search","futureSearch":{"raw":7}}],"futureMessage":{"keep":true}}]"""
         val manifest = buildJsonObject {
             put("format", OriginalConversationCapsuleImporter.FORMAT)
             put("version", OriginalConversationCapsuleImporter.VERSION)
@@ -81,6 +82,12 @@ class AndroidConversationProjectionTest {
 
         val projection = imported.toChatConversation()
         assertEquals(1, projection.nodes.single().alternatives.size)
+        val projectedMessage = projection.nodes.single().alternatives.single()
+        assertEquals("model-1", projectedMessage.modelId)
+        assertEquals("Original Model", projectedMessage.modelNameSnapshot)
+        assertEquals(ChatUsage(12, 8, 3, 20), projectedMessage.usage)
+        assertEquals(450, projectedMessage.generationTimeMillis)
+        assertEquals(true, projectedMessage.isContextCheckpoint)
         assertEquals(true, projection.nodes.single().isFavorite)
         assertNotNull(projection.androidRawPayload)
         val reloaded = Json.decodeFromString<ChatConversation>(Json.encodeToString(projection))
