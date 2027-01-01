@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import me.rerere.rikkahub.shared.core.tools.McpRemoteResource
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceTemplate
 import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
+import me.rerere.rikkahub.shared.core.tools.McpAuthorizationChallengeRegistry
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.launch
@@ -83,6 +85,7 @@ fun McpServerProfilesPanel(
     var credentialsRevision by remember { mutableStateOf(0) }
     var testingServerId by remember { mutableStateOf<String?>(null) }
     var connectionResults by remember { mutableStateOf<Map<String, McpProfileConnectionTestResult>>(emptyMap()) }
+    val authorizationChallenges by McpAuthorizationChallengeRegistry.challenges.collectAsState()
     var promptServer by remember { mutableStateOf<AndroidMcpServerConfigRecord?>(null) }
     var resourceServer by remember { mutableStateOf<AndroidMcpServerConfigRecord?>(null) }
     val scope = rememberCoroutineScope()
@@ -134,9 +137,30 @@ fun McpServerProfilesPanel(
                                 else MaterialTheme.colorScheme.error,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
+                        ((result as? McpProfileConnectionTestResult.AuthenticationChallenge)?.authorizationHints
+                            ?: authorizationChallenges[server.id].takeIf {
+                                result == McpProfileConnectionTestResult.AuthenticationRequired
+                            })
+                            ?.takeUnless { it.isEmpty }
+                            ?.let { hints ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "服务器提供 OAuth 授权发现提示。应用不会自动打开这些地址，也不会向其转发 MCP 凭据。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    hints.resourceMetadataUrl?.let { url ->
+                                        Text("资源元数据：$url", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    hints.authorizationServerUrls.forEach { url ->
+                                        Text("授权服务器：$url", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                     }
                     TextButton(enabled = !saving && testingServerId == null, onClick = {
                         testingServerId = server.id
+                        McpAuthorizationChallengeRegistry.clear(server.id)
                         connectionResults = connectionResults - server.id
                         scope.launch {
                             try {
@@ -153,9 +177,7 @@ fun McpServerProfilesPanel(
                             }
                         }
                     }) { Text(if (testingServerId == server.id) "正在测试…" else "测试连接") }
-                    if (authStatus.state == McpAuthenticationState.MISSING_HEADER_CREDENTIALS ||
-                        authStatus.state == McpAuthenticationState.REAUTHENTICATION_REQUIRED
-                    ) {
+                    if (shouldOfferMcpCredentialRepair(authStatus, connectionResults[server.id])) {
                         TextButton(enabled = !saving, onClick = {
                             begin(server)
                             headerName = authStatus.missingHeaderNames.firstOrNull() ?: "Authorization"
@@ -263,6 +285,7 @@ fun McpServerProfilesPanel(
                                     unknownCommonOptions = existing?.unknownCommonOptions ?: JsonObject(emptyMap()),
                                 )
                                 if (onSave(record)) {
+                                    McpAuthorizationChallengeRegistry.clear(record.id)
                                     connectionResults = invalidateMcpConnectionResultAfterProfileSave(connectionResults, existing, record)
                                     creating = false
                                     editingId = null
@@ -307,6 +330,7 @@ fun McpServerProfilesPanel(
                             else -> {
                                 when (saveMcpHeaderCredential(server, name, value, credentialVault, onSave)) {
                                     McpHeaderCredentialSaveResult.SAVED -> {
+                                        McpAuthorizationChallengeRegistry.clear(server.id)
                                         headerName = ""
                                         headerValue = ""
                                         headerError = null
@@ -346,6 +370,7 @@ fun McpServerProfilesPanel(
                 TextButton(enabled = !saving, onClick = {
                     when (removeMcpServerWithCredentials(server, credentialVault, onRemove)) {
                         McpServerRemovalResult.REMOVED -> {
+                            McpAuthorizationChallengeRegistry.clear(server.id)
                             deleting = null
                             deleteError = null
                             credentialActionError = null

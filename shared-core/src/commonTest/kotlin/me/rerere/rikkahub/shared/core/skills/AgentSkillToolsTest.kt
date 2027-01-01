@@ -50,6 +50,26 @@ class AgentSkillToolsTest {
         assertEquals("true", result["truncated"]?.jsonPrimitive?.content)
     }
 
+    @Test
+    fun loadsOnlyImportedSkillResourcesByExactSafeRelativePath() = kotlinx.coroutines.test.runTest {
+        val skill = skill("research", "Read [the rubric](references/rubric.md).", enabled = true).copy(
+            resources = mapOf("references/rubric.md" to "Use primary sources.", "examples/sample.md" to "Example."),
+        )
+        val tool = AgentSkillTools.create(listOf(skill)).single()
+
+        val loaded = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "references/rubric.md")
+        })
+        assertEquals("references/rubric.md", loaded["path"]?.jsonPrimitive?.content)
+        assertEquals("Use primary sources.", loaded["instructions"]?.jsonPrimitive?.content)
+
+        listOf("../outside", "/absolute", "missing.md").forEach { path ->
+            val result = runCatching { tool.execute(buildJsonObject { put("name", "research"); put("path", path) }) }
+            assertTrue(result.isFailure)
+        }
+    }
+
     private fun skill(name: String, body: String, enabled: Boolean) = IndexedSkill(
         metadata = SkillFrontmatter(name, "Description for $name"),
         content = "---\nname: $name\ndescription: Description\n---\n$body",

@@ -14,6 +14,11 @@ internal object SkillStoreJsonCodec {
                 add(kotlinx.serialization.json.buildJsonObject {
                     put("content", kotlinx.serialization.json.JsonPrimitive(skill.content))
                     put("enabled", kotlinx.serialization.json.JsonPrimitive(skill.enabled))
+                    put("resources", kotlinx.serialization.json.buildJsonObject {
+                        skill.resources.toSortedMap().forEach { (path, content) ->
+                            put(path, kotlinx.serialization.json.JsonPrimitive(content))
+                        }
+                    })
                 })
             }
         }.toString()
@@ -28,6 +33,15 @@ internal object SkillStoreJsonCodec {
                 val enabled = objectValue["enabled"] as? kotlinx.serialization.json.JsonPrimitive
                     ?: error("Missing skill state")
                 require(content.isString && (enabled.content == "true" || enabled.content == "false"))
-                me.rerere.rikkahub.shared.core.skills.StoredSkill(content.content, enabled.content == "true")
+                val resources = objectValue["resources"]?.let { resourceElement ->
+                    val resourceObject = resourceElement as? kotlinx.serialization.json.JsonObject
+                        ?: error("Invalid skill resources")
+                    resourceObject.mapValues { (_, resource) ->
+                        val value = resource as? kotlinx.serialization.json.JsonPrimitive ?: error("Invalid skill resource")
+                        require(value.isString)
+                        value.content
+                    }
+                }.orEmpty()
+                me.rerere.rikkahub.shared.core.skills.StoredSkill(content.content, enabled.content == "true", resources)
             }
 }

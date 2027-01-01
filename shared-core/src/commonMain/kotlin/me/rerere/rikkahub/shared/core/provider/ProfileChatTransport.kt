@@ -9,6 +9,8 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
+import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalog
+import me.rerere.rikkahub.shared.core.assistant.applyPromptInjections
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
@@ -31,6 +33,8 @@ class ProfileChatTransport(
     private val toolDefinitions: (ChatConversation, List<ChatMessage>) -> List<OpenAiToolDefinition> = { _, _ -> emptyList() },
     private val loadAgentSkills: suspend (Set<String>) -> List<IndexedSkill> = { emptyList() },
     private val loadMemoryContext: suspend (ChatConversation) -> String = { "" },
+    /** Supplies the selected Assistant's linked Mode injections and Lorebooks. */
+    private val loadPromptInjections: suspend (Set<String>, Set<String>) -> PromptInjectionCatalog = { _, _ -> PromptInjectionCatalog() },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
     private val oauthTokens = OAuthAccessTokenResolver(client, vault)
@@ -51,7 +55,11 @@ class ProfileChatTransport(
             loadAgentSkills(config.enabledSkills)
         } else emptyList()
         val agentMessages = addAgentModeInstruction(conversation, messages, agentSkills)
-        val requestMessages = appendMemoryContext(agentMessages, loadMemoryContext(conversation))
+        val withMemory = appendMemoryContext(agentMessages, loadMemoryContext(conversation))
+        val promptInjections = if (config != null && (config.modeInjectionIds.isNotEmpty() || config.lorebookIds.isNotEmpty())) {
+            loadPromptInjections(config.modeInjectionIds, config.lorebookIds)
+        } else PromptInjectionCatalog()
+        val requestMessages = applyPromptInjections(conversation, withMemory, promptInjections)
         val tools = filterAssistantToolDefinitions(conversation, toolDefinitions(conversation, requestMessages))
         val oauthToken = if (profile.oauth != null) {
             oauthTokens.resolve(profile.id, profile.oauth)

@@ -398,12 +398,17 @@ class KtorMcpSessionBoundaryTest {
     @Test
     fun failedHttpSessionIsDiscardedAndMalformedToolNamesAreIgnored() = runTest {
         var initializeCount = 0
+        val challenge = "Bearer resource_metadata=\"https://auth.example.test/.well-known/oauth-protected-resource\""
         val client = HttpClient(MockEngine { request ->
             val body = (request.body as TextContent).text
             when {
                 body.contains("\"method\":\"initialize\"") -> {
                     initializeCount++
-                    if (initializeCount == 1) respond("unauthorized", status = HttpStatusCode.Unauthorized)
+                    if (initializeCount == 1) respond(
+                        "unauthorized",
+                        status = HttpStatusCode.Unauthorized,
+                        headers = headersOf("WWW-Authenticate", challenge),
+                    )
                     else respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
                 }
                 body.contains("notifications/initialized") -> respond("")
@@ -413,10 +418,15 @@ class KtorMcpSessionBoundaryTest {
         val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
 
         assertFailsWith<McpProtocolException> { boundary.listTools("server-retry") }
+        assertEquals(
+            "https://auth.example.test/.well-known/oauth-protected-resource",
+            McpAuthorizationChallengeRegistry.challenges.value["server-retry"]?.resourceMetadataUrl,
+        )
         val retried = boundary.listTools("server-retry")
 
         assertEquals(2, initializeCount)
         assertEquals(listOf("ok"), retried.map(McpRemoteTool::name))
+        McpAuthorizationChallengeRegistry.clear("server-retry")
         client.close()
     }
 }

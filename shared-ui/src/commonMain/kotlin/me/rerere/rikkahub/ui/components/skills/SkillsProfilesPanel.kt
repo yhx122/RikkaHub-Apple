@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.skills.IndexedSkill
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.SkillPackage
 import me.rerere.rikkahub.shared.core.skills.SkillValidationResult
 import me.rerere.rikkahub.shared.core.skills.SkillValidator
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
@@ -49,7 +50,7 @@ fun SkillsProfilesPanel(
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var previewTarget by remember { mutableStateOf<IndexedSkill?>(null) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
-    var pendingReplacement by remember { mutableStateOf<String?>(null) }
+    var pendingReplacement by remember { mutableStateOf<SkillPackage?>(null) }
     val scope = rememberCoroutineScope()
 
     suspend fun reload(showSuccess: String? = null) {
@@ -77,36 +78,46 @@ fun SkillsProfilesPanel(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("Skills", style = MaterialTheme.typography.titleMedium)
-            SkillMarkdownPickerButton(
-                onSkillFilePicked = { content ->
-                    val metadata = (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata
-                    if (metadata != null && skills.any { it.metadata.name == metadata.name }) {
-                        replaceTarget = metadata.name
-                        pendingReplacement = content
-                        return@SkillMarkdownPickerButton
-                    }
-                    scope.launch {
-                        when (val result = repository.install(content)) {
-                            is SkillRepositoryResult.Success -> {
-                                skills = result.skills
-                                status = "已导入技能。"
-                            }
-                            is SkillRepositoryResult.Failure -> status = skillRepositoryFailureMessage(result)
+    fun importSkill(packageContent: SkillPackage) {
+        importSkillPackage(
+            packageContent = packageContent,
+            skills = skills,
+            onReplace = { name, replacement ->
+                replaceTarget = name
+                pendingReplacement = replacement
+            },
+            onInstall = { newSkill ->
+                scope.launch {
+                    when (val result = repository.install(newSkill)) {
+                        is SkillRepositoryResult.Success -> {
+                            skills = result.skills
+                            status = "已导入技能。"
                         }
+                        is SkillRepositoryResult.Failure -> status = skillRepositoryFailureMessage(result)
                     }
-                },
-                onError = { status = it },
-            )
+                }
+            },
+        )
+    }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Skills", style = MaterialTheme.typography.titleMedium)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SkillMarkdownPickerButton(
+                    onSkillFilePicked = { content -> importSkill(SkillPackage(content)) },
+                    onError = { status = it },
+                    modifier = Modifier.weight(1f),
+                )
+                SkillPackagePickerButton(
+                    onSkillPackagePicked = ::importSkill,
+                    onError = { status = it },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Text(
-            "导入符合 Agent Skills 格式的 SKILL.md，并管理本机保存的技能和启用状态。",
+            "可导入 SKILL.md 或完整技能目录；目录中的引用文件会安全复制到应用保存区，供助手按需读取。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -164,6 +175,12 @@ fun SkillsProfilesPanel(
                     skill.metadata.compatibility?.takeIf { it.isNotBlank() }?.let { compatibility ->
                         Text("兼容性：$compatibility", style = MaterialTheme.typography.bodySmall)
                     }
+                    if (skill.resources.isNotEmpty()) {
+                        Text("引用文件（${skill.resources.size}）", style = MaterialTheme.typography.labelMedium)
+                        skill.resources.keys.sorted().forEach { path ->
+                            Text(path, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     Text("SKILL.md 原文", style = MaterialTheme.typography.labelMedium)
                     Text(skill.content, style = MaterialTheme.typography.bodySmall)
                 }
@@ -181,13 +198,13 @@ fun SkillsProfilesPanel(
                 pendingReplacement = null
             },
             title = { Text("更新技能") },
-            text = { Text("已安装“$name”。用所选 SKILL.md 更新内容并保留当前启用状态？") },
+            text = { Text("已安装“$name”。用所选内容更新技能及其引用文件，并保留当前启用状态？") },
             confirmButton = {
                 TextButton(onClick = {
-                    val content = pendingReplacement
+                    val packageContent = pendingReplacement
                     replaceTarget = null
                     pendingReplacement = null
-                    if (content != null) updateSkill({ repository.replace(content) }, "技能已更新。")
+                    if (packageContent != null) updateSkill({ repository.replace(packageContent) }, "技能已更新。")
                 }) { Text("更新") }
             },
             dismissButton = {
@@ -198,6 +215,17 @@ fun SkillsProfilesPanel(
             },
         )
     }
+}
+
+private fun importSkillPackage(
+    packageContent: SkillPackage,
+    skills: List<IndexedSkill>,
+    onReplace: (String, SkillPackage) -> Unit,
+    onInstall: (SkillPackage) -> Unit,
+) {
+    val metadata = (SkillValidator.validate(packageContent.skillMarkdown) as? SkillValidationResult.Valid)?.metadata
+    if (metadata != null && skills.any { it.metadata.name == metadata.name }) onReplace(metadata.name, packageContent)
+    else onInstall(packageContent)
 }
 
 @Composable

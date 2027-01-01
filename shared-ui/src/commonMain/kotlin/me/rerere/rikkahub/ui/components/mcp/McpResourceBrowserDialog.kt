@@ -24,10 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -54,15 +56,20 @@ internal fun McpResourceBrowserDialog(
     var templateError by remember(server.id) { mutableStateOf<String?>(null) }
     var loading by remember(server.id) { mutableStateOf(false) }
     var reloadAttempt by remember(server.id) { mutableStateOf(0) }
+    var readRequestRevision by remember(server.id) { mutableStateOf(0) }
+    var copiedResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(server.id, reloadAttempt) {
+        readRequestRevision++
         resources = null
         templates = null
         selectedUri = null
         selectedTemplate = null
         uriDraft = ""
         contents = null
+        copiedResourceUri = null
         loading = true
         error = null
         templateError = null
@@ -88,23 +95,33 @@ internal fun McpResourceBrowserDialog(
     }
 
     fun readResource(uri: String) {
-        selectedUri = uri
+        readRequestRevision++
+        val request = McpResourceReadRequest(uri.trim(), readRequestRevision)
+        selectedUri = request.uri
         selectedTemplate = null
         contents = null
+        copiedResourceUri = null
         error = null
         loading = true
         scope.launch {
             try {
-                contents = onReadResource(server, uri)
-                if (contents.orEmpty().none { !it.text.isNullOrBlank() || it.hasBlob }) {
-                    error = "资源没有可预览的内容。"
+                val result = onReadResource(server, request.uri)
+                if (isCurrentMcpResourceReadRequest(request, selectedUri, readRequestRevision)) {
+                    contents = result
+                    if (result.none { !it.text.isNullOrBlank() || it.hasBlob }) {
+                        error = "资源没有可预览的内容。"
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = failure.message?.take(180)?.let { "读取资源失败：$it" } ?: "读取资源失败，请稍后重试。"
+                if (isCurrentMcpResourceReadRequest(request, selectedUri, readRequestRevision)) {
+                    error = failure.message?.take(180)?.let { "读取资源失败：$it" } ?: "读取资源失败，请稍后重试。"
+                }
             } finally {
-                loading = false
+                if (isCurrentMcpResourceReadRequest(request, selectedUri, readRequestRevision)) {
+                    loading = false
+                }
             }
         }
     }
@@ -121,7 +138,7 @@ internal fun McpResourceBrowserDialog(
                     loading && resources == null -> Text("正在读取资源…")
                     !loading && resources?.isEmpty() == true && templates?.isEmpty() != false -> Text("服务器没有公开可读资源或资源模板。")
                     resources != null -> resources.orEmpty().forEach { resource ->
-                        Card(Modifier.fillMaxWidth().clickable(enabled = !loading) {
+                        Card(Modifier.fillMaxWidth().clickable {
                             readResource(resource.uri)
                         }) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -142,10 +159,13 @@ internal fun McpResourceBrowserDialog(
                         loading && templates == null -> Text("正在读取资源模板…")
                         templates?.isEmpty() == true -> Text("服务器没有公开资源模板。", style = MaterialTheme.typography.bodySmall)
                         templates != null -> templates.orEmpty().forEach { template ->
-                            Card(Modifier.fillMaxWidth().clickable(enabled = !loading) {
+                            Card(Modifier.fillMaxWidth().clickable {
+                                readRequestRevision++
                                 selectedTemplate = template
                                 selectedUri = null
                                 contents = null
+                                copiedResourceUri = null
+                                loading = false
                                 error = null
                                 uriDraft = template.uriTemplate
                             }) {
@@ -189,6 +209,18 @@ internal fun McpResourceBrowserDialog(
                 if (loading && contents == null && selectedUri != null) Text("正在读取资源内容…")
                 if (selectedUri != null && contents != null) {
                     Text("预览：$selectedUri", style = MaterialTheme.typography.titleSmall)
+                    val copyText = mcpResourceTextForClipboard(contents.orEmpty())
+                    if (copyText != null) {
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(copyText))
+                                copiedResourceUri = selectedUri
+                            },
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        ) {
+                            Text(if (copiedResourceUri == selectedUri) "已复制文本" else "复制文本")
+                        }
+                    }
                     contents.orEmpty().forEach { content ->
                         content.text?.let { text ->
                             Card(Modifier.fillMaxWidth()) {

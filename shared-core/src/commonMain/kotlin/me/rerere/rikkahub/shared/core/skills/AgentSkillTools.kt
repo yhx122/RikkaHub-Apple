@@ -51,6 +51,10 @@ object AgentSkillTools {
                     put("type", "string")
                     put("description", "Exact name of an available skill")
                 })
+                put("path", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Optional relative file path linked from this skill's SKILL.md. Omit to load the default instructions; do not guess paths.")
+                })
             })
             put("required", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("name")) })
             put("additionalProperties", false)
@@ -67,10 +71,18 @@ object AgentSkillTools {
                     ?: error("Skill name is required")
                 val skill = available.firstOrNull { it.metadata.name == name }
                     ?: error("Skill is not available to this assistant")
-                val body = extractInstructions(skill.content)
+                val path = arguments["path"]?.jsonPrimitive?.takeIf { it.isString }?.content
+                val body = if (path.isNullOrBlank()) {
+                    extractInstructions(skill.content)
+                } else {
+                    require(SkillPackageValidator.isSafeRelativePath(path)) { "Skill resource path is invalid" }
+                    if (path.equals("SKILL.md", ignoreCase = true)) skill.content
+                    else skill.resources[path] ?: error("Skill resource is not available")
+                }
                 val truncated = body.length > MAX_ACTIVATED_BODY_CHARS
                 buildJsonObject {
                     put("name", skill.metadata.name)
+                    if (!path.isNullOrBlank()) put("path", path)
                     put("instructions", body.take(MAX_ACTIVATED_BODY_CHARS))
                     put("truncated", truncated)
                 }

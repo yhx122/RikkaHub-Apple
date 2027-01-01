@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 actual fun SpeechInputButton(
     baseText: String,
     enabled: Boolean,
-    onTranscript: (String, Boolean) -> Unit,
+    onTranscript: (text: String, isFinal: Boolean) -> Unit,
     onCancelled: () -> Unit,
     onError: (SpeechCaptureError) -> Unit,
     modifier: Modifier,

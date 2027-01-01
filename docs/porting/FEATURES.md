@@ -2,6 +2,8 @@
 
 ## 最新功能批次（2027-01-01）
 
+- **本轮功能集成：** Serper、Bing 与智谱搜索通过真实 Ktor provider 接入工具路由，API key 经 CredentialVault 保存；Assistant mode injection/Lorebook 现在支持持久化、按助手选择并进入实际聊天请求，带 Android 设置 JSON 兼容与有界校验；Skills 可从文件/完整目录导入；MCP 可复制限长文本资源，并从 401 的 `WWW-Authenticate` 安全提取授权提示（不会自动访问提示地址或传递 MCP 凭据）。新增 MCP 401 集成测试及 OpenAI-compatible `/models` fragment 回归。共享 JVM **414/414**、`:shared-ui:compileAndroidMain` 通过；本批 Apple ARM64 尚待 CI。
+
 - **聊天/恢复：** 会话库保存 last-known-good 多会话快照；损坏快照恢复优先用完整备份，旧 `primary` 作为兼容后备，并保留损坏原件。历史列表可以按更新时间或创建时间排序，置顶仍优先。
 - **Provider：** Gemini chat 和模型发现优先使用 OAuth Bearer，401 时刷新并仅重试一次；Provider 编辑页未保存的 API Key 草稿可直接用于模型发现，空草稿回退到已存凭据。
 - **MCP/导入：** SSE 广告的相对消息地址限制在配置服务器同源，避免认证头泄漏；Android 3.4.1 备份设置导入现在包含 MCP 配置，重复 ID/请求头/凭据冲突受阻，写入失败回滚。
@@ -28,15 +30,15 @@
 |---|---|---|---|
 | 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 已接入多会话创建、按标题和全部消息分支内容搜索、重命名、删除确认、切换、消息树及所选分支恢复；消息分支导航含 VoiceOver 操作描述。最新纯文本用户消息可编辑并生成消息树新分支，保留旧问答分支；只有末尾 user→assistant 结构可编辑，含工具回合的消息仍不可编辑。草稿按会话仅驻内存。设备重启、流式切换和大历史性能验收待做。 |
 | 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | OpenAI Compatible、Anthropic Messages 和 Gemini 原生 SSE 均接入配置页和聊天路由。Provider editor 接入真实分页模型发现，未保存 API Key 草稿也可用于发现；网络错误给可恢复提示。OAuth access token 用于 OpenAI-compatible、Anthropic 和 Gemini chat/model discovery 的 Bearer 认证，401 自动刷新并单次重试。OAuth identity 更新会事务性清理旧令牌；用户可二次确认断开授权且保留 client secret 与配置。PKCE S256、auth-code/refresh exchange、state 校验、one-shot callback、token secure-store transaction 有 common tests；Apple Swift target 和真实 Provider/redirect 验证待 ARM64/设备验证。 |
-| 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 已有保留完整 envelope/nested unknown fields 的 JSON snapshot、类型化部分更新、助手 catalog CRUD/active selection repository 和 Android assistant→新会话默认配置映射；Root 已接入 CMP editor/list/create/select/delete UI，并以 Android SharedPreferences/iOS UserDefaults 持久化 assistant catalog。模型路由、memory/注入/skills runtime 待做。 |
+| 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 已有保留完整 envelope/nested unknown fields 的 JSON snapshot、类型化部分更新、助手 catalog CRUD/active selection repository 和 Android assistant→新会话默认配置映射；Root 已接入 CMP assistant editor 与持久化。Mode injection/Lorebook 已支持 Android wire JSON 往返、CRUD、助手绑定、触发与安全注入真实 Provider 请求；memory 与 Android 后台记忆整理仍未完整移植。 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 聊天正文接入 CMP Markdown 0.43.0 的 GFM、语法高亮和选择容器；消息文本复制保留 Markdown 原文和原版分隔语义，代码块复制控件无障碍名称带 fenced language，inline code 合法 HEX/RGB/RGBA 颜色展示随字体缩放且可读的色块。GFM inline `$…$`/block `$$…$$` 使用 Orcex 0.5.0 parser/layout/render API，并通过共享适配器覆盖行内与块级布局及解析失败源码回退；Android citation 格式支持可信 HTTPS 来源点击，旧 citation ID 显示来源域名但不虚构跳转目标；无效 citation 会被抑制。LaTeX 持久化开关默认开启。新增 common tests 尚待运行，Compose/Kotlin Native 实际编译仍待 ARM64 CI。 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 已有 Android conversation capsule ZIP 导入审核 UI、批量导入与附件 staged commit/rollback；冲突会话默认取消并禁用选择，可全选可导入项；所选 capsule 显示分支文本有界预览，缺失引用附件和归档失败有 Android 重新导出/本地空间恢复提示。聊天附件可多选并在发送前移除；文档消息可经 Android FileProvider/iOS share sheet 打开或分享，URI 限定在 app-private attachment roots。Android full-backup ZIP 有界读取，可展示只读摘要并明确 SQLite/Room 仍未恢复。Native 编译、OCR 和 media generation 尚缺。 |
-| 联网搜索、网页读取 | 保留 | `search/`、`web/` | shared-core 已新增 Exa provider 的 Ktor search 与 scrape adapter，覆盖 Android Exa query/domain/date/age options、answer/items/images 与 scraped metadata；MockEngine tests 已添加但本地 JVM lane 尚未执行。其余 Android SearchService providers、实际工具调用、设置 UI 和网页读取仍未接入。 |
+| 联网搜索、网页读取 | 保留 | `search/`、`web/` | shared-core 已有 Exa、Brave、Tavily、Kimi、SearXNG，以及本批 Serper、Bing、智谱 Ktor 搜索适配器；可按已配置项选择优先 provider，密钥保存在 CredentialVault，均接入聊天工具路由并有 MockEngine tests。完整原版搜索服务目录、网页读取/抓取能力映射及真实服务账户验收仍未完成。 |
 | 语音输入、TTS | 保留 | `speech/` | 已有 common composer 语音草稿状态模型和 partial/final/取消/权限失败测试；iOS Speech、Android RecognizerIntent 和 composer 按钮未接入，尚不可用。TTS 尚未移植。 |
 | 图片/视频生成及其他媒体功能 | 保留 | `mediagen/`、`app/` | 尚未移植 |
 | Function Calling | 保留 | `ai/`、`app/`；需按实际调用链逐项映射 | OpenAI-compatible 工具协议已有基础；Anthropic/Gemini 原生 tool schema、历史 tool call/result 编码与流式调用事件有 JVM 覆盖。FunctionToolRegistry 支持每个工具按参数选择 AUTO/显式审批；StreamingChatSession 暂停 pending 调用，Root 中 `FunctionToolApprovalCard` 提供参数预览及批准/拒绝并续跑。Android built-in search 已映射到 Anthropic `web_search_20250305` 和 Gemini `googleSearch` 请求；Agent 多步骤执行仍未完成。 |
 | Agent 自主执行 | 保留；执行循环与权限/平台能力适配分层 | `app/`、`workspace/`、工具调用代码待定位 | 尚未移植；实际存在性和边界待源码定位 |
-| MCP 客户端与服务器管理 | 保留 | `mcp` Gradle dependency、`app/` | shared-core 已有显式 MCP session/authorization boundary 到 FunctionToolRegistry 的适配契约和 JVM tests；连接状态机、OAuth、server CRUD、平台授权 UI、资源内容落地和实际客户端仍未移植。 |
+| MCP 客户端与服务器管理 | 保留 | `mcp` Gradle dependency、`app/` | shared-core 已接入 MCP tools/list、call-tool、prompts 与 resources；CMP 支持 server CRUD、资源浏览/限长文本复制、提示调用与连接测试。401 `WWW-Authenticate` 提示按 server 隔离并安全显示，需用户自行操作，不自动抓取或转发凭据。完整 OAuth/动态注册/所有原版 MCP 交互仍待对照移植。 |
 | Skills 技能系统 | 保留 | Android `data/skills/SkillFrontmatterParser.kt`、`SkillValidator.kt`；shared `skills/SkillFrontmatter.kt` | shared-core 有 SKILL.md scalar YAML frontmatter parser 和 Android name/path validation；支持 folded description、compatibility、引用字符串、duplicate key 拒绝及 extra scalar metadata 保留。文件存储/导入、启用配置、Skills/Agent 执行与 UI 尚未移植。 |
 | SSH、Terminal、Shell、Git、Workspace、文件编辑 | 保留 | `terminal/`、`workspace/`、`app/` | 尚未移植；需适配 iOS 沙盒和进程边界 |
 | 备份、恢复、知识库和自动化任务 | 保留 | `app/`、`document/`、`workspace/`；待逐项定位 | Apple 会话库有多会话持久化和 capsule batch import；Android full-backup ZIP 可有界解包 settings/database/WAL/允许文件，设置 decoder 保留未知 key。数据库仍未喂给 SQLite/Room，也未迁移到 Apple 会话库；知识库和自动化任务未移植。 |

@@ -36,6 +36,8 @@ fun AssistantConfigSnapshot.initialConversationConfig(
         mcpServerIds = assistant.stringSet("mcpServers"),
         workspaceId = assistant.string("workspaceId"),
         enabledSkills = assistant.stringSet("enabledSkills"),
+        modeInjectionIds = assistant.stringSet("modeInjectionIds"),
+        lorebookIds = assistant.stringSet("lorebookIds"),
     )
 }
 

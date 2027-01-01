@@ -59,7 +59,7 @@ class AssistantConfigSnapshotTest {
 
     @Test
     fun typedPatchesUpdateOnlyWhitelistedFieldsAndKeepUnknownValues() {
-        val source = """{"assistant":{"name":"Research","temperature":0.4,"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":{"keep":true}}],"futureAssistantField":{"keep":true}},"conversationConfig":{"reasoningLevel":"high","futureConfigField":"keep"},"futureEnvelope":7}"""
+        val source = """{"assistant":{"name":"Research","temperature":0.4,"modeInjectionIds":["old-mode"],"lorebookIds":["old-book"],"customHeaders":[{"name":"X-Tenant","value":"old","futureHeaderField":{"keep":true}}],"futureAssistantField":{"keep":true}},"conversationConfig":{"reasoningLevel":"high","modeInjectionIds":["old-mode"],"lorebookIds":["old-book"],"futureConfigField":"keep"},"futureEnvelope":7}"""
         val original = AssistantConfigSnapshot.decode(source)
         val assistantPatched = original.withAssistantPatch(
             AssistantPatch(
@@ -68,10 +68,17 @@ class AssistantConfigSnapshotTest {
                 reasoningLevel = PatchField.Set(ReasoningLevel.HIGH),
                 mcpServers = PatchField.Set(setOf("mcp-a", "mcp-b")),
                 customHeaders = PatchField.Set(listOf(AssistantCustomHeader("X-Tenant", "tenant-1"))),
+                modeInjectionIds = PatchField.Set(setOf("new-mode")),
+                lorebookIds = PatchField.Set(setOf("book-a", "book-b")),
             ),
         )
         val configPatched = assistantPatched.withConversationConfigPatch(
-            ConversationConfigPatch(reasoningLevel = PatchField.Set(ReasoningLevel.MEDIUM), enabledSkills = PatchField.Set(setOf("review"))),
+            ConversationConfigPatch(
+                reasoningLevel = PatchField.Set(ReasoningLevel.MEDIUM),
+                enabledSkills = PatchField.Set(setOf("review")),
+                modeInjectionIds = PatchField.Set(setOf("conversation-mode")),
+                lorebookIds = PatchField.Set(setOf("conversation-book")),
+            ),
         )
         val result = Json.parseToJsonElement(configPatched.encode()).jsonObject
 
@@ -90,6 +97,10 @@ class AssistantConfigSnapshotTest {
         assertEquals("null", result["assistant"]!!.jsonObject["temperature"].toString())
         assertEquals("true", result["assistant"]!!.jsonObject["futureAssistantField"]!!.jsonObject["keep"]!!.jsonPrimitive.content)
         assertEquals("medium", result["conversationConfig"]!!.jsonObject["reasoningLevel"]!!.jsonPrimitive.content)
+        assertEquals(setOf("new-mode"), result["assistant"]!!.jsonObject["modeInjectionIds"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
+        assertEquals(setOf("book-a", "book-b"), result["assistant"]!!.jsonObject["lorebookIds"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
+        assertEquals(setOf("conversation-mode"), result["conversationConfig"]!!.jsonObject["modeInjectionIds"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
+        assertEquals(setOf("conversation-book"), result["conversationConfig"]!!.jsonObject["lorebookIds"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
         assertEquals("keep", result["conversationConfig"]!!.jsonObject["futureConfigField"]!!.jsonPrimitive.content)
         assertEquals("7", result["futureEnvelope"]!!.jsonPrimitive.content)
         assertEquals("Research", original.assistant["name"]!!.jsonPrimitive.content)

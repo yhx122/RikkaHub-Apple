@@ -18,7 +18,7 @@ import androidx.compose.ui.semantics.semantics
 actual fun SpeechInputButton(
     baseText: String,
     enabled: Boolean,
-    onTranscript: (String, Boolean) -> Unit,
+    onTranscript: (text: String, isFinal: Boolean) -> Unit,
     onCancelled: () -> Unit,
     onError: (SpeechCaptureError) -> Unit,
     modifier: Modifier,

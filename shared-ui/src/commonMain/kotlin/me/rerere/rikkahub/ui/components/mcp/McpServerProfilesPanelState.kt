@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.components.mcp
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
+import me.rerere.rikkahub.shared.core.tools.McpAuthorizationChallengeHints
 
 enum class McpAuthenticationState {
     NOT_REQUIRED,
@@ -40,15 +41,26 @@ fun McpAuthenticationState.label(): String = when (this) {
     McpAuthenticationState.REAUTHENTICATION_REQUIRED -> "导入的授权令牌已移除，请重新配置认证"
 }
 
+/** Offers credential repair both for known missing headers and server-reported authentication failures. */
+fun shouldOfferMcpCredentialRepair(
+    authentication: McpAuthenticationStatus,
+    connectionResult: McpProfileConnectionTestResult?,
+): Boolean = authentication.state == McpAuthenticationState.MISSING_HEADER_CREDENTIALS ||
+    authentication.state == McpAuthenticationState.REAUTHENTICATION_REQUIRED ||
+    connectionResult is McpProfileConnectionTestResult.AuthenticationRequired ||
+    connectionResult is McpProfileConnectionTestResult.AuthenticationChallenge
+
 sealed interface McpProfileConnectionTestResult {
     data class Connected(val toolCount: Int) : McpProfileConnectionTestResult
     data object AuthenticationRequired : McpProfileConnectionTestResult
+    data class AuthenticationChallenge(val authorizationHints: McpAuthorizationChallengeHints) : McpProfileConnectionTestResult
     data object Failed : McpProfileConnectionTestResult
 }
 
 fun McpProfileConnectionTestResult.label(): String = when (this) {
     is McpProfileConnectionTestResult.Connected -> "连接成功，发现 $toolCount 个工具；未执行任何工具。"
-    McpProfileConnectionTestResult.AuthenticationRequired -> "认证失败；请检查密钥并重试。"
+    McpProfileConnectionTestResult.AuthenticationRequired,
+    is McpProfileConnectionTestResult.AuthenticationChallenge -> "认证失败；请检查密钥并重试。"
     McpProfileConnectionTestResult.Failed -> "连接失败；请检查服务器地址和网络后重试。"
 }
 
@@ -89,6 +101,18 @@ fun shouldOfferMcpResourceReadRetry(
     hasLoadedContents: Boolean,
     error: String?,
 ): Boolean = !loading && !selectedUri.isNullOrBlank() && !hasLoadedContents && !error.isNullOrBlank()
+
+data class McpResourceReadRequest(
+    val uri: String,
+    val revision: Int,
+)
+
+/** Prevents a slow resource read from replacing content for a newer selection or retry. */
+fun isCurrentMcpResourceReadRequest(
+    request: McpResourceReadRequest,
+    selectedUri: String?,
+    currentRevision: Int,
+): Boolean = request.revision == currentRevision && request.uri == selectedUri
 
 enum class McpHeaderCredentialRemovalResult {
     REMOVED,

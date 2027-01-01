@@ -30,8 +30,21 @@ class SkillsProfilesPanelStateTest {
 
     @Test
     fun platformStoreJsonPreservesSkillTextAndEnablement() {
-        val stored = listOf(StoredSkill("---\nname: demo\ndescription: test\n---\nbody", true))
+        val stored = listOf(StoredSkill(
+            "---\nname: demo\ndescription: test\n---\nbody",
+            true,
+            mapOf("references/guide.md" to "Reference content"),
+        ))
 
         assertEquals(stored, SkillStoreJsonCodec.decode(SkillStoreJsonCodec.encode(stored)))
+    }
+
+    @Test
+    fun platformStoreReadsLegacySkillRecordsWithoutResources() {
+        val legacy = """[{"content":"---\\nname: demo\\ndescription: test\\n---\\nbody","enabled":true}]"""
+        assertEquals(
+            listOf(StoredSkill("---\nname: demo\ndescription: test\n---\nbody", true)),
+            SkillStoreJsonCodec.decode(legacy),
+        )
     }
 }

@@ -112,6 +112,7 @@ class KtorMcpSessionBoundary(
     private val json: Json = Json,
 ) : McpSessionBoundary, McpPromptBoundary, McpResourceBoundary {
     private data class Session(
+        val serverId: String,
         val server: McpHttpServer,
         var sessionId: String? = null,
         var nextId: Int = 1,
@@ -360,7 +361,7 @@ class KtorMcpSessionBoundary(
         val config = resolveServer(serverId) ?: throw McpProtocolException("MCP server is not configured")
         val existing = sessions[serverId]
         if (existing != null && existing.server == config) return existing
-        val created = Session(config)
+        val created = Session(serverId, config)
         if (config.transport == McpHttpTransport.SSE) openSse(created)
         val response = send(created, buildJsonObject {
             put("jsonrpc", "2.0"); put("id", created.nextId++); put("method", "initialize")
@@ -387,12 +388,16 @@ class KtorMcpSessionBoundary(
 
     private suspend fun sendNotification(session: Session, method: String) {
         val response = post(session, buildJsonObject { put("jsonrpc", "2.0"); put("method", method) })
-        if (response.status.value !in 200..299) throw McpProtocolException("MCP initialization notification failed")
+        if (response.status.value !in 200..299) {
+            throw McpProtocolException("MCP initialization notification failed")
+        }
     }
 
     private suspend fun send(session: Session, request: JsonObject): JsonObject {
         val response = post(session, request)
-        if (response.status.value !in 200..299) throw McpProtocolException("MCP server returned HTTP ${response.status.value}")
+        if (response.status.value !in 200..299) {
+            throw McpProtocolException("MCP server returned HTTP ${response.status.value}")
+        }
         val body = response.readBoundedMcpBody()
         val payload = if (response.headers[HttpHeaders.ContentType]?.contains("text/event-stream", true) == true) {
             body.lineSequence().filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.firstOrNull { it.isNotEmpty() }
@@ -427,6 +432,7 @@ class KtorMcpSessionBoundary(
             session.server.headers.forEach { (name, value) -> header(name, value) }
             setBody(body)
         }.also { response ->
+            recordAuthorizationChallenge(session, response.status.value, response.headers["WWW-Authenticate"])
             response.headers["Mcp-Session-Id"]?.let { session.sessionId = it }
         }
     }
@@ -453,7 +459,10 @@ class KtorMcpSessionBoundary(
             header(HttpHeaders.Accept, "text/event-stream")
             session.server.headers.forEach { (name, value) -> header(name, value) }
         }
-        if (response.status.value !in 200..299) throw McpProtocolException("MCP SSE connection failed")
+        if (response.status.value !in 200..299) {
+            recordAuthorizationChallenge(session, response.status.value, response.headers["WWW-Authenticate"])
+            throw McpProtocolException("MCP SSE connection failed")
+        }
         session.sseResponse = response
         val channel = response.bodyAsChannel()
         var endpointEvent = false
@@ -469,6 +478,11 @@ class KtorMcpSessionBoundary(
             }
         }
         throw McpProtocolException("MCP SSE endpoint was not advertised")
+    }
+
+    private fun recordAuthorizationChallenge(session: Session, statusCode: Int, challenge: String?) {
+        if (statusCode == 401) McpAuthorizationChallengeRegistry.record(session.serverId, challenge)
+        else McpAuthorizationChallengeRegistry.clear(session.serverId)
     }
 }
 

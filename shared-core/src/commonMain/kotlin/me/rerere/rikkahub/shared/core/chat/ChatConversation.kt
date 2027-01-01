@@ -184,6 +184,9 @@ data class ConversationConfig(
     val mcpServerIds: Set<String> = emptySet(),
     val workspaceId: String? = null,
     val enabledSkills: Set<String> = emptySet(),
+    /** Android Assistant/Conversation references retained as IDs for prompt-injection lookup. */
+    val modeInjectionIds: Set<String> = emptySet(),
+    val lorebookIds: Set<String> = emptySet(),
 ) {
     val effectiveReasoningLevel: ReasoningLevel
         get() = when (reasoningEnabled) {

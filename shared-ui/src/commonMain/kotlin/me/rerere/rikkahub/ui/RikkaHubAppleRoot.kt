@@ -69,6 +69,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -102,6 +104,10 @@ import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileCatalog
+import me.rerere.rikkahub.shared.core.assistant.AssistantPatch
+import me.rerere.rikkahub.shared.core.assistant.PatchField
+import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalogRepository
+import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalogResult
 import me.rerere.rikkahub.shared.core.memory.MemoryRepository
 import me.rerere.rikkahub.shared.core.memory.buildMemoryFunctionTools
 import me.rerere.rikkahub.shared.core.memory.buildMemoryPrompt
@@ -120,6 +126,9 @@ import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
 import me.rerere.rikkahub.shared.core.search.BraveSearchProvider
 import me.rerere.rikkahub.shared.core.search.TavilySearchProvider
 import me.rerere.rikkahub.shared.core.search.KimiSearchProvider
+import me.rerere.rikkahub.shared.core.search.SerperSearchProvider
+import me.rerere.rikkahub.shared.core.search.BingSearchProvider
+import me.rerere.rikkahub.shared.core.search.ZhipuSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearXNGSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
@@ -173,9 +182,11 @@ import me.rerere.rikkahub.ui.components.provider.setupMessage
 import me.rerere.rikkahub.ui.components.assistant.AssistantProfilesPanel
 import me.rerere.rikkahub.ui.components.assistant.AssistantMcpServerOption
 import me.rerere.rikkahub.ui.components.assistant.AssistantSkillOption
+import me.rerere.rikkahub.ui.components.assistant.PromptInjectionProfilesPanel
 import me.rerere.rikkahub.ui.components.speech.SpeechCaptureError
 import me.rerere.rikkahub.ui.components.speech.SpeechInputButton
 import me.rerere.rikkahub.ui.components.assistant.rememberPlatformAssistantProfileStore
+import me.rerere.rikkahub.ui.components.assistant.rememberPlatformPromptInjectionCatalogStore
 import me.rerere.rikkahub.ui.components.skills.SkillsProfilesPanel
 import me.rerere.rikkahub.ui.components.skills.rememberPlatformSkillStore
 import me.rerere.rikkahub.ui.components.memory.MemoryFilesPanel
@@ -205,6 +216,8 @@ fun RikkaHubAppleRoot(
     val latexRendering = rememberLatexRenderingSetting()
     val assistantStore = rememberPlatformAssistantProfileStore()
     val assistantRepository = remember(assistantStore) { AssistantProfileRepository(assistantStore) }
+    val promptInjectionStore = rememberPlatformPromptInjectionCatalogStore()
+    val promptInjectionRepository = remember(promptInjectionStore) { PromptInjectionCatalogRepository(promptInjectionStore) }
     var assistantCatalog by remember(assistantRepository) {
         mutableStateOf(runCatching(assistantRepository::load).getOrElse { AssistantProfileCatalog.empty() })
     }
@@ -271,6 +284,17 @@ fun RikkaHubAppleRoot(
             KimiSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL) }),
         )
     }
+    val serperTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            SerperSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(SERPER_CREDENTIAL_ID, SERPER_API_KEY_CREDENTIAL) }),
+        )
+    }
+    val bingTools = remember(client) { SearchFunctionTools.create(BingSearchProvider(client)) }
+    val zhipuTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            ZhipuSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL) }),
+        )
+    }
     var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
     var preferredSearchProviderId by remember(credentialVault) {
         mutableStateOf(credentialVault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
@@ -286,6 +310,12 @@ fun RikkaHubAppleRoot(
     }
     val kimiKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val serperKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(SERPER_CREDENTIAL_ID, SERPER_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val zhipuKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL).isNullOrBlank()
     }
     val searxBaseUrl = remember(credentialVault, exaCredentialRevision) {
         credentialVault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_URL_CREDENTIAL)?.trim()?.trimEnd('/')
@@ -309,14 +339,17 @@ fun RikkaHubAppleRoot(
             },
         )
     }
-    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, kimiTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, kimiKeyConfigured, searxConfigured, preferredSearchProviderId) {
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, zhipuTools, kimiTools, serperTools, bingTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, zhipuKeyConfigured, kimiKeyConfigured, serperKeyConfigured, searxConfigured, preferredSearchProviderId) {
         SearchFunctionTools.preferredConfiguredProviderTools(
             preferredSearchProviderId,
             Triple("exa", exaKeyConfigured, exaTools),
             Triple("brave", braveKeyConfigured, braveTools),
             Triple("tavily", tavilyKeyConfigured, tavilyTools),
+            Triple("zhipu", zhipuKeyConfigured, zhipuTools),
             Triple("kimi", kimiKeyConfigured, kimiTools),
+            Triple("serper", serperKeyConfigured, serperTools),
             Triple("searxng", searxConfigured, searxTools),
+            Triple("bing", true, bingTools),
         )
     }
     val mcpBoundary = remember(client, credentialVault, mcpCatalog) {
@@ -336,7 +369,7 @@ fun RikkaHubAppleRoot(
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val latestAssistantCatalog = rememberUpdatedState(assistantCatalog)
-    val transport = remember(credentialVault, client, imageResolver, documentResolver, memoryRepository) {
+    val transport = remember(credentialVault, client, imageResolver, documentResolver, memoryRepository, promptInjectionRepository) {
         ProfileChatTransport(
             client,
             credentialVault,
@@ -344,6 +377,12 @@ fun RikkaHubAppleRoot(
             documentResolver = documentResolver,
             toolDefinitions = { _, _ -> activeToolDefinitions },
             loadAgentSkills = { selectedNames -> skillsRepository.enabledSkills(selectedNames) },
+            loadPromptInjections = { modeIds, lorebookIds ->
+                when (val result = promptInjectionRepository.loadSelected(modeIds, lorebookIds)) {
+                    is PromptInjectionCatalogResult.Success -> result.catalog
+                    is PromptInjectionCatalogResult.Failure -> error("Assistant prompt injection settings could not be loaded: ${result.reason}")
+                }
+            },
             loadMemoryContext = { conversation ->
                 val assistant = latestAssistantCatalog.value.entries[conversation.assistantId]?.assistant
                 val enabled = assistant?.get("enableMemory")?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
@@ -748,6 +787,43 @@ fun RikkaHubAppleRoot(
                                 }
                             },
                         )
+                        val selectedAssistantId = assistantCatalog.currentAssistantId
+                        val selectedAssistant = selectedAssistantId?.let { assistantCatalog.entries[it] }
+                        PromptInjectionProfilesPanel(
+                            repository = promptInjectionRepository,
+                            selectedModeInjectionIds = selectedAssistant?.assistant?.let { assistantStringSet(it, "modeInjectionIds") }.orEmpty(),
+                            selectedLorebookIds = selectedAssistant?.assistant?.let { assistantStringSet(it, "lorebookIds") }.orEmpty(),
+                            modifier = Modifier.heightIn(max = 300.dp),
+                            onSelectionChanged = { modeIds, lorebookIds ->
+                                val assistantId = selectedAssistantId ?: return@PromptInjectionProfilesPanel
+                                val saved = assistantRepository.update(
+                                    assistantId,
+                                    AssistantPatch(
+                                        modeInjectionIds = PatchField.Set(modeIds),
+                                        lorebookIds = PatchField.Set(lorebookIds),
+                                    ),
+                                )
+                                if (saved) {
+                                    val nextCatalog = runCatching(assistantRepository::load).getOrElse { assistantCatalog }
+                                    assistantCatalog = nextCatalog
+                                    val current = library.active
+                                    if (current.assistantId == assistantId && current.selectedMessages.isEmpty()) {
+                                        val assistant = nextCatalog.entries[assistantId]?.assistant
+                                        if (assistant != null) {
+                                            val mapped = nextCatalog.entries.getValue(assistantId).initialConversationConfigForProviders(
+                                                catalog = catalog,
+                                                fallback = current.config ?: profile?.toConversationConfig(),
+                                                fallbackProfileId = current.config?.providerId ?: profile?.id,
+                                                builtInSearchEnabled = current.config?.builtInSearchEnabled == true,
+                                            )
+                                            val updated = current.copy(config = mapped)
+                                            session.updateConfig(mapped)
+                                            commitLibrary(library.update(updated))
+                                        }
+                                    }
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -1127,6 +1203,8 @@ private fun ProviderPanel(
     var braveApiKey by remember(vault) { mutableStateOf("") }
     var tavilyApiKey by remember(vault) { mutableStateOf("") }
     var kimiApiKey by remember(vault) { mutableStateOf("") }
+    var serperApiKey by remember(vault) { mutableStateOf("") }
+    var zhipuApiKey by remember(vault) { mutableStateOf("") }
     var preferredSearchProvider by remember(vault) {
         mutableStateOf(vault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
     }
@@ -1145,6 +1223,12 @@ private fun ProviderPanel(
     }
     var kimiKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(KIMI_CREDENTIAL_ID, KIMI_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var serperKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(SERPER_CREDENTIAL_ID, SERPER_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var zhipuKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var searxConfigured by remember(vault) {
         mutableStateOf(
@@ -1573,15 +1657,17 @@ private fun ProviderPanel(
     CardGroup(title = { Text("网页搜索") }) {
         formItem(headlineContent = { Text("搜索服务优先项") }) {
             Column {
-                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、Kimi、SearXNG 顺序选择。")
+                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、智谱、Kimi、Serper、SearXNG、Bing 顺序选择。Bing 无需 API Key。")
                 val configuredProviders = listOfNotNull(
                     "exa".takeIf { exaKeyConfigured }?.let { it to "Exa" },
                     "brave".takeIf { braveKeyConfigured }?.let { it to "Brave Search" },
                     "tavily".takeIf { tavilyKeyConfigured }?.let { it to "Tavily" },
+                    "zhipu".takeIf { zhipuKeyConfigured }?.let { it to "智谱" },
                     "kimi".takeIf { kimiKeyConfigured }?.let { it to "Kimi Search" },
+                    "serper".takeIf { serperKeyConfigured }?.let { it to "Serper" },
                     "searxng".takeIf { searxConfigured }?.let { it to "SearXNG" },
                 )
-                (listOf(null to "自动") + configuredProviders).forEach { (id, label) ->
+                (listOf(null to "自动", "bing" to "Bing") + configuredProviders).forEach { (id, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(
                             selected = preferredSearchProvider == id,
@@ -1697,6 +1783,37 @@ private fun ProviderPanel(
                 Text(if (tavilyKeyConfigured) "Tavily 已配置" else "未配置 Tavily 密钥")
             }
         }
+        formItem(headlineContent = { Text("智谱 Web Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("智谱 Search 使用 search_std 引擎。密钥仅保存到 Apple Keychain，并用于助手启用网页搜索后的 search_web 工具。")
+                OutlinedTextField(
+                    value = zhipuApiKey,
+                    onValueChange = { zhipuApiKey = it },
+                    label = { Text("智谱 API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && zhipuApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL, zhipuApiKey.trim())) {
+                            zhipuApiKey = ""
+                            zhipuKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (zhipuKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL)) {
+                            zhipuApiKey = ""
+                            zhipuKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (zhipuKeyConfigured) "智谱已配置" else "未配置智谱密钥")
+            }
+        }
         formItem(headlineContent = { Text("Kimi Search API Key") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("未配置 Exa、Brave 或 Tavily 密钥时，助手的 search_web 和 scrape_web 工具可使用 Kimi Search。密钥仅保存在 Apple Keychain。")
@@ -1726,6 +1843,37 @@ private fun ProviderPanel(
                     }) { Text("删除密钥") }
                 }
                 Text(if (kimiKeyConfigured) "Kimi Search 已配置" else "未配置 Kimi Search 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("Serper API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Serper 使用 Google Search API。密钥仅保存在 Apple Keychain，并用于助手启用网页搜索后的 search_web 工具。")
+                OutlinedTextField(
+                    value = serperApiKey,
+                    onValueChange = { serperApiKey = it },
+                    label = { Text("Serper API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && serperApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(SERPER_CREDENTIAL_ID, SERPER_API_KEY_CREDENTIAL, serperApiKey.trim())) {
+                            serperApiKey = ""
+                            serperKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (serperKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(SERPER_CREDENTIAL_ID, SERPER_API_KEY_CREDENTIAL)) {
+                            serperApiKey = ""
+                            serperKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (serperKeyConfigured) "Serper 已配置" else "未配置 Serper 密钥")
             }
         }
         formItem(headlineContent = { Text("SearXNG 搜索服务") }) {
@@ -1879,6 +2027,13 @@ private const val TAVILY_CREDENTIAL_ID = "tavily"
 private const val TAVILY_API_KEY_CREDENTIAL = "apiKey"
 private const val KIMI_CREDENTIAL_ID = "kimi-search"
 private const val KIMI_API_KEY_CREDENTIAL = "apiKey"
+private const val SERPER_CREDENTIAL_ID = "serper-search"
+private const val SERPER_API_KEY_CREDENTIAL = "apiKey"
+private const val ZHIPU_CREDENTIAL_ID = "zhipu-search"
+private const val ZHIPU_API_KEY_CREDENTIAL = "apiKey"
+
+private fun assistantStringSet(assistant: JsonObject, key: String): Set<String> =
+    (assistant[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
 private const val SEARCH_PREFERENCE_CREDENTIAL_ID = "search-settings"
 private const val SEARCH_PREFERENCE_CREDENTIAL_KEY = "preferredProvider"
 private const val SEARXNG_CREDENTIAL_ID = "searxng-search"

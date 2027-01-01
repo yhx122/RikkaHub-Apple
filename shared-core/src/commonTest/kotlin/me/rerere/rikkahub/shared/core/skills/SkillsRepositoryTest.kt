@@ -69,6 +69,74 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun importsAndReplacesBoundedSkillResourcesAlongsideTheMarkdown() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        val markdown = skill("research", "Read [the rubric](references/rubric.md).")
+        val packageContent = SkillPackage(markdown, mapOf("references/rubric.md" to "Prefer primary sources."))
+
+        val installed = assertIs<SkillRepositoryResult.Success>(repo.install(packageContent, enabled = true)).skills.single()
+        assertEquals("Prefer primary sources.", installed.resources["references/rubric.md"])
+        assertEquals(true, installed.enabled)
+        assertEquals(installed.resources, assertIs<SkillRepositoryResult.Success>(repo.load()).skills.single().resources)
+
+        val updated = assertIs<SkillRepositoryResult.Success>(repo.replace(
+            SkillPackage(skill("research", "Updated."), mapOf("references/rubric.md" to "Updated rubric.")),
+        )).skills.single()
+        assertEquals("Updated rubric.", updated.resources["references/rubric.md"])
+        assertEquals(true, updated.enabled)
+    }
+
+    @Test
+    fun rejectsUnsafeOrOversizedSkillResourceBundlesWithoutReplacingExistingData() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        val original = SkillPackage(skill("safe"), mapOf("guide.md" to "Existing guide"))
+        assertIs<SkillRepositoryResult.Success>(repo.install(original, enabled = true))
+        val unsafePaths = listOf("../outside", "/absolute", "nested\\escape", "nested//empty", "./hidden", "bad\u0000path")
+        unsafePaths.forEach { path ->
+            val result = repo.replace(SkillPackage(skill("safe", "Bad update"), mapOf(path to "x")))
+            assertEquals(SkillRepositoryResult.Reason.INVALID_SKILL, assertIs<SkillRepositoryResult.Failure>(result).reason)
+        }
+        val tooLarge = repo.replace(SkillPackage(
+            skill("safe", "Bad update"),
+            mapOf("large.md" to "x".repeat(SkillPackageValidator.MAX_FILE_BYTES + 1)),
+        ))
+        assertEquals(SkillRepositoryResult.Reason.INVALID_SKILL, assertIs<SkillRepositoryResult.Failure>(tooLarge).reason)
+        val saved = assertIs<SkillRepositoryResult.Success>(repo.load()).skills.single()
+        assertEquals(original.resources, saved.resources)
+        assertEquals(true, saved.enabled)
+    }
+
+    @Test
+    fun validatesSkillBundleFileCountAndAggregateByteBoundaries() {
+        val allowedResources = (1 until SkillPackageValidator.MAX_FILE_COUNT)
+            .associate { "references/$it.md" to "x" }
+        assertEquals(
+            SkillPackageValidationResult.Valid,
+            SkillPackageValidator.validate(SkillPackage(skill("bounded"), allowedResources)),
+        )
+        val tooManyResources = allowedResources + ("references/overflow.md" to "x")
+        assertEquals(
+            SkillPackageValidationError.TooManyFiles,
+            assertIs<SkillPackageValidationResult.Invalid>(
+                SkillPackageValidator.validate(SkillPackage(skill("bounded"), tooManyResources)),
+            ).error,
+        )
+        assertEquals(
+            SkillPackageValidationError.PackageTooLarge,
+            assertIs<SkillPackageValidationResult.Invalid>(
+                SkillPackageValidator.validate(
+                    SkillPackage(
+                        skill("bounded"),
+                        (1..8).associate { "large-$it.md" to "x".repeat(SkillPackageValidator.MAX_FILE_BYTES) },
+                    ),
+                ),
+            ).error,
+        )
+    }
+
+    @Test
     fun enableDisableAndDeletePersistActualCatalog() = runTest {
         val store = MemoryStore()
         val repo = SkillsRepository(store)

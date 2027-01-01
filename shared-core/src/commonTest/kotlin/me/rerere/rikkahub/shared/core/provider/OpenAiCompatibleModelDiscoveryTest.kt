@@ -58,6 +58,27 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
+    fun openAiDiscoveryRemovesClientOnlyFragmentFromConfiguredEndpoint() = runTest {
+        var requestUrl = ""
+        val client = HttpClient(MockEngine { request ->
+            requestUrl = request.url.toString()
+            respond("""{"data":[{"id":"deployment-model"}]}""")
+        })
+        try {
+            val configured = profile().copy(
+                baseUrl = "https://example.test/proxy/v1/chat/completions?tenant=team-a#local-only",
+            )
+
+            val models = OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(configured)
+
+            assertEquals("https://example.test/proxy/v1/models?tenant=team-a", requestUrl)
+            assertEquals(listOf("deployment-model"), models.map { it.id })
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun anthropicOAuthDiscoveryRefreshesOnceOn401AndPersistsRotatedCredentials() = runTest {
         val profile = profile().copy(
             baseUrl = "https://example.test",

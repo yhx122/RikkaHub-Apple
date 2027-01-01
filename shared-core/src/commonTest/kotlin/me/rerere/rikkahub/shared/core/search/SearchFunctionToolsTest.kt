@@ -90,6 +90,127 @@ class SearchFunctionToolsTest {
     }
 
     @Test
+    fun preferredConfiguredSerperProviderRunsThroughChatToolRegistry() = runTest {
+        var endpoint = ""
+        var apiKey: String? = null
+        val client = HttpClient(MockEngine { request ->
+            endpoint = request.url.toString()
+            apiKey = request.headers["X-API-KEY"]
+            respond(
+                """{"answerBox":{"answer":"A direct answer"},"organic":[{"title":"Serper result","link":"https://example.test/serper","snippet":"Evidence"}]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        })
+        try {
+            val fallbackTools = SearchFunctionTools.create(
+                BraveSearchProvider(client, SearchCredentialProvider { "brave-key" }),
+            )
+            val serperTools = SearchFunctionTools.createWhenAvailable(
+                SerperSearchProvider(client, SearchCredentialProvider { "serper-key" }),
+                assistantEnabled = true,
+                credentialAvailable = true,
+            )
+            val selected = SearchFunctionTools.preferredConfiguredProviderTools(
+                "serper",
+                Triple("brave", true, fallbackTools),
+                Triple("serper", true, serperTools),
+            )
+            val registry = FunctionToolRegistry(selected)
+            val result = assertIs<ToolExecutionResult.Success>(registry.execute(
+                ChatPart.Tool("serper-call", SearchFunctionTools.SEARCH_WEB, """{"query":"multiplatform search"}"""),
+            ))
+            val output = Json.parseToJsonElement(result.outputJson).jsonObject
+
+            assertEquals("serper-call", result.callId)
+            assertEquals("https://google.serper.dev/search", endpoint)
+            assertEquals("serper-key", apiKey)
+            assertEquals("A direct answer", output["answer"]?.jsonPrimitive?.content)
+            assertEquals("Serper result", output["items"]?.jsonArray?.single()?.jsonObject?.get("title")?.jsonPrimitive?.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun preferredBingProviderNeedsNoCredentialAndRunsThroughChatToolRegistry() = runTest {
+        var endpoint = ""
+        val client = HttpClient(MockEngine { request ->
+            endpoint = request.url.toString()
+            respond(
+                """<li class="b_algo"><h2><a href="https://example.test/bing">Bing result</a></h2><div class="b_caption"><p>Snippet</p></div></li>""",
+                headers = headersOf(HttpHeaders.ContentType, "text/html"),
+            )
+        })
+        try {
+            val serperTools = SearchFunctionTools.createWhenAvailable(
+                SerperSearchProvider(client, SearchCredentialProvider { "serper-key" }),
+                assistantEnabled = true,
+                credentialAvailable = true,
+            )
+            val bingTools = SearchFunctionTools.createWhenAvailable(
+                BingSearchProvider(client),
+                assistantEnabled = true,
+                credentialAvailable = true,
+            )
+            val selected = SearchFunctionTools.preferredConfiguredProviderTools(
+                "bing",
+                Triple("serper", true, serperTools),
+                Triple("bing", true, bingTools),
+            )
+            val registry = FunctionToolRegistry(selected)
+            val result = assertIs<ToolExecutionResult.Success>(registry.execute(
+                ChatPart.Tool("bing-call", SearchFunctionTools.SEARCH_WEB, """{"query":"RikkaHub"}"""),
+            ))
+            val output = Json.parseToJsonElement(result.outputJson).jsonObject
+
+            assertEquals("bing-call", result.callId)
+            assertEquals("https://www.bing.com/search?q=RikkaHub", endpoint)
+            assertEquals("Bing result", output["items"]?.jsonArray?.single()?.jsonObject?.get("title")?.jsonPrimitive?.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun preferredZhipuProviderRunsThroughChatToolRegistry() = runTest {
+        var endpoint = ""
+        var apiKey: String? = null
+        val client = HttpClient(MockEngine { request ->
+            endpoint = request.url.toString()
+            apiKey = request.headers[HttpHeaders.Authorization]
+            respond(
+                """{"search_result":[{"title":"Zhipu result","link":"https://example.test/zhipu","content":"Zhipu evidence"}]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        })
+        try {
+            val bingTools = SearchFunctionTools.create(BingSearchProvider(client))
+            val zhipuTools = SearchFunctionTools.createWhenAvailable(
+                ZhipuSearchProvider(client, SearchCredentialProvider { "zhipu-key" }),
+                assistantEnabled = true,
+                credentialAvailable = true,
+            )
+            val selected = SearchFunctionTools.preferredConfiguredProviderTools(
+                "zhipu",
+                Triple("bing", true, bingTools),
+                Triple("zhipu", true, zhipuTools),
+            )
+            val registry = FunctionToolRegistry(selected)
+            val result = assertIs<ToolExecutionResult.Success>(registry.execute(
+                ChatPart.Tool("zhipu-call", SearchFunctionTools.SEARCH_WEB, """{"query":"Kotlin"}"""),
+            ))
+            val output = Json.parseToJsonElement(result.outputJson).jsonObject
+
+            assertEquals("zhipu-call", result.callId)
+            assertEquals("https://open.bigmodel.cn/api/paas/v4/web_search", endpoint)
+            assertEquals("Bearer zhipu-key", apiKey)
+            assertEquals("Zhipu result", output["items"]?.jsonArray?.single()?.jsonObject?.get("title")?.jsonPrimitive?.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun searchToolsAreUnavailableUntilAssistantAndCredentialAreEnabled() {
         val provider = object : SearchProviderBoundary {
             override val name = "test"

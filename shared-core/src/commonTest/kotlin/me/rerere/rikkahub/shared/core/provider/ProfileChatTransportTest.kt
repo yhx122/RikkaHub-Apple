@@ -16,6 +16,10 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
+import me.rerere.rikkahub.shared.core.assistant.PromptInjection
+import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalog
+import me.rerere.rikkahub.shared.core.assistant.PromptInjectionPosition
+import me.rerere.rikkahub.shared.core.assistant.PromptLorebook
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
@@ -30,6 +34,66 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
+    @Test
+    fun selectedLorebookInjectionIsIncludedInActualProviderRequest() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "lore-provider",
+            name = "Lore Provider",
+            baseUrl = "https://api.test/v1",
+            modelId = "model",
+        )
+        var requestedBody = ""
+        val client = HttpClient(MockEngine { request ->
+            requestedBody = (request.body as TextContent).text
+            respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = ProfileChatTransport(
+                client,
+                RecordingVault(emptyMap()),
+                loadPromptInjections = { modeIds, lorebookIds ->
+                    assertEquals(emptySet(), modeIds)
+                    assertEquals(setOf("book"), lorebookIds)
+                    PromptInjectionCatalog(
+                        lorebooks = listOf(
+                            PromptLorebook(
+                                "book",
+                                entries = listOf(
+                                    PromptInjection.Keyword(
+                                        id = "dragon-entry",
+                                        content = "Remember the dragon's earlier promise.",
+                                        position = PromptInjectionPosition.AFTER_SYSTEM_PROMPT,
+                                        keywords = listOf("dragon"),
+                                        scanDepth = 1,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                },
+            ) { ProviderProfileCatalog(listOf(profile), profile.id) }
+            val conversation = ChatConversation(
+                "lore-chat",
+                "assistant",
+                createdAtEpochMillis = 1,
+                config = ConversationConfig(providerId = profile.id, lorebookIds = setOf("book")),
+            )
+            val userMessage = me.rerere.rikkahub.shared.core.chat.ChatMessage(
+                role = ChatRole.USER,
+                parts = listOf(ChatPart.Text("The dragon returned.")),
+                createdAtEpochMillis = 2,
+            )
+
+            transport.stream(conversation, listOf(userMessage)).toList()
+
+            assertTrue(requestedBody.contains("Remember the dragon's earlier promise."))
+            assertTrue(requestedBody.contains("The dragon returned."))
+            assertTrue(conversation.nodes.isEmpty())
+        } finally {
+            client.close()
+        }
+    }
+
     @Test
     fun geminiProfileChatPrefersOAuthBearerOverApiKey() = runTest {
         val profile = OpenAiCompatibleProfile(

@@ -54,6 +54,8 @@ class AssistantConfigSnapshot private constructor(
             patch.customHeaders.writeCustomHeaders("customHeaders", this, assistant["customHeaders"])
             patch.customBodies.writeCustomBodies("customBodies", this, assistant["customBodies"])
             patch.enabledSkills.writeStringSet("enabledSkills", this)
+            patch.modeInjectionIds.writeStringSet("modeInjectionIds", this)
+            patch.lorebookIds.writeStringSet("lorebookIds", this)
         },
     )
 
@@ -67,6 +69,8 @@ class AssistantConfigSnapshot private constructor(
             patch.mcpServers.writeStringSet("mcpServers", this)
             patch.workspaceId.writeNullableString("workspaceId", this)
             patch.enabledSkills.writeStringSet("enabledSkills", this)
+            patch.modeInjectionIds.writeStringSet("modeInjectionIds", this)
+            patch.lorebookIds.writeStringSet("lorebookIds", this)
         },
     )
 
@@ -116,6 +120,8 @@ data class AssistantPatch(
     val customHeaders: PatchField<List<AssistantCustomHeader>> = PatchField.Unchanged,
     val customBodies: PatchField<List<AssistantCustomBody>> = PatchField.Unchanged,
     val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
+    val modeInjectionIds: PatchField<Set<String>> = PatchField.Unchanged,
+    val lorebookIds: PatchField<Set<String>> = PatchField.Unchanged,
 )
 
 data class AssistantCustomHeader(val name: String, val value: String)
@@ -129,6 +135,8 @@ data class ConversationConfigPatch(
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
     val workspaceId: PatchField<String?> = PatchField.Unchanged,
     val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
+    val modeInjectionIds: PatchField<Set<String>> = PatchField.Unchanged,
+    val lorebookIds: PatchField<Set<String>> = PatchField.Unchanged,
 )
 
 private fun PatchField<String>.writeString(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {

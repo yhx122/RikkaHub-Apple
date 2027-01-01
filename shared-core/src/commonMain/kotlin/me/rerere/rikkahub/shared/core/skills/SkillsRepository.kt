@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 data class StoredSkill(
     val content: String,
     val enabled: Boolean = false,
+    val resources: Map<String, String> = emptyMap(),
 )
 
 /** Stores user skills as one snapshot. A false write must leave the previous snapshot intact. */
@@ -19,6 +20,7 @@ data class IndexedSkill(
     val metadata: SkillFrontmatter,
     val content: String,
     val enabled: Boolean,
+    val resources: Map<String, String> = emptyMap(),
 )
 
 sealed interface SkillRepositoryResult {
@@ -45,7 +47,9 @@ class SkillsRepository(private val store: SkillStore) {
         } catch (_: Exception) {
             return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
         }
-        if (loaded.any { it.validMetadata() == null } || loaded.mapNotNull { it.validMetadata()?.name }.distinct().size != loaded.size) {
+        if (loaded.any { it.validMetadata() == null || it.validPackage() == null } ||
+            loaded.mapNotNull { it.validMetadata()?.name }.distinct().size != loaded.size
+        ) {
             return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
         }
         documents = loaded.toList()
@@ -62,24 +66,51 @@ class SkillsRepository(private val store: SkillStore) {
     }
 
     suspend fun install(content: String, enabled: Boolean = false): SkillRepositoryResult = mutex.withLock {
-        ensureLoaded() ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
-        val metadata = (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata
-            ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
-        if (documents.any { it.validMetadata()?.name == metadata.name }) {
-            return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.ALREADY_EXISTS)
+        installLocked(SkillPackage(content), enabled)
+    }
+
+    /** Installs all files from a skill directory as app-owned content. */
+    suspend fun install(skillPackage: SkillPackage, enabled: Boolean = false): SkillRepositoryResult = mutex.withLock {
+        installLocked(skillPackage, enabled)
+    }
+
+    private suspend fun installLocked(skillPackage: SkillPackage, enabled: Boolean): SkillRepositoryResult {
+        ensureLoaded() ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+        val metadata = (SkillValidator.validate(skillPackage.skillMarkdown) as? SkillValidationResult.Valid)?.metadata
+            ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
+        if (SkillPackageValidator.validate(skillPackage) !is SkillPackageValidationResult.Valid) {
+            return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
         }
-        persist(documents + StoredSkill(content, enabled))
+        if (documents.any { it.validMetadata()?.name == metadata.name }) {
+            return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.ALREADY_EXISTS)
+        }
+        return persist(documents + StoredSkill(skillPackage.skillMarkdown, enabled, skillPackage.resources.toMap()))
     }
 
     /** Replaces an installed document with the same validated name, preserving its enablement state. */
     suspend fun replace(content: String): SkillRepositoryResult = mutex.withLock {
-        ensureLoaded() ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
-        val metadata = (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata
-            ?: return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
+        replaceLocked(SkillPackage(content))
+    }
+
+    /** Replaces the complete imported directory while retaining its enablement setting. */
+    suspend fun replace(skillPackage: SkillPackage): SkillRepositoryResult = mutex.withLock {
+        replaceLocked(skillPackage)
+    }
+
+    private suspend fun replaceLocked(skillPackage: SkillPackage): SkillRepositoryResult {
+        ensureLoaded() ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+        val metadata = (SkillValidator.validate(skillPackage.skillMarkdown) as? SkillValidationResult.Valid)?.metadata
+            ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
+        if (SkillPackageValidator.validate(skillPackage) !is SkillPackageValidationResult.Valid) {
+            return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
+        }
         val targetIndex = documents.indexOfFirst { it.validMetadata()?.name == metadata.name }
-        if (targetIndex < 0) return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.NOT_FOUND)
-        persist(documents.toMutableList().also { existing ->
-            existing[targetIndex] = existing[targetIndex].copy(content = content)
+        if (targetIndex < 0) return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.NOT_FOUND)
+        return persist(documents.toMutableList().also { existing ->
+            existing[targetIndex] = existing[targetIndex].copy(
+                content = skillPackage.skillMarkdown,
+                resources = skillPackage.resources.toMap(),
+            )
         })
     }
 
@@ -105,7 +136,9 @@ class SkillsRepository(private val store: SkillStore) {
         } catch (_: Exception) {
             return null
         }
-        if (loaded.any { it.validMetadata() == null } || loaded.mapNotNull { it.validMetadata()?.name }.distinct().size != loaded.size) return null
+        if (loaded.any { it.validMetadata() == null || it.validPackage() == null } ||
+            loaded.mapNotNull { it.validMetadata()?.name }.distinct().size != loaded.size
+        ) return null
         documents = loaded.toList()
         initialized = true
         return true
@@ -125,9 +158,12 @@ class SkillsRepository(private val store: SkillStore) {
 
     private fun index(source: List<StoredSkill>): List<IndexedSkill> = source.mapNotNull { stored ->
         val metadata = stored.validMetadata() ?: return@mapNotNull null
-        IndexedSkill(metadata, stored.content, stored.enabled)
+        IndexedSkill(metadata, stored.content, stored.enabled, stored.resources.toMap())
     }
 
     private fun StoredSkill.validMetadata(): SkillFrontmatter? =
         (SkillValidator.validate(content) as? SkillValidationResult.Valid)?.metadata
+
+    private fun StoredSkill.validPackage(): SkillPackage? =
+        SkillPackage(content, resources).takeIf { SkillPackageValidator.validate(it) is SkillPackageValidationResult.Valid }
 }

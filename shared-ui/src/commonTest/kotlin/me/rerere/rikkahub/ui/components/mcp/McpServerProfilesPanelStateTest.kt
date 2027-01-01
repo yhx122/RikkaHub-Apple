@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.components.mcp
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigJsonDecoder
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
+import me.rerere.rikkahub.shared.core.tools.McpAuthorizationChallengeHints
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -76,6 +77,32 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun authenticationRepairIsOfferedForMissingCredentialsOrA401ConnectionResult() {
+        val publicServer = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"public","url":"https://mcp.example/rpc"}]""",
+        ).records.single()
+        val importedAuthServer = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"auth","url":"https://mcp.example/private","authorizationRequired":true}]""",
+        ).records.single()
+
+        assertEquals(
+            false,
+            shouldOfferMcpCredentialRepair(mcpAuthenticationStatus(publicServer, emptySet()), null),
+        )
+        assertEquals(
+            true,
+            shouldOfferMcpCredentialRepair(mcpAuthenticationStatus(importedAuthServer, emptySet()), null),
+        )
+        assertEquals(
+            true,
+            shouldOfferMcpCredentialRepair(
+                mcpAuthenticationStatus(publicServer, emptySet()),
+                McpProfileConnectionTestResult.AuthenticationRequired,
+            ),
+        )
+    }
+
+    @Test
     fun connectionResultsContainOnlySafeStatusAndToolCount() {
         assertEquals(
             "连接成功，发现 3 个工具；未执行任何工具。",
@@ -83,6 +110,22 @@ class McpServerProfilesPanelStateTest {
         )
         assertEquals("认证失败；请检查密钥并重试。", McpProfileConnectionTestResult.AuthenticationRequired.label())
         assertEquals("连接失败；请检查服务器地址和网络后重试。", McpProfileConnectionTestResult.Failed.label())
+    }
+
+    @Test
+    fun authenticationFailureCanCarrySafeDiscoveryHintsWithoutStartingAuthorization() {
+        val result = McpProfileConnectionTestResult.AuthenticationChallenge(
+            McpAuthorizationChallengeHints(
+                resourceMetadataUrl = "https://auth.example.test/.well-known/oauth-protected-resource",
+                authorizationServerUrls = listOf("https://login.example.test"),
+            ),
+        )
+
+        assertEquals(true, shouldOfferMcpCredentialRepair(McpAuthenticationStatus(McpAuthenticationState.NOT_REQUIRED), result))
+        assertEquals(
+            listOf("https://login.example.test"),
+            (result as McpProfileConnectionTestResult.AuthenticationChallenge).authorizationHints.authorizationServerUrls,
+        )
     }
 
     @Test
@@ -122,6 +165,16 @@ class McpServerProfilesPanelStateTest {
         assertEquals(false, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = null, hasLoadedContents = false, error = "offline"))
         assertEquals(false, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = true, error = "offline"))
         assertEquals(false, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = false, error = null))
+    }
+
+    @Test
+    fun staleResourceReadCannotReplaceANewerSelectionOrRetry() {
+        val first = McpResourceReadRequest("file:///first.md", revision = 4)
+
+        assertEquals(true, isCurrentMcpResourceReadRequest(first, "file:///first.md", currentRevision = 4))
+        assertEquals(false, isCurrentMcpResourceReadRequest(first, "file:///second.md", currentRevision = 4))
+        assertEquals(false, isCurrentMcpResourceReadRequest(first, "file:///first.md", currentRevision = 5))
+        assertEquals(false, isCurrentMcpResourceReadRequest(first, null, currentRevision = 5))
     }
 
     @Test
