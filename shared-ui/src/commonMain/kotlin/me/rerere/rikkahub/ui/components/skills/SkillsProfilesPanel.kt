@@ -128,8 +128,18 @@ fun SkillsProfilesPanel(
         )
 
         if (loading) Text("正在读取已安装技能…", style = MaterialTheme.typography.bodyMedium)
-        else if (skills.isEmpty()) Text(skillCatalogEmptyMessage(catalogLoadFailed), style = MaterialTheme.typography.bodyMedium)
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        else if (skills.isEmpty()) {
+            Text(skillCatalogEmptyMessage(catalogLoadFailed), style = MaterialTheme.typography.bodyMedium)
+            if (catalogLoadFailed) {
+                OutlinedButton(onClick = {
+                    loading = true
+                    status = null
+                    scope.launch { reload() }
+                }) {
+                    Text("重试读取")
+                }
+            }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(skills, key = { it.metadata.name }) { skill ->
                 SkillCard(
                     skill = skill,
