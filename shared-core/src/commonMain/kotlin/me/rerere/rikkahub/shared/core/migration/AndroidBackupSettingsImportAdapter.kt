@@ -38,6 +38,8 @@ data class AndroidBackupSharedPreferences(val values: JsonObject)
 data class AndroidBackupSettingsImportPlan internal constructor(
     val assistantCatalogJson: String,
     val providerCatalog: ProviderProfileCatalog,
+    internal val baseAssistantStoreJson: String?,
+    internal val baseProviderCatalog: ProviderProfileCatalog,
     val credentials: List<AndroidBackupSettingCredential>,
     val preferences: AndroidBackupSharedPreferences,
     val issues: List<String>,
@@ -70,6 +72,7 @@ object AndroidBackupSettingsImportAdapter {
     ): AndroidBackupSettingsImportPlan {
         val sourceDocument = AndroidBackupSettingsJsonMigrator.migrate(document)
         val issues = mutableListOf<String>()
+        val baseAssistantStoreJson = assistantStore.read()
         val assistantRepository = AssistantProfileRepository(assistantStore)
         val currentAssistants = runCatching { assistantRepository.load() }.getOrElse {
             return invalidPlan("Current assistant catalog cannot be read safely.")
@@ -82,7 +85,7 @@ object AndroidBackupSettingsImportAdapter {
             val id = (assistant?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content
             if (assistant == null || id.isNullOrBlank()) {
                 issues += "Assistant entry $index has no valid string ID and was skipped."
-            } else if (id in currentAssistants.entries) {
+            } else if (currentAssistants.entries.keys.any { it.equals(id, ignoreCase = true) }) {
                 issues += "Assistant $id already exists and was kept unchanged."
             } else if ((assistant["customHeaders"] as? JsonArray).orEmpty().any { header ->
                     val value = (header as? JsonObject)?.string("value")
@@ -97,7 +100,9 @@ object AndroidBackupSettingsImportAdapter {
                 }
                 val snapshot = runCatching { AssistantConfigSnapshot.decode(snapshotRaw.toString()) }.getOrNull()
                 if (snapshot == null) issues += "Assistant $id could not be validated and was skipped."
-                else importedSnapshots[id] = snapshot
+                else if (importedSnapshots.keys.any { it.equals(id, ignoreCase = true) }) {
+                    issues += "Backup contains duplicate assistant ID $id; the duplicate entry was skipped."
+                } else importedSnapshots[id] = snapshot
             }
         }
         val finalAssistantIds = currentAssistants.orderedAssistantIds + importedSnapshots.keys
@@ -219,13 +224,22 @@ object AndroidBackupSettingsImportAdapter {
                 }
             }
         }
-        val existingProfileIds = providerCatalog.profiles.mapTo(mutableSetOf()) { it.id }
-        val newProfiles = profileCandidates.filter { profile ->
-            if (profile.id in existingProfileIds) {
-                issues += "Provider model ${profile.name} already exists and was kept unchanged."
-                credentialCandidates.keys.removeAll { it.first == profile.id }
-                false
-            } else true
+        val existingProfileIds = providerCatalog.profiles.mapTo(mutableSetOf()) { it.id.lowercase() }
+        val newProfiles = profileCandidates.groupBy { it.id.lowercase() }.values.flatMap { sameIdProfiles ->
+            val profile = sameIdProfiles.first()
+            when {
+                profile.id.lowercase() in existingProfileIds -> {
+                    issues += "Provider model ${profile.name} already exists and was kept unchanged."
+                    credentialCandidates.keys.removeAll { it.first.equals(profile.id, ignoreCase = true) }
+                    emptyList()
+                }
+                sameIdProfiles.size > 1 -> {
+                    issues += "Backup contains duplicate Provider profile ID ${profile.id}; all copies were skipped to avoid credential mismatch."
+                    credentialCandidates.keys.removeAll { it.first.equals(profile.id, ignoreCase = true) }
+                    emptyList()
+                }
+                else -> sameIdProfiles
+            }
         }
         val mergedProfiles = providerCatalog.profiles + newProfiles
         val nextProviderCatalog = ProviderProfileCatalog(
@@ -239,6 +253,8 @@ object AndroidBackupSettingsImportAdapter {
         return AndroidBackupSettingsImportPlan(
             assistantCatalogJson = assistantCatalogJson,
             providerCatalog = nextProviderCatalog,
+            baseAssistantStoreJson = baseAssistantStoreJson,
+            baseProviderCatalog = providerCatalog,
             credentials = credentialCandidates.values.toList(),
             preferences = AndroidBackupSharedPreferences(preferences),
             issues = issues,
@@ -258,6 +274,14 @@ object AndroidBackupSettingsImportAdapter {
         if (!plan.applicable) return AndroidBackupSettingsApplyResult.Failed(
             plan.issues.firstOrNull() ?: "Settings import plan is invalid.", rollbackFailed = false,
         )
+        val currentAssistantStoreJson = assistantStore.read()
+        val currentProviderCatalog = runCatching { providerRepository.load() }.getOrNull()
+        if (currentAssistantStoreJson != plan.baseAssistantStoreJson || currentProviderCatalog != plan.baseProviderCatalog) {
+            return AndroidBackupSettingsApplyResult.Failed(
+                "Assistant or Provider settings changed after this preview; review the backup again before importing.",
+                rollbackFailed = false,
+            )
+        }
         val previousAssistantJson = assistantStore.read()
         val previousProviderJson = providerStore.read()
         val previousAssistantCount = previousAssistantJson?.let(::assistantCount) ?: 0
@@ -346,6 +370,8 @@ object AndroidBackupSettingsImportAdapter {
     private fun invalidPlan(issue: String) = AndroidBackupSettingsImportPlan(
         assistantCatalogJson = "{\"assistantIds\":[],\"entries\":{}}",
         providerCatalog = ProviderProfileCatalog(),
+        baseAssistantStoreJson = null,
+        baseProviderCatalog = ProviderProfileCatalog(),
         credentials = emptyList(),
         preferences = AndroidBackupSharedPreferences(JsonObject(emptyMap())),
         issues = listOf(issue),

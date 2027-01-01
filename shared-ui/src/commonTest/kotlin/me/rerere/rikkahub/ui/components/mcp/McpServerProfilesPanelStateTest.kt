@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.mcp
 
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigJsonDecoder
+import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.Json
@@ -100,12 +101,72 @@ class McpServerProfilesPanelStateTest {
         assertEquals(null, vault.getSecret("server", "header:authorization"))
     }
 
+    @Test
+    fun successfulHeaderCredentialSavePersistsSecretAndVisibleName() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc"}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf())
+        var saved: AndroidMcpServerConfigRecord? = null
+
+        val result = saveMcpHeaderCredential(server, "X-Tenant", "acme", vault) { saved = it; true }
+
+        assertEquals(McpHeaderCredentialSaveResult.SAVED, result)
+        assertEquals("acme", vault.getSecret("server", "header:x-tenant"))
+        assertEquals(listOf("X-Tenant"), saved?.headerNames)
+        assertEquals(true, saved?.requiresAuthorization)
+    }
+
+    @Test
+    fun failedNewHeaderProfileSaveRemovesOrphanSecret() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc"}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf())
+
+        val result = saveMcpHeaderCredential(server, "X-Tenant", "acme", vault) { false }
+
+        assertEquals(McpHeaderCredentialSaveResult.PROFILE_SAVE_FAILED, result)
+        assertEquals(null, vault.getSecret("server", "header:x-tenant"))
+    }
+
+    @Test
+    fun failedHeaderUpdateRestoresPreviousSecret() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["X-Tenant"]}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf("server" to mutableMapOf("header:x-tenant" to "old")))
+
+        val result = saveMcpHeaderCredential(server, "x-tenant", "new", vault) { false }
+
+        assertEquals(McpHeaderCredentialSaveResult.PROFILE_SAVE_FAILED, result)
+        assertEquals("old", vault.getSecret("server", "header:x-tenant"))
+    }
+
+    @Test
+    fun reportsHeaderCredentialRollbackFailure() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["X-Tenant"]}]""",
+        ).records.single()
+        val vault = TestCredentialVault(
+            mutableMapOf("server" to mutableMapOf("header:x-tenant" to "old")),
+            setResults = mutableListOf(true, false),
+        )
+
+        val result = saveMcpHeaderCredential(server, "X-Tenant", "new", vault) { false }
+
+        assertEquals(McpHeaderCredentialSaveResult.ROLLBACK_FAILED, result)
+    }
+
     private class TestCredentialVault(
         private val values: MutableMap<String, MutableMap<String, String>>,
+        private val setResults: MutableList<Boolean> = mutableListOf(),
     ) : CredentialVault {
         override fun getSecret(providerId: String, credentialName: String): String? = values[providerId]?.get(credentialName)
 
         override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+            val result = if (setResults.isEmpty()) true else setResults.removeAt(0)
+            if (!result) return false
             values.getOrPut(providerId) { mutableMapOf() }[credentialName] = value
             return true
         }

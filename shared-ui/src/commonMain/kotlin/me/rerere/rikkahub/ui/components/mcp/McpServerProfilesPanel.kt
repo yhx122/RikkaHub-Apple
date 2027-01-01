@@ -303,25 +303,23 @@ fun McpServerProfilesPanel(
                             !McpServerCredentialNames.isValidHeaderName(name) -> headerError = "请求头名称无效。"
                             !McpServerCredentialNames.isValidHeaderValue(value) -> headerError = "请求头值不能为空，也不能包含控制字符。"
                             else -> {
-                                val storedName = server.headerNames.firstOrNull { it.equals(name, ignoreCase = true) } ?: name
-                                val credentialName = McpServerCredentialNames.header(storedName)
-                                val previous = credentialVault.getSecret(server.id, credentialName)
-                                if (!credentialVault.setSecret(server.id, credentialName, value)) {
-                                    headerError = "密钥库保存失败，请重试。"
-                                } else if (onSave(server.copy(
-                                        headerNames = if (server.headerNames.any { it.equals(name, ignoreCase = true) }) server.headerNames
-                                        else server.headerNames + storedName,
-                                        requiresAuthorization = true,
-                                    ))) {
-                                    headerName = ""
-                                    headerValue = ""
-                                    headerError = null
-                                    credentialsRevision++
-                                } else {
-                                    if (previous == null) credentialVault.removeSecret(server.id, credentialName)
-                                    else credentialVault.setSecret(server.id, credentialName, previous)
-                                    headerValue = ""
-                                    headerError = "请求头名称保存失败，密钥值已从输入中清除。"
+                                when (saveMcpHeaderCredential(server, name, value, credentialVault, onSave)) {
+                                    McpHeaderCredentialSaveResult.SAVED -> {
+                                        headerName = ""
+                                        headerValue = ""
+                                        headerError = null
+                                        credentialsRevision++
+                                    }
+                                    McpHeaderCredentialSaveResult.VAULT_SAVE_FAILED ->
+                                        headerError = "密钥库保存失败，请重试。"
+                                    McpHeaderCredentialSaveResult.PROFILE_SAVE_FAILED -> {
+                                        headerValue = ""
+                                        headerError = "请求头名称保存失败，原有密钥已保留且新输入已清除。"
+                                    }
+                                    McpHeaderCredentialSaveResult.ROLLBACK_FAILED -> {
+                                        headerValue = ""
+                                        headerError = "请求头名称保存失败，密钥回滚失败；请检查并重新保存密钥。"
+                                    }
                                 }
                             }
                         }

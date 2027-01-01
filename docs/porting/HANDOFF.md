@@ -324,3 +324,10 @@
 - Apple workflow #64 runs `5ad5be9` on `xcode-27` and is in progress. It predates this batch; do not cancel it. No IPA is being generated.
 
 - #64 (`53099778123`, `5ad5be9`, `xcode-27`) acquired ARM64 and passed runner/JDK validation, then failed in `:shared-core:compileKotlinIosSimulatorArm64` at `AndroidFullBackupSqliteDecoder.ios.kt:164`: the `readRows` block returned `Unit` instead of `List<SqlRow>`. Fixed by ending the loop on `SQLITE_DONE` and returning the collected rows after the loop. #65 was still queued on the pre-fix SHA; it will be replaced once the fix is pushed.
+
+## Runner queue policy and import/security follow-up — 2027-01-01
+
+- #64's SQLite row-loop return error is fixed in `2cebec0`. One run (#66) was dispatched for that corrected SHA on the toolchain-compatible `xcode-27` runner. Leave it queued in the background after 120 seconds; do not cancel after allocation. `gh` is unavailable in this Windows shell and direct GitHub API DNS resolution failed, so no fresher status was obtainable here.
+- Android settings import rejects stale review plans before writes, compares IDs case-insensitively, and skips duplicate profile IDs together with credentials. Adapter tests: **5/5 passed**.
+- MCP header-secret save checks rollback results when profile persistence fails; four common tests cover save, cleanup, restore, and rollback failure. `git diff --check` passes; the current Windows Gradle invocation produced no output and was stopped, so these MCP tests remain unverified locally.
+- No newer Apple compile, Framework/Xcode result, or IPA is available for the latest source.

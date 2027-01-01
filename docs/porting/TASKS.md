@@ -170,3 +170,5 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Android backup SettingsJsonMigrator V1–V5 snapshot migration and settings-import integration.
 - [x] MCP header credential removal rolls back the vault secret when profile save fails.
 - [x] Shared JVM regression suite **526/526 passed**; Android UI main compiled. MCP test target awaits Apple simulator CI because the Windows project has no `shared-ui:jvmTest` task.
+- [x] Backup settings import refuses stale previews and prevents duplicate profile IDs from misassigning imported credentials; targeted adapter suite **5/5 passed**.
+- [x] MCP header-secret save reports rollback failure and attempts to preserve the prior vault value; four regression tests added, execution pending a working common JVM harness.

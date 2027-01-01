@@ -82,3 +82,42 @@ fun removeMcpHeaderCredential(
     }
     return McpHeaderCredentialRemovalResult.PROFILE_SAVE_FAILED
 }
+
+enum class McpHeaderCredentialSaveResult {
+    SAVED,
+    VAULT_SAVE_FAILED,
+    PROFILE_SAVE_FAILED,
+    ROLLBACK_FAILED,
+}
+
+/** Saves a vault secret and its visible profile name as one recoverable operation. */
+fun saveMcpHeaderCredential(
+    server: AndroidMcpServerConfigRecord,
+    headerName: String,
+    value: String,
+    credentialVault: CredentialVault,
+    onSave: (AndroidMcpServerConfigRecord) -> Boolean,
+): McpHeaderCredentialSaveResult {
+    val storedName = server.headerNames.firstOrNull { it.equals(headerName, ignoreCase = true) } ?: headerName
+    val credentialName = McpServerCredentialNames.header(storedName)
+    val previous = credentialVault.getSecret(server.id, credentialName)
+    if (!credentialVault.setSecret(server.id, credentialName, value)) {
+        return McpHeaderCredentialSaveResult.VAULT_SAVE_FAILED
+    }
+
+    val updated = server.copy(
+        headerNames = if (server.headerNames.any { it.equals(headerName, ignoreCase = true) }) server.headerNames
+        else server.headerNames + storedName,
+        requiresAuthorization = true,
+    )
+    if (onSave(updated)) return McpHeaderCredentialSaveResult.SAVED
+
+    val restored = if (previous == null) {
+        val removed = credentialVault.removeSecret(server.id, credentialName)
+        removed || credentialVault.getSecret(server.id, credentialName) == null
+    } else {
+        credentialVault.setSecret(server.id, credentialName, previous)
+    }
+    return if (restored) McpHeaderCredentialSaveResult.PROFILE_SAVE_FAILED
+    else McpHeaderCredentialSaveResult.ROLLBACK_FAILED
+}

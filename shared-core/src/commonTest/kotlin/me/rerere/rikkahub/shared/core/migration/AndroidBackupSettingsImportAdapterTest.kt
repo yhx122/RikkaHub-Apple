@@ -106,6 +106,49 @@ class AndroidBackupSettingsImportAdapterTest {
     }
 
     @Test
+    fun duplicateArchivePreviewCannotOverwriteSettingsOrVaultCredentials() {
+        val assistants = MemoryAssistantStore()
+        val providers = MemoryProviderStore()
+        val vault = MemoryVault()
+        val backup = decodeSettings(
+            """{"assistantId":"11111111-1111-1111-1111-111111111111","assistants":[{"id":"11111111-1111-1111-1111-111111111111","name":"Imported"}],"providers":[{"type":"openai","id":"22222222-2222-2222-2222-222222222222","name":"Primary","baseUrl":"https://example.test/v1","apiKey":"source-key","models":[{"id":"33333333-3333-3333-3333-333333333333","modelId":"model"}]}]}""".encodeToByteArray(),
+        )
+        val reviewedTwiceBeforeApplying = AndroidBackupSettingsImportAdapter.prepare(
+            backup, assistants, ProviderProfileRepository(providers),
+        )
+        val firstReview = AndroidBackupSettingsImportAdapter.prepare(backup, assistants, ProviderProfileRepository(providers))
+        val firstApplied = AndroidBackupSettingsImportAdapter.apply(
+            firstReview, assistants, providers, ProviderProfileRepository(providers), vault,
+        )
+        assertIs<AndroidBackupSettingsApplyResult.Applied>(firstApplied)
+        val profileId = firstReview.providerCatalog.profiles.single().id
+        assertEquals("source-key", vault.getSecret(profileId, "apiKey"))
+        val assistantBeforeStaleApply = assistants.serialized
+        val providerBeforeStaleApply = providers.serialized
+
+        val staleApply = AndroidBackupSettingsImportAdapter.apply(
+            reviewedTwiceBeforeApplying, assistants, providers, ProviderProfileRepository(providers), vault,
+        )
+        assertIs<AndroidBackupSettingsApplyResult.Failed>(staleApply)
+        assertTrue(staleApply.issue.contains("changed after this preview"))
+        assertEquals(assistantBeforeStaleApply, assistants.serialized)
+        assertEquals(providerBeforeStaleApply, providers.serialized)
+        assertEquals("source-key", vault.getSecret(profileId, "apiKey"))
+
+        val repeatedImport = AndroidBackupSettingsImportAdapter.prepare(backup, assistants, ProviderProfileRepository(providers))
+        assertEquals(0, repeatedImport.importedAssistantCount)
+        assertEquals(0, repeatedImport.importedProviderProfileCount)
+        assertTrue(repeatedImport.credentials.isEmpty())
+        assertTrue(repeatedImport.issues.any { "already exists" in it })
+        val noOverwrite = AndroidBackupSettingsImportAdapter.apply(
+            repeatedImport, assistants, providers, ProviderProfileRepository(providers), vault,
+        )
+        assertIs<AndroidBackupSettingsApplyResult.Applied>(noOverwrite)
+        assertEquals(0, noOverwrite.storedCredentials)
+        assertEquals("source-key", vault.getSecret(profileId, "apiKey"))
+    }
+
+    @Test
     fun rollsBackPreviouslyWrittenVaultEntriesWhenSecureWriteFails() {
         val assistants = MemoryAssistantStore()
         val providers = MemoryProviderStore()
