@@ -27,8 +27,8 @@ class AgentSkillToolsTest {
         assertEquals("research", result["name"]?.jsonPrimitive?.content)
         assertEquals("Use primary sources.", result["instructions"]?.jsonPrimitive?.content)
         assertEquals("false", result["truncated"]?.jsonPrimitive?.content)
-        val failure = runCatching { tool.execute(buildJsonObject { put("name", "private") }) }.exceptionOrNull()
-        assertTrue(failure is IllegalStateException)
+        val failure = tool.execute(buildJsonObject { put("name", "private") })
+        assertEquals("skill_unavailable", failure["error"]?.jsonPrimitive?.content)
     }
 
     @Test
@@ -96,9 +96,11 @@ class AgentSkillToolsTest {
         assertEquals("Use primary sources.", loaded["instructions"]?.jsonPrimitive?.content)
 
         listOf("../outside", "/absolute", "missing.md").forEach { path ->
-            val result = runCatching { tool.execute(buildJsonObject { put("name", "research"); put("path", path) }) }
-            assertTrue(result.isFailure)
+            val result = tool.execute(buildJsonObject { put("name", "research"); put("path", path) })
+            assertTrue(result["error"] != null)
         }
+        val missing = tool.execute(buildJsonObject { put("name", "research"); put("path", "missing.md") })
+        assertEquals("resource_unavailable", missing["error"]?.jsonPrimitive?.content)
     }
 
     @Test

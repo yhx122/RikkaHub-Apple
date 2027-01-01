@@ -493,6 +493,29 @@ class OpenAiCompatibleModelDiscoveryTest {
         } finally { client.close() }
     }
 
+    @Test
+    fun skipsNonObjectModelEntriesAndKeepsValidModelsForAllProtocols() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/models", "/v1/models" -> respond("""{"data":[null,17,{"id":"valid-model"}]}""")
+                "/v1beta/models" -> respond("""{"models":[null,"bad",{"name":"models/valid-model","supportedGenerationMethods":["generateContent"]}]}""")
+                else -> error("Unexpected path")
+            }
+        })
+        try {
+            val discovery = OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap()))
+            for (protocol in listOf(ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES, ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+                assertEquals(
+                    listOf("valid-model"),
+                    discovery.discover(profile().copy(baseUrl = "https://example.test", protocol = protocol)).map { it.id },
+                    protocol.name,
+                )
+            }
+        } finally {
+            client.close()
+        }
+    }
+
     private fun profile() = OpenAiCompatibleProfile("test-provider", "Test", "https://example.test/v1", "chosen-model")
 
     private fun geminiOAuthProfile() = profile().copy(

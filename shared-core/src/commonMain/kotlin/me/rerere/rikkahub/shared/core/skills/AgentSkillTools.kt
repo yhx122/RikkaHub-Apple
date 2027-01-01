@@ -83,16 +83,16 @@ object AgentSkillTools {
                 ),
             ) { arguments ->
                 val name = arguments["name"]?.jsonPrimitive?.takeIf { it.isString }?.content
-                    ?: error("Skill name is required")
+                    ?: return@RegisteredFunctionTool skillError("invalid_arguments")
                 val skill = available.firstOrNull { it.metadata.name == name }
-                    ?: error("Skill is not available to this assistant")
+                    ?: return@RegisteredFunctionTool skillError("skill_unavailable")
                 val path = arguments["path"]?.jsonPrimitive?.takeIf { it.isString }?.content
                 val body = if (path.isNullOrBlank()) {
                     extractInstructions(skill.content)
                 } else {
-                    require(SkillPackageValidator.isSafeRelativePath(path)) { "Skill resource path is invalid" }
+                    if (!SkillPackageValidator.isSafeRelativePath(path)) return@RegisteredFunctionTool skillError("invalid_resource_path")
                     if (path.equals("SKILL.md", ignoreCase = true)) skill.content
-                    else skill.resources[path] ?: error("Skill resource is not available")
+                    else skill.resources[path] ?: return@RegisteredFunctionTool skillError("resource_unavailable")
                 }
                 val truncated = body.length > MAX_ACTIVATED_BODY_CHARS
                 val instructions = body.safePrefix(MAX_ACTIVATED_BODY_CHARS)
@@ -105,6 +105,8 @@ object AgentSkillTools {
             },
         )
     }
+
+    private fun skillError(code: String) = buildJsonObject { put("error", code) }
 
     private fun selectedEnabled(skills: List<IndexedSkill>): List<IndexedSkill> = skills
         .asSequence()

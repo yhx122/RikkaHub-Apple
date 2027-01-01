@@ -94,7 +94,7 @@ class OpenAiCompatibleModelDiscovery(
                 val entries = root[if (gemini) "models" else "data"]?.jsonArray
                     ?: throw IllegalArgumentException("Model list is missing")
                 entries.forEach { entry ->
-                    val item = entry.jsonObject
+                    val item = runCatching { entry.jsonObject }.getOrNull() ?: return@forEach
                     if (gemini && item["supportedGenerationMethods"]?.jsonArray?.any {
                             it.jsonPrimitive.content == "generateContent"
                         } != true) return@forEach
