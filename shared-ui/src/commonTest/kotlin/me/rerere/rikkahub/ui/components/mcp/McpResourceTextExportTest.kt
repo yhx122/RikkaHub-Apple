@@ -7,6 +7,15 @@ import kotlin.test.assertFailsWith
 
 class McpResourceTextExportTest {
     @Test
+    fun readableResourceTextIsAvailableForDraftInsertion() {
+        val draft = mcpResourceTextForDraft(
+            listOf(McpRemoteResourceContent("file:///guide", text = "Use this context")),
+        )
+
+        assertEquals("Use this context", draft)
+    }
+
+    @Test
     fun joinsTextBlocksAndOmitsBinaryOnlyBlocks() {
         val contents = listOf(
             McpRemoteResourceContent("file:///guide", text = "First section"),
@@ -14,18 +23,22 @@ class McpResourceTextExportTest {
             McpRemoteResourceContent("file:///guide", text = "Second section"),
         )
 
-        assertEquals("First section\n\nSecond section", mcpResourceTextForClipboard(contents))
+        assertEquals("First section\n\nSecond section", mcpResourceTextForDraft(contents))
     }
 
     @Test
     fun emptyTextProducesNoClipboardValueAndLargeTextIsBounded() {
-        assertEquals(null, mcpResourceTextForClipboard(listOf(McpRemoteResourceContent("file:///image", hasBlob = true))))
-        assertEquals("abc\n…（复制内容已截断）", mcpResourceTextForClipboard(
+        assertEquals(null, mcpResourceTextForDraft(listOf(McpRemoteResourceContent("file:///image", hasBlob = true))))
+        assertEquals("abc\n…（复制内容已截断）", mcpResourceTextForDraft(
             listOf(McpRemoteResourceContent("file:///large", text = "abcdefghijklmnopqrstuvwxyz")),
             maxCharacters = 14,
         ))
         assertFailsWith<IllegalArgumentException> {
-            mcpResourceTextForClipboard(emptyList(), maxCharacters = 0)
+            mcpResourceTextForDraft(emptyList(), maxCharacters = 0)
         }
+        val defaultBounded = mcpResourceTextForDraft(
+            listOf(McpRemoteResourceContent("file:///large", text = "x".repeat(64 * 1024 + 10))),
+        )
+        assertEquals(64 * 1024, defaultBounded!!.length)
     }
 }

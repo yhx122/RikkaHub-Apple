@@ -49,6 +49,21 @@ class AndroidBackupAttachmentResolverTest {
     }
 
     @Test
+    fun restoresLiteralPercentCharactersInAttachmentFileNames() {
+        val sourceUrl = "file:///app/files/upload/100%25%20report.pdf"
+        val result = AndroidBackupAttachmentResolver.resolve(
+            filesDirFileUriPrefix = "file:///app/files/",
+            archiveRootPrefix = "",
+            archiveEntries = listOf(AndroidBackupAttachmentEntry("upload/100% report.pdf", byteArrayOf(6))),
+            localFileUrls = setOf(sourceUrl),
+        )
+
+        val attachment = assertIs<AndroidBackupAttachmentResolutionResult.Resolved>(result).attachments.single()
+        assertEquals("100% report.pdf", attachment.fileName)
+        assertEquals(listOf(6.toByte()), attachment.bytes.toList())
+    }
+
+    @Test
     fun rejectsEncodedSeparatorsMalformedEncodingAndWindowsSeparators() {
         val unsafeUrls = listOf(
             "file:///app/files/upload%2fsecret.png",
@@ -77,13 +92,6 @@ class AndroidBackupAttachmentResolverTest {
             setOf(traversalUrl),
         )
         assertTrue(assertIs<AndroidBackupAttachmentResolutionResult.Invalid>(traversal).issues.any { it.contains("unsafe") })
-
-        val encoded = AndroidBackupAttachmentResolver.resolve(
-            "file:///app/files/", "upload",
-            listOf(AndroidBackupAttachmentEntry("upload/%2e%2e/secret.png", byteArrayOf(1))),
-            setOf(sourceUrl),
-        )
-        assertTrue(assertIs<AndroidBackupAttachmentResolutionResult.Invalid>(encoded).issues.any { it.contains("unsafe entry") })
 
         val missing = AndroidBackupAttachmentResolver.resolve("file:///app/files/", "upload", emptyList(), setOf(sourceUrl))
         assertTrue(assertIs<AndroidBackupAttachmentResolutionResult.Invalid>(missing).issues.any { it.contains("missing a referenced") })

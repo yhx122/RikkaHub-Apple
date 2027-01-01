@@ -148,6 +148,30 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `duplicate tool call ids are rejected without running either side effect`() = runTest {
+        var executions = 0
+        val tools = listOf(
+            tool("write") { executions++; ok() },
+            tool("delete") { executions++; ok() },
+        )
+        provider.stream {
+            text("malformed calls rejected")
+            finish()
+        }
+
+        val malformed = assistant(
+            UIMessagePart.Tool("same-call", "write", "{}"),
+            UIMessagePart.Tool("same-call", "delete", "{}"),
+        )
+        val finished = runToEnd(request(messages = listOf(malformed), tools = tools)).finished()
+        val rejected = finished.message.getTools()
+
+        assertEquals(0, executions)
+        assertEquals(2, rejected.size)
+        assertTrue(rejected.all { it.isExecuted && it.outputText().contains("Invalid or duplicate tool call ID") })
+    }
+
+    @Test
     fun `resuming after approval runs every remaining tool in call order`() = runTest {
         val executed = mutableListOf<String>()
         val tools = listOf(

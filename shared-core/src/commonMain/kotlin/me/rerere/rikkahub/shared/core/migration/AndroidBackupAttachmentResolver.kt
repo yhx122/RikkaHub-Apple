@@ -77,11 +77,11 @@ object AndroidBackupAttachmentResolver {
     private fun normalizeArchiveRoot(root: String): String? {
         if (root.isEmpty()) return ""
         val normalized = root.removeSuffix("/")
-        return normalized.takeIf(::isSafeRelativePath)
+        return normalized.takeIf { '%' !in it && isSafeRelativePath(it) }
     }
 
     private fun isSafeRelativePath(path: String): Boolean {
-        if (path.isBlank() || path.startsWith('/') || '\\' in path || '%' in path || '?' in path || '#' in path || '\u0000' in path) {
+        if (path.isBlank() || path.startsWith('/') || '\\' in path || '?' in path || '#' in path || '\u0000' in path) {
             return false
         }
         return path.split('/').all { it.isNotBlank() && it != "." && it != ".." }

@@ -20,6 +20,19 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun boundedBodyDecoderPreservesUtf8CharactersSplitAcrossReads() {
+        val expected = "MCP returned café, 東京, and 🙂"
+        val bytes = expected.encodeToByteArray()
+        val split = bytes.indexOfFirst { (it.toInt() and 0xff) >= 0xc0 } + 1
+
+        assertTrue(split in 1 until bytes.size)
+        assertEquals(
+            expected,
+            decodeMcpUtf8Chunks(listOf(bytes.copyOfRange(0, split), bytes.copyOfRange(split, bytes.size)), bytes.size),
+        )
+    }
+
+    @Test
     fun rejectsToolCallResultWithMissingOrMalformedContent() = runTest {
         var toolCalls = 0
         val client = HttpClient(MockEngine { request ->

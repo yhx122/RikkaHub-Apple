@@ -2,10 +2,10 @@ package me.rerere.rikkahub.ui.components.mcp
 
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
 
-/** Joins only textual MCP resource blocks and bounds what can be copied to the system clipboard. */
-internal fun mcpResourceTextForClipboard(
+/** Joins textual MCP resource blocks and bounds text copied or inserted into chat drafts. */
+internal fun mcpResourceTextForDraft(
     contents: List<McpRemoteResourceContent>,
-    maxCharacters: Int = MAX_MCP_RESOURCE_CLIPBOARD_CHARACTERS,
+    maxCharacters: Int = MAX_MCP_RESOURCE_DRAFT_CHARACTERS,
 ): String? {
     require(maxCharacters > 0) { "Clipboard character limit must be positive" }
     val marker = "\n…（复制内容已截断）"
@@ -45,4 +45,4 @@ internal fun mcpResourceTextForClipboard(
     }
 }
 
-private const val MAX_MCP_RESOURCE_CLIPBOARD_CHARACTERS = 64 * 1024
+private const val MAX_MCP_RESOURCE_DRAFT_CHARACTERS = 64 * 1024

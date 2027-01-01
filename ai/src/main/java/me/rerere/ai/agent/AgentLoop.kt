@@ -174,16 +174,34 @@ internal class AgentLoop(
 
     // 按调用顺序逐个执行，每执行完一个就更新一次，中途取消时已经执行的结果不会丢
     private suspend fun executeTools() {
-        val tools = checkNotNull(message).getTools().filter { !it.isExecuted }
-        for (tool in tools) {
+        val current = checkNotNull(message)
+        val pending = current.parts.withIndex().mapNotNull { indexed ->
+            (indexed.value as? UIMessagePart.Tool)?.takeIf { !it.isExecuted }?.let { indexed.index to it }
+        }
+        val duplicateIds = pending.groupingBy { it.second.toolCallId }.eachCount()
+            .filter { (id, count) -> id.isBlank() || count > 1 }.keys
+        val tools = pending.filterNot { (index, tool) ->
+            if (tool.toolCallId !in duplicateIds) return@filterNot false
+            updateToolAt(index) {
+                it.copy(output = errorOutput("Invalid or duplicate tool call ID"), finishedAt = null)
+            }
+            true
+        }
+        for ((index, tool) in tools) {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
             val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
-            if (runs) updateTool(tool.toolCallId) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
+            if (runs) updateToolAt(index) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
             val output = execute(tool)
-            updateTool(tool.toolCallId) {
+            updateToolAt(index) {
                 it.copy(output = output, finishedAt = if (runs) Clock.System.now() else it.finishedAt)
             }
         }
+    }
+
+    private suspend fun updateToolAt(index: Int, transform: (UIMessagePart.Tool) -> UIMessagePart.Tool) {
+        val current = checkNotNull(message)
+        val part = current.parts.getOrNull(index) as? UIMessagePart.Tool ?: return
+        update(current.copy(parts = current.parts.toMutableList().also { it[index] = transform(part) }))
     }
 
     private suspend fun updateTool(toolCallId: String, transform: (UIMessagePart.Tool) -> UIMessagePart.Tool) {

@@ -68,6 +68,7 @@ fun McpServerProfilesPanel(
     onListResources: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResource>)? = null,
     onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: (suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>)? = null,
+    onResourceSelected: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -428,6 +429,7 @@ fun McpServerProfilesPanel(
                 onListResources = listResources,
                 onListResourceTemplates = onListResourceTemplates,
                 onReadResource = readResource,
+                onUseText = onResourceSelected,
                 onDismiss = { resourceServer = null },
             )
         } else {

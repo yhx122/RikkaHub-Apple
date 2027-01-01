@@ -477,7 +477,7 @@ class KtorMcpSessionBoundary(
     private suspend fun io.ktor.client.statement.HttpResponse.readBoundedMcpBody(): String {
         val channel = bodyAsChannel()
         val buffer = ByteArray(8_192)
-        val body = StringBuilder()
+        val chunks = mutableListOf<ByteArray>()
         var totalBytes = 0
         while (true) {
             val read = channel.readAvailable(buffer, 0, minOf(buffer.size, MAX_MCP_MESSAGE_BYTES - totalBytes + 1))
@@ -485,9 +485,11 @@ class KtorMcpSessionBoundary(
             if (read == 0) continue
             totalBytes += read
             if (totalBytes > MAX_MCP_MESSAGE_BYTES) throw McpProtocolException("MCP response exceeded the size limit")
-            body.append(buffer.decodeToString(0, read))
+            // HTTP reads may split a multi-byte UTF-8 sequence. Decode only after joining
+            // the bounded byte chunks; decoding each chunk separately corrupts those chars.
+            chunks += buffer.copyOf(read)
         }
-        return body.toString()
+        return decodeMcpUtf8Chunks(chunks, totalBytes)
     }
 
     /** Legacy SSE keeps its GET stream open and advertises a separate POST message endpoint. */
@@ -522,6 +524,19 @@ class KtorMcpSessionBoundary(
         if (statusCode == 401) McpAuthorizationChallengeRegistry.record(session.serverId, challenge)
         else McpAuthorizationChallengeRegistry.clear(session.serverId)
     }
+}
+
+internal fun decodeMcpUtf8Chunks(chunks: List<ByteArray>, totalBytes: Int): String {
+    require(totalBytes >= 0)
+    val bytes = ByteArray(totalBytes)
+    var offset = 0
+    for (chunk in chunks) {
+        require(chunk.size <= totalBytes - offset) { "MCP body chunks exceed the declared size" }
+        chunk.copyInto(bytes, destinationOffset = offset)
+        offset += chunk.size
+    }
+    require(offset == totalBytes) { "MCP body chunks do not match the declared size" }
+    return bytes.decodeToString()
 }
 
 class McpProtocolException(message: String, val statusCode: Int? = null) : IllegalStateException(message)

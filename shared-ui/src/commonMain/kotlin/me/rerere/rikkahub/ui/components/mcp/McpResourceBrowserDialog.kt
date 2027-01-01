@@ -44,6 +44,7 @@ internal fun McpResourceBrowserDialog(
     onListResources: suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResource>,
     onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>,
+    onUseText: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var resources by remember(server.id) { mutableStateOf<List<McpRemoteResource>?>(null) }
@@ -58,6 +59,7 @@ internal fun McpResourceBrowserDialog(
     var reloadAttempt by remember(server.id) { mutableStateOf(0) }
     var readRequestRevision by remember(server.id) { mutableStateOf(0) }
     var copiedResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
+    var insertedResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
@@ -70,6 +72,7 @@ internal fun McpResourceBrowserDialog(
         uriDraft = ""
         contents = null
         copiedResourceUri = null
+        insertedResourceUri = null
         loading = true
         error = null
         templateError = null
@@ -101,6 +104,7 @@ internal fun McpResourceBrowserDialog(
         selectedTemplate = null
         contents = null
         copiedResourceUri = null
+        insertedResourceUri = null
         error = null
         loading = true
         scope.launch {
@@ -209,7 +213,7 @@ internal fun McpResourceBrowserDialog(
                 if (loading && contents == null && selectedUri != null) Text("正在读取资源内容…")
                 if (selectedUri != null && contents != null) {
                     Text("预览：$selectedUri", style = MaterialTheme.typography.titleSmall)
-                    val copyText = mcpResourceTextForClipboard(contents.orEmpty())
+                    val copyText = mcpResourceTextForDraft(contents.orEmpty())
                     if (copyText != null) {
                         TextButton(
                             onClick = {
@@ -219,6 +223,17 @@ internal fun McpResourceBrowserDialog(
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         ) {
                             Text(if (copiedResourceUri == selectedUri) "已复制文本" else "复制文本")
+                        }
+                        if (onUseText != null) {
+                            TextButton(
+                                onClick = {
+                                    onUseText(copyText)
+                                    insertedResourceUri = selectedUri
+                                },
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            ) {
+                                Text(if (insertedResourceUri == selectedUri) "已插入草稿" else "插入到聊天")
+                            }
                         }
                     }
                     contents.orEmpty().forEach { content ->
