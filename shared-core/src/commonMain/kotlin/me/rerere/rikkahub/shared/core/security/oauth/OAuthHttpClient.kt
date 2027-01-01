@@ -81,7 +81,9 @@ class OAuthHttpClient(
         builder.parameters.append("state", request.state)
         request.scope?.takeIf(String::isNotBlank)?.let { builder.parameters.append("scope", it) }
         request.resources.forEach { builder.parameters.append("resource", it) }
-        request.additionalParameters.forEach { (name, value) -> builder.parameters.append(name, value) }
+        request.additionalParameters.forEach { (name, value) ->
+            if (isAdditionalParameterAllowed(name, AUTHORIZATION_RESERVED_PARAMETERS)) builder.parameters.append(name, value)
+        }
         return builder.buildString()
     }
 
@@ -94,7 +96,9 @@ class OAuthHttpClient(
             add("code_verifier" to request.codeVerifier)
             request.clientSecret?.takeIf(String::isNotBlank)?.let { add("client_secret" to it) }
             request.resources.forEach { add("resource" to it) }
-            request.additionalParameters.forEach { (name, value) -> add(name to value) }
+            request.additionalParameters.forEach { (name, value) ->
+                if (isAdditionalParameterAllowed(name, AUTHORIZATION_CODE_RESERVED_PARAMETERS)) add(name to value)
+            }
         }
         return postForm(request.tokenEndpoint, parameters)
     }
@@ -107,7 +111,9 @@ class OAuthHttpClient(
             request.clientSecret?.takeIf(String::isNotBlank)?.let { add("client_secret" to it) }
             request.scope?.takeIf(String::isNotBlank)?.let { add("scope" to it) }
             request.resources.forEach { add("resource" to it) }
-            request.additionalParameters.forEach { (name, value) -> add(name to value) }
+            request.additionalParameters.forEach { (name, value) ->
+                if (isAdditionalParameterAllowed(name, REFRESH_RESERVED_PARAMETERS)) add(name to value)
+            }
         }
         return when (request.encoding) {
             OAuthTokenEncoding.FORM -> postForm(request.tokenEndpoint, parameters)
@@ -143,4 +149,17 @@ class OAuthHttpClient(
     private fun encodeFormComponent(value: String): String = URLBuilder().apply {
         parameters.append("value", value)
     }.build().encodedQuery.substringAfter("value=")
+
+    private fun isAdditionalParameterAllowed(name: String, reserved: Set<String>): Boolean =
+        reserved.none { it.equals(name, ignoreCase = true) }
+
+    private companion object {
+        val AUTHORIZATION_RESERVED_PARAMETERS = setOf(
+            "response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "state",
+        )
+        val AUTHORIZATION_CODE_RESERVED_PARAMETERS = setOf(
+            "grant_type", "code", "redirect_uri", "client_id", "code_verifier", "client_secret",
+        )
+        val REFRESH_RESERVED_PARAMETERS = setOf("grant_type", "refresh_token", "client_id", "client_secret")
+    }
 }

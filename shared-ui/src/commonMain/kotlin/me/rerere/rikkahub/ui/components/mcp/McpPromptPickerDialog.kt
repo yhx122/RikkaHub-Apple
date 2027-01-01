@@ -75,6 +75,7 @@ internal fun McpPromptPickerDialog(
     val missingRequiredArgument = selected?.arguments.orEmpty().firstOrNull { argument ->
         argument.required && arguments[argument.name].isNullOrBlank()
     }
+    val insertableDraft = mcpPromptInsertionText(draft)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -146,7 +147,7 @@ internal fun McpPromptPickerDialog(
                                 }
                             }
                         }) { Text(if (loading) "正在获取…" else "预览") }
-                        if (draft != null) Button(enabled = !loading, onClick = { onUseDraft(draft!!); onDismiss() }) { Text("插入聊天") }
+                        if (insertableDraft != null) Button(enabled = !loading, onClick = { onUseDraft(insertableDraft); onDismiss() }) { Text("插入聊天") }
                     }
                     missingRequiredArgument?.let { Text("请填写必填参数：${it.name}", color = MaterialTheme.colorScheme.error) }
                 }

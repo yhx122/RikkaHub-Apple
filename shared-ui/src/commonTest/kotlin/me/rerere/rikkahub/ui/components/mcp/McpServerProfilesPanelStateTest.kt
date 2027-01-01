@@ -37,6 +37,16 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun promptInsertionRejectsEmptyTextAndTrimsAndBoundsTheSelectedDraft() {
+        assertEquals(null, mcpPromptInsertionText(null))
+        assertEquals(null, mcpPromptInsertionText(" \n \t "))
+        assertEquals("[user]\nSummarize this", mcpPromptInsertionText("  [user]\nSummarize this  "))
+        kotlin.test.assertFailsWith<IllegalArgumentException> {
+            mcpPromptInsertionText("[user]\nabcdef", maxCharacters = 5)
+        }
+    }
+
+    @Test
     fun reportsMissingImportedHeadersAndReadyCredentialStateWithoutExposingValues() {
         val server = AndroidMcpServerConfigJsonDecoder.decode(
             """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization","X-Tenant"],"authorizationRequired":true}]""",

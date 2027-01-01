@@ -339,3 +339,10 @@
 - #66 ran on `xcode-27` ARM64. Shared-core iOS Simulator tests passed; shared UI then failed first at `DocumentAttachmentAction.ios.kt:77` (`Unable to call non-designated initializer as super constructor`). The code now calls the inherited designated `QLPreviewController(nibName = null, bundle = null)` initializer. This fix and current uncommitted batch await a fresh SHA validation; do not re-run #66.
 - No IPA generated. The full-suite run before the harness filter found 37 JUnit initialization errors from nested fixture classes; after adding explicit top-level test-class includes, all 533 real tests passed.
 - Provider model discovery now canonicalizes OpenAI/Anthropic/Gemini list URLs when a configured base already contains `/chat/completions`, `/v1/models`, or `/v1beta/models`; targeted discovery tests **13/13**, full shared harness **534/534** passed. #67 for SHA `3a7f513` remains in progress; no second run has been dispatched.
+
+### Current sprint continuation — 2027-01-01
+
+- Stable pushed SHA is `0772076e7d14820526212bdee37ffc1cfa9fec04`. It adds transactional Provider deletion with CredentialVault cleanup, query-preserving model discovery, chat draft merge and duplicate message-ID validation, MCP browser retries, and the missing shared UI coroutine-test dependency.
+- Run #67 (`53103871203`, SHA `3a7f513`) acquired `xcode-27` ARM64, passed shared-core Simulator tests, then failed compiling shared UI tests because `kotlinx.coroutines.test` was missing. The dependency fix is in `0772076`; one run #68 (`53106026895`) is active on that SHA.
+- The next local feature batch adds safe legacy-primary recovery from an unreadable conversation library, OAuth reserved-parameter/state protections, and validation before inserting MCP prompt text. Shared JVM suite: **546/546 passed**; `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**.
+- Those newer local changes are not yet committed. Do not launch a second run for `0772076`; finish or leave #68 running, then commit/push the next stable batch and use one `xcode-27` ARM64 validation. No IPA is generated.

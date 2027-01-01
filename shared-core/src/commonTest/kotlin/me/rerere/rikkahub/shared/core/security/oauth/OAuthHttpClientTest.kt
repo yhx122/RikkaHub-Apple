@@ -45,6 +45,33 @@ class OAuthHttpClientTest {
     }
 
     @Test
+    fun authorizationAdditionalParametersCannotOverrideStateOrClientBinding() {
+        val url = OAuthHttpClient(HttpClient(MockEngine { error("No request expected") })).buildAuthorizationUrl(
+            AuthorizationUrlRequest(
+                authorizationEndpoint = "https://issuer.test/authorize",
+                clientId = "configured-client",
+                redirectUri = "app://callback",
+                pkce = Pkce("verifier", "challenge"),
+                state = "fresh-state",
+                additionalParameters = mapOf(
+                    "state" to "attacker-state",
+                    "client_id" to "other-client",
+                    "redirect_uri" to "https://attacker.test/callback",
+                    "code_challenge" to "other-challenge",
+                    "prompt" to "login",
+                ),
+            ),
+        )
+        val parsed = io.ktor.http.Url(url)
+
+        assertEquals(listOf("fresh-state"), parsed.parameters.getAll("state"))
+        assertEquals(listOf("configured-client"), parsed.parameters.getAll("client_id"))
+        assertEquals(listOf("app://callback"), parsed.parameters.getAll("redirect_uri"))
+        assertEquals(listOf("challenge"), parsed.parameters.getAll("code_challenge"))
+        assertEquals("login", parsed.parameters["prompt"])
+    }
+
+    @Test
     fun authorizationCodeExchangeUsesFormEncodingAndParsesTokenResponse() = runTest {
         var body = ""
         var contentType: String? = null
@@ -80,6 +107,63 @@ class OAuthHttpClientTest {
             assertEquals("refresh", token.refreshToken)
             assertEquals(3600L, token.expiresIn)
         } finally { client.close() }
+    }
+
+    @Test
+    fun tokenAdditionalParametersCannotReplaceOAuthGrantCredentials() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as TextContent).text
+            respond("""{"access_token":"access"}""")
+        })
+        try {
+            OAuthHttpClient(client).exchangeAuthorizationCode(
+                AuthorizationCodeTokenRequest(
+                    tokenEndpoint = "https://issuer.test/token",
+                    clientId = "configured-client",
+                    code = "received-code",
+                    codeVerifier = "pkce-verifier",
+                    redirectUri = "app://callback",
+                    additionalParameters = mapOf(
+                        "grant_type" to "client_credentials",
+                        "code" to "attacker-code",
+                        "client_id" to "other-client",
+                        "code_verifier" to "attacker-verifier",
+                    ),
+                ),
+            )
+            OAuthHttpClient(client).refreshToken(
+                RefreshTokenRequest(
+                    tokenEndpoint = "https://issuer.test/token",
+                    clientId = "configured-client",
+                    refreshToken = "stored-refresh",
+                    additionalParameters = mapOf(
+                        "grant_type" to "client_credentials",
+                        "refresh_token" to "attacker-refresh",
+                        "client_id" to "other-client",
+                    ),
+                ),
+            )
+
+            val body = bodies[0]
+            assertEquals(1, body.split("grant_type=").size - 1)
+            assertTrue(body.contains("grant_type=authorization_code"))
+            assertTrue(body.contains("code=received-code"))
+            assertTrue(body.contains("client_id=configured-client"))
+            assertTrue(body.contains("code_verifier=pkce-verifier"))
+            assertTrue(!body.contains("attacker-"))
+            assertTrue(!body.contains("other-client"))
+
+            val refreshBody = bodies[1]
+            assertEquals(1, refreshBody.split("grant_type=").size - 1)
+            assertTrue(refreshBody.contains("grant_type=refresh_token"))
+            assertTrue(refreshBody.contains("refresh_token=stored-refresh"))
+            assertTrue(refreshBody.contains("client_id=configured-client"))
+            assertTrue(!refreshBody.contains("attacker-"))
+            assertTrue(!refreshBody.contains("other-client"))
+        } finally {
+            client.close()
+        }
     }
 
     @Test

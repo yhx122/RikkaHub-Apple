@@ -21,6 +21,12 @@ fun parseOAuthCallback(
     if (expected.protocol != callback.protocol || expected.host != callback.host ||
         expected.port != callback.port || expected.encodedPath != callback.encodedPath
     ) return OAuthCallbackResult.InvalidCallback
+    // A custom redirect may carry fixed routing parameters. Keep those bound to the
+    // configured redirect while allowing OAuth's code/state/error response parameters.
+    if (expected.parameters.names().any { name ->
+            callback.parameters.getAll(name) != expected.parameters.getAll(name)
+        }
+    ) return OAuthCallbackResult.InvalidCallback
 
     val states = callback.parameters.getAll("state").orEmpty()
     if (states.size != 1 || !matchesOAuthState(expectedState, states.single())) return OAuthCallbackResult.StateMismatch

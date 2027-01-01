@@ -219,6 +219,9 @@ fun RikkaHubAppleRoot(
     val profileLoad = remember(profileRepository) { runCatching(profileRepository::load) }
     var catalog by remember(profileLoad) { mutableStateOf(profileLoad.getOrElse { ProviderProfileCatalog() }) }
     val conversationLoad = remember(conversationRepository) { runCatching(conversationRepository::load) }
+    var conversationLoadFailed by remember(conversationRepository, conversationLoad) { mutableStateOf(conversationLoad.isFailure) }
+    var conversationRecoveryFailed by remember { mutableStateOf(false) }
+    var conversationSessionRevision by remember { mutableStateOf(0) }
     var library by remember(conversationRepository) {
         mutableStateOf(conversationLoad.getOrElse {
             ConversationLibrary(listOf(ChatConversation("primary", "default",
@@ -352,7 +355,7 @@ fun RikkaHubAppleRoot(
             },
         ) { catalog }
     }
-    val session = remember(initialConversation.id, transport) {
+    val session = remember(initialConversation.id, transport, conversationSessionRevision) {
         StreamingChatSession(
             initialConversation,
             scope,
@@ -430,11 +433,22 @@ fun RikkaHubAppleRoot(
     }
     val updateReasoningLevel: (ReasoningLevel) -> Unit = { level ->
         val state = session.snapshot.value
-        if (!saving && !state.isGenerating && !conversationLoad.isFailure) {
+        if (!saving && !state.isGenerating && !conversationLoadFailed) {
             val currentConfig = state.conversation.config
                 ?: profile?.toConversationConfig()
                 ?: ConversationConfig(providerId = activeProfileId)
             session.updateConfig(currentConfig.withReasoningLevel(level))
+        }
+    }
+    val recoverLegacyPrimary: () -> Unit = {
+        val recovered = runCatching(conversationRepository::recoverLegacyPrimaryAfterCorruptLibrary).getOrNull()
+        if (recovered == null) {
+            conversationRecoveryFailed = true
+        } else {
+            library = recovered
+            conversationLoadFailed = false
+            conversationRecoveryFailed = false
+            conversationSessionRevision += 1
         }
     }
 
@@ -484,7 +498,7 @@ fun RikkaHubAppleRoot(
         }
     }
     val createNewConversation: () -> Unit = {
-        if (!saving && !session.snapshot.value.isGenerating && !conversationLoad.isFailure) {
+        if (!saving && !session.snapshot.value.isGenerating && !conversationLoadFailed) {
             val active = library.active
             val activeAssistant = runCatching(assistantRepository::load).getOrNull()
             val assistantId = activeAssistant?.currentAssistantId ?: active.assistantId
@@ -623,7 +637,7 @@ fun RikkaHubAppleRoot(
         result
     }
     LaunchedEffect(session, conversationRepository) {
-        if (conversationLoad.isSuccess) {
+        if (!conversationLoadFailed) {
             // StateFlow conflates deltas during a write. Never cancel a running file replacement.
             session.snapshot.map { it.conversation }.distinctUntilChanged().collect { conversation ->
                 writer.withLock {
@@ -831,7 +845,7 @@ fun RikkaHubAppleRoot(
         if (capsuleImportOpen) {
             ConversationCapsuleImportDialog(
                 library = library,
-                enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                enabled = !saving && !snapshot.isGenerating && !conversationLoadFailed,
                 assistantStore = assistantStore,
                 providerRepository = profileRepository,
                 onDismiss = { capsuleImportOpen = false },
@@ -943,14 +957,14 @@ fun RikkaHubAppleRoot(
                             Column(Modifier.width(250.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("会话", style = MaterialTheme.typography.titleLarge)
                                 Button(
-                                    enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                                    enabled = !saving && !snapshot.isGenerating && !conversationLoadFailed,
                                     onClick = createNewConversation,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("新建会话") }
                                 ConversationHistoryList(
                                     conversations = library.conversations,
                                     selectedId = library.activeId,
-                                    enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                                    enabled = !saving && !snapshot.isGenerating && !conversationLoadFailed,
                                     enableMessageSearch = true,
                                     onMessageSelect = { chat, target ->
                                         if (chat.id == library.activeId) {
@@ -983,7 +997,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -999,7 +1013,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoad.isFailure, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null })
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
                     }
                 }
             }
@@ -1897,6 +1911,8 @@ private fun ChatPanel(
     onSetNodeFavorite: (String, Boolean) -> Unit,
     pendingScrollTarget: ChatMessageScrollTarget?,
     onScrollTargetConsumed: (ChatMessageScrollTarget) -> Unit,
+    onRecoverLegacyPrimary: () -> Unit,
+    conversationRecoveryFailed: Boolean,
 ) {
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
@@ -1991,7 +2007,15 @@ private fun ChatPanel(
                 }
             }
         }
-        if (conversationLoadFailed) Text("本地会话文件无法读取，发送已停用以保护现有数据。", color = MaterialTheme.colorScheme.error)
+        if (conversationLoadFailed) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("本地会话文件无法读取，发送已停用以保护现有数据。", color = MaterialTheme.colorScheme.error)
+                    if (conversationRecoveryFailed) Text("旧备份不可用或写入失败；原数据仍已保留。", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(enabled = !saving, onClick = onRecoverLegacyPrimary) { Text("尝试恢复旧会话") }
+            }
+        }
         if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)
         speechError?.let { error ->
             Text(

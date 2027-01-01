@@ -177,3 +177,8 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Shared harness filters nested fixtures correctly; **533/533 passed**. Android shared UI compile passed.
 - [ ] Apple verification of #66's QuickLook initializer correction and the latest batch; one new `xcode-27` run after stable push.
 - [x] Provider discovery treats protocol model endpoints idempotently when profile Base URL already includes the list path; targeted **13/13**, shared **534/534**.
+- [x] Provider profile deletion removes associated API/OAuth/header credentials transactionally; Provider repository regressions included in shared suite.
+- [x] Chat history rejects duplicate message IDs across nodes; corrupted library recovery preserves original bytes and is available from the chat load error UI.
+- [x] OAuth callback redirect query bindings and reserved authorization/token parameters are validated; MCP prompt insertion rejects empty or oversized drafts.
+- [x] MCP resource-content failures expose in-place retry. Latest complete shared JVM suite: **546/546**; latest `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**.
+- [ ] Apple ARM64 validation for current source. #68 is testing SHA `0772076e7d14820526212bdee37ffc1cfa9fec04`; newer local changes need a separate stable SHA/run after #68 is terminal.

@@ -12,16 +12,21 @@ fun mcpPromptDraftText(result: McpRemotePromptResult, maxCharacters: Int = 64_00
     val draft = buildString {
         result.messages.forEach { message ->
             val role = message.string("role")?.takeIf(String::isNotBlank) ?: "assistant"
-            val text = message.textContent() ?: return@forEach
-            if (text.isBlank()) return@forEach
+            val text = message.textContent()?.trim()?.takeIf(String::isNotEmpty) ?: return@forEach
             if (isNotEmpty()) append("\n\n")
             append("[$role]\n")
             append(text)
         }
-    }.trim()
-    if (draft.isBlank()) return null
-    require(draft.length <= maxCharacters) { "MCP prompt draft exceeds the character limit" }
-    return draft
+    }
+    return mcpPromptInsertionText(draft, maxCharacters)
+}
+
+/** Returns only non-empty, normalized prompt text that is safe to insert into the chat composer. */
+fun mcpPromptInsertionText(draft: String?, maxCharacters: Int = 64_000): String? {
+    require(maxCharacters > 0)
+    val normalized = draft?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    require(normalized.length <= maxCharacters) { "MCP prompt draft exceeds the character limit" }
+    return normalized
 }
 
 private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull

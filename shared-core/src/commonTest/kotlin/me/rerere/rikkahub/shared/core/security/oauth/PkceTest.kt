@@ -83,6 +83,34 @@ class PkceTest {
         )
     }
 
+    @Test
+    fun callbackMustPreserveConfiguredRedirectQueryParameters() {
+        assertEquals(
+            OAuthCallbackResult.Authorized("auth-code"),
+            parseOAuthCallback(
+                "app://callback/path?tenant=primary&channel=mobile",
+                "app://callback/path?tenant=primary&channel=mobile&code=auth-code&state=state-value",
+                "state-value",
+            ),
+        )
+        assertEquals(
+            OAuthCallbackResult.InvalidCallback,
+            parseOAuthCallback(
+                "app://callback/path?tenant=primary",
+                "app://callback/path?tenant=other&code=auth-code&state=state-value",
+                "state-value",
+            ),
+        )
+        assertEquals(
+            OAuthCallbackResult.InvalidCallback,
+            parseOAuthCallback(
+                "app://callback/path?tenant=primary",
+                "app://callback/path?tenant=primary&tenant=other&code=auth-code&state=state-value",
+                "state-value",
+            ),
+        )
+    }
+
     private class DeterministicCrypto : OAuthPkceCrypto {
         var lastHashedInput: String? = null
         private var randomCalls = 0
