@@ -20,6 +20,26 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun rejectsResourceReadContentsForAnotherUri() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                else -> respond("""{"jsonrpc":"2.0","id":2,"result":{"contents":[{"uri":"file:///other.md","text":"wrong resource"}]}}""")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val error = assertFailsWith<McpProtocolException> {
+            boundary.readResource("resource-server", "file:///requested.md")
+        }
+
+        assertEquals("MCP resource response URI does not match request", error.message)
+        client.close()
+    }
+
+    @Test
     fun expiredListSessionIsRecreatedOnceAndToolCallsRemainNonRetryable() = runTest {
         val sessionsSeen = mutableListOf<String?>()
         var toolListRequests = 0
