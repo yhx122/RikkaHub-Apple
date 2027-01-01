@@ -85,6 +85,26 @@ class AgentSkillToolsTest {
         }
     }
 
+    @Test
+    fun publishesBoundedExactResourcePathsOnlyForSelectedEnabledSkills() {
+        val selected = skill("research", "Read the linked reference.", enabled = true).copy(
+            resources = mapOf(
+                "references/rubric & notes.md" to "Use primary sources.",
+                "examples/sample.md" to "Example.",
+            ),
+        )
+        val disabled = skill("disabled", "Unavailable.", enabled = false).copy(
+            resources = mapOf("private/secret.md" to "secret"),
+        )
+
+        val context = AgentSkillTools.promptContext(listOf(disabled, selected))
+
+        assertTrue(context.contains("<resource>examples/sample.md</resource>"))
+        assertTrue(context.contains("<resource>references/rubric &amp; notes.md</resource>"))
+        assertFalse(context.contains("private/secret.md"))
+        assertTrue(context.length <= AgentSkillTools.MAX_PROMPT_CONTEXT_CHARS)
+    }
+
     private fun skill(name: String, body: String, enabled: Boolean) = IndexedSkill(
         metadata = SkillFrontmatter(name, "Description for $name"),
         content = "---\nname: $name\ndescription: Description\n---\n$body",

@@ -31,7 +31,10 @@ object AndroidFullBackupConversationImportAdapter {
         archiveRootPrefix: String,
         fileStore: ConversationCapsuleFileStore,
     ): AndroidFullBackupConversationPrepareResult {
-        if (rows.map { it.conversation.id }.distinct().size != rows.size) {
+        // UUID text is case-insensitive. A backup can legally serialize the same UUID with
+        // different hex casing across rows; treating those as distinct would stage the same
+        // attachment twice and later fail when building the conversation library.
+        if (rows.map { it.conversation.id.lowercase() }.distinct().size != rows.size) {
             return AndroidFullBackupConversationPrepareResult.Invalid(
                 issues = listOf("Android backup contains duplicate conversation IDs"),
                 rollbackFailed = false,

@@ -16,6 +16,28 @@ import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 
 class AndroidFullBackupConversationImportAdapterTest {
     @Test
+    fun rejectsCaseOnlyDuplicateConversationIdsBeforeStagingFiles() = runTest {
+        var stagingCalls = 0
+        val result = AndroidFullBackupConversationImportAdapter.prepare(
+            rows = listOf(
+                AndroidFullBackupConversationRows(row(), emptyList()),
+                AndroidFullBackupConversationRows(row().copy(id = conversationId.uppercase()), emptyList()),
+            ),
+            backupFiles = emptyMap(),
+            filesDirFileUriPrefix = "file:///device/files/",
+            archiveRootPrefix = "",
+            fileStore = ConversationCapsuleFileStore {
+                stagingCalls++
+                error("duplicate rows must be rejected before attachment staging")
+            },
+        )
+
+        val invalid = assertIs<AndroidFullBackupConversationPrepareResult.Invalid>(result)
+        assertEquals(listOf("Android backup contains duplicate conversation IDs"), invalid.issues)
+        assertEquals(0, stagingCalls)
+    }
+
+    @Test
     fun projectsDecodedBackupRowsAndPreservesRawBranchesAndUnknownFields() = runTest {
         val row = row().copy(unknownFields = JsonObject(mapOf("futureColumn" to kotlinx.serialization.json.JsonPrimitive("kept"))))
         val nodes = listOf(

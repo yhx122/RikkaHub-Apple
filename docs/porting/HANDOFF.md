@@ -1,5 +1,11 @@
 # RikkaHub-Apple 总指挥交接
 
+## 当前冲刺增量（2027-01-01）
+
+- 本地稳定基线 `f344963eab3d1417b695eae245bf98cec92bd70b` 已推送；该 SHA 修复 iOS Room row mapper 的 Kotlin member-extension 方法引用。#81 在此前 `f5db98d` 上失败的首个真实错误已定位并修复；修复后的新 Apple run 尚未成功派发，Windows 本机不能验证 Kotlin/Native。
+- 当前未提交批次：Agent 已批准的工具批次中途取消后可从已持久化结果继续（新增回归）；Skill 上下文列出已导入的安全相对资源路径，便于模型调用 `use_skill`；MCP 配置凭据变化后资源/提示请求重新初始化会话；Android full-backup 导入在附件暂存前拒绝大小写不同但 UUID 相同的重复会话。
+- 当前完整共享 JVM **485/485** 通过，`:shared-ui:compileAndroidMain` 通过。新批次尚未提交及 Apple ARM64 验证；不生成 IPA。
+
 ## 最新集成状态（2027-01-01）
 
 - 最新已推送稳定提交为 `922cce6e3f0cf8114c383ace29f86d3dd8c1e809`（Grok adapter 和 Keychain 注册/设置、Prompt Injection depth 顺序回归）。HEAD 后未提交批新增完整 OpenAI Responses streaming adapter 与 `OPENAI_RESPONSES` profile protocol/model discovery route，以及 Grok model/endpoint/prompt 设置。

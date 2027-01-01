@@ -192,3 +192,11 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Provider selection updates only provider/model fields and retains assistant-level generation, Agent, search, MCP, and Skills settings.
 - [x] MCP Prompt previews reject stale async responses; MCP server deletion transactionally cleans up header secrets and reports rollback failure.
 - [x] Latest shared JVM suite **554/554 passed** and Android shared UI compile succeeded. New local batch awaits push and one Apple validation after current runner work.
+## 2027-01-01 稳定集成候选
+
+- [x] 增加 Agent 多工具批次中途取消恢复回归，确认已完成工具结果保留、未完成项续跑、结果回传模型。
+- [x] Skills Agent 上下文枚举导入资源相对路径，并覆盖资源范围与 XML 转义测试。
+- [x] MCP 服务器认证配置变更后重建缓存会话，资源及 Prompt 请求使用新凭据。
+- [x] Android backup 重复 UUID 按大小写无关比较，并在附件暂存前拒绝冲突。
+- [x] 完整共享 JVM **485/485**；`:shared-ui:compileAndroidMain` 通过。
+- [ ] 将本候选批次提交推送，并在该稳定 SHA 上完成 Apple Simulator、Framework、Xcode Release、Apple interop 验证。

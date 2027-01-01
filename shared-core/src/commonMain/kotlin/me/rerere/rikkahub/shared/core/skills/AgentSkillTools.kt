@@ -14,6 +14,7 @@ object AgentSkillTools {
     const val USE_SKILL = "use_skill"
     const val MAX_ACTIVATED_BODY_CHARS = 12_000
     const val MAX_PROMPT_CONTEXT_CHARS = 24_000
+    private const val MAX_SKILL_RESOURCE_INDEX_CHARS = 768
 
     /** Short metadata directory for the system prompt; full instructions are returned only on activation. */
     fun promptContext(skills: List<IndexedSkill>): String {
@@ -27,8 +28,16 @@ object AgentSkillTools {
                 if (remaining <= 0) return@forEach
                 val name = skill.metadata.name.take(128).escapeXml()
                 val open = "  <skill>\n    <name>$name</name>\n    <description>"
-                val close = "</description>\n  </skill>\n"
-                val descriptionBudget = (remaining - open.length - close.length).coerceAtLeast(0)
+                val hasResources = skill.resources.isNotEmpty()
+                val resourceOpen = if (hasResources) "\n    <resources>" else ""
+                val resourceClose = if (hasResources) "</resources>" else ""
+                val close = "</description>$resourceClose\n  </skill>\n"
+                val resourceBudget = if (hasResources) {
+                    minOf(MAX_SKILL_RESOURCE_INDEX_CHARS, (remaining - open.length - close.length) / 3)
+                } else {
+                    0
+                }
+                val descriptionBudget = minOf(1024, (remaining - open.length - close.length - resourceOpen.length - resourceBudget).coerceAtLeast(0))
                 if (descriptionBudget == 0) return@forEach
                 // Bound the escaped representation, not the raw metadata: XML entities can
                 // expand one input character to several characters (for example `&` -> `&amp;`).
@@ -36,7 +45,8 @@ object AgentSkillTools {
                 // at all and hide otherwise usable skills from the model.
                 val description = skill.metadata.description.escapeXmlPrefix(minOf(1024, descriptionBudget))
                 if (description.isEmpty()) return@forEach
-                val section = open + description + close
+                val resources = if (hasResources) resourceIndex(skill.resources.keys, resourceBudget) else ""
+                val section = open + description + resourceOpen + resources + close
                 if (section.length > remaining) return@forEach
                 append(section)
                 remaining -= section.length
@@ -136,6 +146,15 @@ object AgentSkillTools {
             }
             if (length + escaped.length > maxEncodedChars) break
             append(escaped)
+        }
+    }
+
+    /** Publish exact imported paths so a model can request linked material without guessing. */
+    private fun resourceIndex(paths: Set<String>, maxChars: Int): String = buildString {
+        paths.sorted().forEach { path ->
+            val escaped = path.escapeXml()
+            val entry = "\n      <resource>$escaped</resource>"
+            if (length + entry.length <= maxChars) append(entry)
         }
     }
 }

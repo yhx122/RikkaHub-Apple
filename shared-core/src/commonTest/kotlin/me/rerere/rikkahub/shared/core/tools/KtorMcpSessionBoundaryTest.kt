@@ -20,6 +20,36 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun reinitializesAndUsesUpdatedCredentialsForResourceAndPromptCalls() = runTest {
+        var config = McpHttpServer("https://mcp.test/rpc", headers = mapOf(HttpHeaders.Authorization to "Bearer old"))
+        val observedAuthorization = mutableListOf<String?>()
+        var initializations = 0
+        val client = HttpClient(MockEngine { request ->
+            observedAuthorization += request.headers[HttpHeaders.Authorization]
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializations++
+                    respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                }
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("resources/list") -> respond("""{"jsonrpc":"2.0","id":2,"result":{"resources":[]}}""")
+                body.contains("prompts/list") -> respond("""{"jsonrpc":"2.0","id":2,"result":{"prompts":[]}}""")
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { config })
+
+        assertTrue(boundary.listResources("mutable-server").isEmpty())
+        config = config.copy(headers = mapOf(HttpHeaders.Authorization to "Bearer new"))
+        assertTrue(boundary.listPrompts("mutable-server").isEmpty())
+
+        assertEquals(2, initializations)
+        assertEquals(listOf<String?>("Bearer old", "Bearer old", "Bearer old", "Bearer new", "Bearer new", "Bearer new"), observedAuthorization)
+        client.close()
+    }
+
+    @Test
     fun removesSseSessionWhenItsServerIsRemovedAndReinitializesAfterRestore() = runTest {
         var configured: McpHttpServer? = McpHttpServer("https://mcp.test/sse", McpHttpTransport.SSE)
         var sseConnections = 0

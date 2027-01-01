@@ -2,6 +2,14 @@
 
 ## 最新功能批次（2027-01-01）
 
+- Agent 工具执行恢复增加回归：一个获批调用完成并持久化后，下一个调用被取消时，恢复会保留首个结果、只重跑未完成调用，并继续将两项结果交回模型。
+- Skills 的 Agent 上下文现在提供有界、XML 转义的已导入资源路径索引；启用的 Skill 可按已导入相对路径实际读取附属 references/examples，未启用内容不曝光。
+- MCP 资源及提示请求覆盖服务器凭据变更：缓存会话失效、重新初始化并使用新凭据。
+- Android full-backup 会话 UUID 按 UUID 大小写无关身份检查重复；冲突在附件暂存前失败，避免重复 stage 副作用。
+- JVM **485/485** 通过，Android CMP 编译通过。以上新改动尚未通过 Apple ARM64；#81 是旧 SHA 的失败结果，不计入当前 tip。
+
+## 最新功能批次（2027-01-01）
+
 - **本轮功能集成：** 搜索工具接入 20 个原版服务：Exa、Brave、Tavily、Kimi、SearXNG、Serper、Bing、智谱、DeepSeek、Doubao、Bocha、Firecrawl、Jina、LinkUp、Metaso、Ollama、Perplexity、Tinyfish、RikkaHub 与 Grok。Grok 采用原版 xAI Responses API，设置可编辑模型/端点/提示词并用 Keychain 保存密钥；调用 web_search/x_search、映射 URL citations，不提供 scrape。Provider 新增 OpenAI Responses 协议，支持流式 text/reasoning/function calls/usage，profile 路由和模型发现接入。助手 Mode Injection/Lorebook 支持多条目 CRUD、助手绑定并进入真实请求；Skills 支持文件/目录导入；MCP 支持限长文本资源复制和安全展示 401 授权提示。当前共享回归 **472/472**，`:shared-ui:compileAndroidMain` 通过。#78 对 `d8dd3e1` 的共享测试通过，四个 Apple job 仍排队；#79 对 `922cce6` 等待 #78 结束。本段代码未提交，Apple 未验证。
 
 - **聊天/恢复：** 会话库保存 last-known-good 多会话快照；损坏快照恢复优先用完整备份，旧 `primary` 作为兼容后备，并保留损坏原件。历史列表可以按更新时间或创建时间排序，置顶仍优先。

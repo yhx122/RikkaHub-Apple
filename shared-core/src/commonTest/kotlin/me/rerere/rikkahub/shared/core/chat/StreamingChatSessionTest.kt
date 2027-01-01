@@ -970,6 +970,72 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun cancellingApprovedBatchResumesOnlyToolsWithoutPersistedResults() = runTest {
+        var firstCalls = 0
+        var secondCalls = 0
+        var providerTurns = 0
+        var id = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(
+                    OpenAiToolDefinition("first", "First approved step", "{\"type\":\"object\"}"),
+                    requiresApproval = { true },
+                ) {
+                    firstCalls++
+                    JsonObject(mapOf("step" to kotlinx.serialization.json.JsonPrimitive("first")))
+                },
+                RegisteredFunctionTool(
+                    OpenAiToolDefinition("second", "Second approved step", "{\"type\":\"object\"}"),
+                    requiresApproval = { true },
+                ) {
+                    secondCalls++
+                    if (secondCalls == 1) awaitCancellation()
+                    JsonObject(mapOf("step" to kotlinx.serialization.json.JsonPrimitive("second")))
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("cancelled-batch", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                providerTurns++
+                flow {
+                    if (providerTurns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "first-call", "first", "{}"))
+                        emit(ChatStreamEvent.ToolCallDelta(1, "second-call", "second", "{}"))
+                    } else {
+                        assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "first-call" })
+                        assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "second-call" })
+                        emit(ChatStreamEvent.TextDelta("both steps completed"))
+                    }
+                }
+            },
+            newId = { "cancelled-batch-${id++}" },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run both steps")))!!.join()
+        assertTrue(session.resolveToolApproval("first-call", approved = true))
+        assertTrue(session.resolveToolApproval("second-call", approved = true))
+        runCurrent()
+        assertEquals(1, firstCalls)
+        assertEquals(1, secondCalls)
+
+        session.stop()
+        runCurrent()
+        assertFalse(session.snapshot.value.isGenerating)
+        assertEquals("{\"step\":\"first\"}", session.snapshot.value.conversation.selectedMessages
+            .flatMap { it.parts }.filterIsInstance<ChatPart.Tool>().single { it.callId == "first-call" }.output)
+
+        assertTrue(session.resumeApprovedToolCalls())
+        runCurrent()
+        assertEquals(1, firstCalls)
+        assertEquals(2, secondCalls)
+        assertEquals(2, providerTurns)
+        assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("both steps completed"))
+    }
+
+    @Test
     fun unknownToolIsReturnedAsDeniedWithoutExecutingHandler() = runTest {
         var handlerCalls = 0
         val registry = FunctionToolRegistry(
