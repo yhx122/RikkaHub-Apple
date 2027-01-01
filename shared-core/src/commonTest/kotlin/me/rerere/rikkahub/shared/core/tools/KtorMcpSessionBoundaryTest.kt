@@ -20,6 +20,33 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun rejectsToolCallResultWithMissingOrMalformedContent() = runTest {
+        var toolCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                else -> {
+                    toolCalls++
+                    if (toolCalls == 1) respond("""{"jsonrpc":"2.0","id":2,"result":{"isError":false}}""")
+                    else respond("""{"jsonrpc":"2.0","id":2,"result":{"content":[null],"isError":false}}""")
+                }
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        repeat(2) {
+            val failure = assertFailsWith<McpProtocolException> {
+                boundary.callTool("bad-tool-result", "lookup", Json.parseToJsonElement("{}").jsonObject)
+            }
+            assertEquals("MCP tool response is invalid", failure.message)
+        }
+        assertEquals(2, toolCalls)
+        client.close()
+    }
+
+    @Test
     fun rejectsResourceReadContentsForAnotherUri() = runTest {
         val client = HttpClient(MockEngine { request ->
             val body = (request.body as TextContent).text

@@ -166,7 +166,10 @@ class KtorMcpSessionBoundary(
                 put("name", toolName)
                 put("arguments", arguments)
             })
-            McpRemoteToolResult((result["content"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty(), result["isError"] == JsonPrimitive(true))
+            val content = result["content"] as? JsonArray
+                ?: throw McpProtocolException("MCP tool response is invalid")
+            if (content.any { it !is JsonObject }) throw McpProtocolException("MCP tool response is invalid")
+            McpRemoteToolResult(content.map { it.jsonObject }, result["isError"] == JsonPrimitive(true))
         } catch (failure: Exception) {
             discardSession(serverId)
             throw failure
