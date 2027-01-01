@@ -109,6 +109,7 @@ import me.rerere.rikkahub.shared.core.memory.buildMemoryPrompt
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
+import me.rerere.rikkahub.shared.core.provider.ProviderCredentialDraftVault
 import me.rerere.rikkahub.shared.core.provider.withProviderProfile
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileDeleteCoordinator
@@ -452,7 +453,7 @@ fun RikkaHubAppleRoot(
         }
     }
     val recoverLegacyPrimary: () -> Unit = {
-        val recovered = runCatching(conversationRepository::recoverLegacyPrimaryAfterCorruptLibrary).getOrNull()
+        val recovered = runCatching(conversationRepository::recoverAfterCorruptLibrary).getOrNull()
         if (recovered == null) {
             conversationRecoveryFailed = true
         } else {
@@ -645,15 +646,27 @@ fun RikkaHubAppleRoot(
                 providerStore = providerProfileStore,
                 providerRepository = profileRepository,
                 vault = credentialVault,
+                mcpServerRepository = mcpCatalogRepository,
             )
         }
+        var mcpRefreshWarning: String? = null
         if (result is AndroidBackupSettingsApplyResult.Applied) {
             assistantCatalog = runCatching(assistantRepository::load).getOrElse { AssistantProfileCatalog.empty() }
             val updatedProviderCatalog = runCatching(profileRepository::load).getOrElse { catalog }
             catalog = updatedProviderCatalog
             if (activeProfileId == null) activeProfileId = updatedProviderCatalog.activeProfileId
+            val updatedMcpCatalog = runCatching(mcpCatalogRepository::load).getOrNull()
+            if (updatedMcpCatalog == null) {
+                mcpCatalogFailed = true
+                mcpRefreshWarning = "MCP 数据已保存，但界面未能刷新服务器列表；重新打开 MCP 设置后可重试加载。"
+            } else {
+                mcpCatalog = updatedMcpCatalog
+                mcpCatalogFailed = false
+            }
         }
-        result
+        if (result is AndroidBackupSettingsApplyResult.Applied && mcpRefreshWarning != null) {
+            result.copy(warnings = result.warnings + mcpRefreshWarning)
+        } else result
     }
     LaunchedEffect(session, conversationRepository) {
         if (!conversationLoadFailed) {
@@ -867,6 +880,7 @@ fun RikkaHubAppleRoot(
                 enabled = !saving && !snapshot.isGenerating && !conversationLoadFailed,
                 assistantStore = assistantStore,
                 providerRepository = profileRepository,
+                mcpServerRepository = mcpCatalogRepository,
                 onDismiss = { capsuleImportOpen = false },
                 onImport = importCapsuleBatch,
                 onApplyAndroidSettings = applyAndroidBackupSettings,
@@ -1090,7 +1104,6 @@ private fun ProviderPanel(
     var baseUrl by remember(selected?.id) { mutableStateOf(selected?.baseUrl ?: protocol.defaultEndpoint()) }
     var modelId by remember(selected?.id) { mutableStateOf(selected?.modelId.orEmpty()) }
     var customBodyJson by remember(selected?.id) { mutableStateOf(selected?.customBody?.toString() ?: "{}") }
-    val modelDiscovery = remember(client, vault) { OpenAiCompatibleModelDiscovery(client, vault) }
     var customHeaders by remember(selected?.id) {
         mutableStateOf(
             selected?.let { profile ->
@@ -1105,6 +1118,12 @@ private fun ProviderPanel(
         )
     }
     var apiKey by remember(selected?.id) { mutableStateOf("") }
+    val modelDiscovery = remember(client, vault, selected?.id, apiKey) {
+        OpenAiCompatibleModelDiscovery(
+            client,
+            selected?.let { ProviderCredentialDraftVault(vault, it.id, apiKey) } ?: vault,
+        )
+    }
     var configuredKey by remember(selected?.id) { mutableStateOf(selected?.let { vault.getSecret(it.id, "apiKey") != null } == true) }
     var exaApiKey by remember(vault) { mutableStateOf("") }
     var braveApiKey by remember(vault) { mutableStateOf("") }
@@ -2030,9 +2049,9 @@ private fun ChatPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("本地会话文件无法读取，发送已停用以保护现有数据。", color = MaterialTheme.colorScheme.error)
-                    if (conversationRecoveryFailed) Text("旧备份不可用或写入失败；原数据仍已保留。", color = MaterialTheme.colorScheme.error)
+                    if (conversationRecoveryFailed) Text("没有可用备份或恢复写入失败；损坏快照仍已保留。", color = MaterialTheme.colorScheme.error)
                 }
-                TextButton(enabled = !saving, onClick = onRecoverLegacyPrimary) { Text("尝试恢复旧会话") }
+                TextButton(enabled = !saving, onClick = onRecoverLegacyPrimary) { Text("尝试恢复会话") }
             }
         }
         if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)

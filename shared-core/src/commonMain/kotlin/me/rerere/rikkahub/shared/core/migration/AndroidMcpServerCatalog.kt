@@ -63,6 +63,9 @@ class AndroidMcpServerCatalogRepository(
         return save(AndroidMcpServerCatalog(current.servers.filterNot { it.id == id }))
     }
 
+    /** Replaces the full sanitized catalog after a reviewed backup import. */
+    fun replace(catalog: AndroidMcpServerCatalog): Boolean = save(catalog)
+
     private fun save(catalog: AndroidMcpServerCatalog): Boolean {
         if (catalog.servers.map(AndroidMcpServerConfigRecord::id).distinct().size != catalog.servers.size ||
             catalog.servers.any { !isValid(it) }

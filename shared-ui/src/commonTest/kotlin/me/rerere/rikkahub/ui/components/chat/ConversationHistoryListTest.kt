@@ -48,6 +48,36 @@ class ConversationHistoryListTest {
     }
 
     @Test
+    fun createTimeSortUsesCreationDatesWhileKeepingPinnedChatsFirst() {
+        val jan1 = 1_704_067_200_000L
+        val jan2 = 1_704_153_600_000L
+        val jan3 = 1_704_240_000_000L
+        val conversations = listOf(
+            chat("updated", "Updated recently", jan3).copy(createdAtEpochMillis = jan1),
+            chat("created", "Created recently", jan2).copy(createdAtEpochMillis = jan3),
+            chat("pinned", "Pinned", jan1, pinned = true).copy(createdAtEpochMillis = jan2),
+        )
+
+        val updateSections = conversationHistorySections(
+            conversations,
+            nowEpochMillis = jan3,
+            timeZone = TimeZone.UTC,
+            sortOrder = ConversationHistorySortOrder.UPDATE_TIME,
+        )
+        val createSections = conversationHistorySections(
+            conversations,
+            nowEpochMillis = jan3,
+            timeZone = TimeZone.UTC,
+            sortOrder = ConversationHistorySortOrder.CREATE_TIME,
+        )
+
+        assertEquals(listOf("置顶", "今天", "1月1日"), createSections.map { it.label })
+        assertEquals("pinned", createSections.first().conversations.single().id)
+        assertEquals(listOf("created", "updated"), createSections.drop(1).map { it.conversations.single().id })
+        assertEquals(listOf("updated", "created"), updateSections.drop(1).map { it.conversations.single().id })
+    }
+
+    @Test
     fun labelsTodayYesterdayAndCrossYearDatesInLocalTime() {
         val conversations = listOf(
             chat("today", "Today", 1_704_153_600_000L), // Jan 2 UTC

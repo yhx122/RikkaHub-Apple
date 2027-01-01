@@ -69,7 +69,7 @@ class OpenAiCompatibleModelDiscovery(
         require(base.startsWith("https://") || base.startsWith("http://")) { "Base URL must use HTTP or HTTPS" }
         val endpoint = profile.modelDiscoveryEndpoint()
         val apiKey = vault.getSecret(profile.id, API_KEY_CREDENTIAL)
-        var oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
+        var oauthToken = if (profile.oauth != null) {
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
         val models = linkedMapOf<String, DiscoveredModel>()
@@ -142,7 +142,8 @@ class OpenAiCompatibleModelDiscovery(
                     cursor?.let { parameter("after_id", it) }
                 }
                 ProviderProtocol.GEMINI -> {
-                    apiKey?.let { header("x-goog-api-key", it) }
+                    if (oauthToken != null) header(HttpHeaders.Authorization, "Bearer $oauthToken")
+                    else apiKey?.takeIf(String::isNotBlank)?.let { header("x-goog-api-key", it) }
                     parameter("pageSize", "100")
                     cursor?.let { parameter("pageToken", it) }
                 }

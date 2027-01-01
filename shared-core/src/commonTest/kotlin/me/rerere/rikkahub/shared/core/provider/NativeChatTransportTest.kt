@@ -286,7 +286,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
-    fun geminiChatKeepsApiKeyHeaderWhenOAuthMetadataExists() = runTest {
+    fun geminiChatPrefersOAuthBearerOverApiKey() = runTest {
         val sse = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n"
         var authorization: String? = null
         var googleKey: String? = null
@@ -309,8 +309,8 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                 oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
             )
             NativeChatTransport(client, vault, profile).stream(conversation(), messages()).toList()
-            assertEquals(null, authorization)
-            assertEquals("api-secret", googleKey)
+            assertEquals("Bearer oauth-access", authorization)
+            assertEquals(null, googleKey)
         } finally { client.close() }
     }
 

@@ -171,6 +171,116 @@ class AndroidBackupSettingsImportAdapterTest {
         assertNull(assistants.serialized)
     }
 
+    @Test
+    fun mcpImportSkipsDuplicateIdsAndCaseInsensitiveHeaderNamesWithoutMisassigningSecrets() {
+        val assistants = MemoryAssistantStore()
+        val providers = MemoryProviderStore()
+        val mcpStore = MemoryMcpServerCatalogStore()
+        val mcpRepository = AndroidMcpServerCatalogRepository(mcpStore)
+        val vault = MemoryVault()
+        val plan = AndroidBackupSettingsImportAdapter.prepare(
+            decodeSettings(
+                """{
+                    "mcpServers":[
+                        {"type":"sse","id":"duplicate","url":"https://mcp.example/a","commonOptions":{"headers":[["Authorization","first-secret"]]}},
+                        {"type":"sse","id":"DUPLICATE","url":"https://mcp.example/b","commonOptions":{"headers":[["Authorization","second-secret"]]}},
+                        {"type":"streamable_http","id":"duplicate-header","url":"https://mcp.example/c","commonOptions":{"headers":[["X-Tenant","first-value"],["x-tenant","second-value"]]}},
+                        {"type":"streamable_http","id":"safe","url":"https://mcp.example/d","commonOptions":{"headers":[["Authorization","safe-secret"],["X-Tenant","acme"]]}}
+                    ]
+                }""".encodeToByteArray(),
+            ),
+            assistants,
+            ProviderProfileRepository(providers),
+            mcpRepository,
+        )
+
+        assertEquals(listOf("safe"), plan.mcpServerCatalog?.servers?.map(AndroidMcpServerConfigRecord::id))
+        assertEquals(1, plan.importedMcpServerCount)
+        assertEquals(setOf("header:authorization", "header:x-tenant"), plan.credentials.map(AndroidBackupSettingCredential::credentialName).toSet())
+        assertTrue(plan.issues.any { "duplicate MCP server ID" in it })
+        assertTrue(plan.issues.any { "invalid or duplicate header names" in it })
+        assertFalse(plan.toString().contains("safe-secret"))
+        assertFalse(plan.toString().contains("first-secret"))
+        assertFalse(plan.toString().contains("second-secret"))
+
+        val applied = AndroidBackupSettingsImportAdapter.apply(
+            plan,
+            assistants,
+            providers,
+            ProviderProfileRepository(providers),
+            vault,
+            mcpRepository,
+        )
+        assertIs<AndroidBackupSettingsApplyResult.Applied>(applied)
+        assertEquals("safe-secret", vault.getSecret("safe", "header:authorization"))
+        assertEquals("acme", vault.getSecret("safe", "header:x-tenant"))
+        assertNull(vault.getSecret("duplicate", "header:authorization"))
+        assertNull(vault.getSecret("duplicate-header", "header:x-tenant"))
+        assertEquals(listOf("safe"), mcpRepository.list().map(AndroidMcpServerConfigRecord::id))
+    }
+
+    @Test
+    fun mcpImportRefusesToOverwriteAnExistingOrphanedVaultCredential() {
+        val assistants = MemoryAssistantStore()
+        val providers = MemoryProviderStore()
+        val mcpRepository = AndroidMcpServerCatalogRepository(MemoryMcpServerCatalogStore())
+        val vault = MemoryVault().also { it.values["orphan" to "header:authorization"] = "existing-secret" }
+        val plan = AndroidBackupSettingsImportAdapter.prepare(
+            decodeSettings(
+                """{"mcpServers":[{"type":"sse","id":"orphan","url":"https://mcp.example/rpc","commonOptions":{"headers":[["Authorization","incoming-secret"]]}}]}""".encodeToByteArray(),
+            ),
+            assistants,
+            ProviderProfileRepository(providers),
+            mcpRepository,
+        )
+
+        val applied = AndroidBackupSettingsImportAdapter.apply(
+            plan,
+            assistants,
+            providers,
+            ProviderProfileRepository(providers),
+            vault,
+            mcpRepository,
+        )
+
+        assertIs<AndroidBackupSettingsApplyResult.Failed>(applied)
+        assertFalse(applied.rollbackFailed)
+        assertTrue(applied.issue.contains("nothing was overwritten"))
+        assertEquals("existing-secret", vault.getSecret("orphan", "header:authorization"))
+        assertTrue(mcpRepository.list().isEmpty())
+    }
+
+    @Test
+    fun mcpCatalogWriteFailureRollsBackImportedHeadersAndOtherCatalogs() {
+        val assistants = MemoryAssistantStore()
+        val providers = MemoryProviderStore()
+        val mcpRepository = AndroidMcpServerCatalogRepository(MemoryMcpServerCatalogStore(writeResults = mutableListOf(false, true)))
+        val vault = MemoryVault()
+        val plan = AndroidBackupSettingsImportAdapter.prepare(
+            decodeSettings(
+                """{"mcpServers":[{"type":"sse","id":"rollback","url":"https://mcp.example/rpc","commonOptions":{"headers":[["Authorization","rollback-secret"]]}}]}""".encodeToByteArray(),
+            ),
+            assistants,
+            ProviderProfileRepository(providers),
+            mcpRepository,
+        )
+
+        val applied = AndroidBackupSettingsImportAdapter.apply(
+            plan,
+            assistants,
+            providers,
+            ProviderProfileRepository(providers),
+            vault,
+            mcpRepository,
+        )
+
+        assertIs<AndroidBackupSettingsApplyResult.Failed>(applied)
+        assertFalse(applied.rollbackFailed)
+        assertTrue(vault.values.isEmpty())
+        assertTrue(mcpRepository.list().isEmpty())
+        assertTrue(assistants.serialized.orEmpty().contains("assistantIds"))
+    }
+
     private fun decodeSettings(bytes: ByteArray): AndroidBackupSettingsDocument =
         (AndroidBackupSettingsJsonDecoder.decode(bytes) as AndroidBackupSettingsDecodeResult.Valid).document
 
@@ -184,6 +294,18 @@ class AndroidBackupSettingsImportAdapterTest {
         var serialized: String? = null
         override fun read() = serialized
         override fun write(serializedCatalog: String): Boolean { serialized = serializedCatalog; return true }
+    }
+
+    private class MemoryMcpServerCatalogStore(
+        private val writeResults: MutableList<Boolean> = mutableListOf(),
+    ) : AndroidMcpServerCatalogStore {
+        var serialized: String? = null
+        override fun read() = serialized
+        override fun write(serializedCatalog: String): Boolean {
+            val result = if (writeResults.isEmpty()) true else writeResults.removeAt(0)
+            if (result) serialized = serializedCatalog
+            return result
+        }
     }
 
     private class MemoryVault(private val failOnWrite: Int? = null) : CredentialVault {

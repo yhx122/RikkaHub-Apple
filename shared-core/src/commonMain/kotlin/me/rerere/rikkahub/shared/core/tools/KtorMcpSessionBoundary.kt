@@ -37,6 +37,62 @@ enum class McpHttpTransport { STREAMABLE_HTTP, SSE }
 
 private const val MAX_MCP_TOOL_LIST_PAGES = 100
 
+internal fun resolveMcpSseEndpoint(serverUrl: String, advertisedEndpoint: String): String {
+    val endpoint = advertisedEndpoint.trim()
+    if (endpoint.isEmpty()) throw McpProtocolException("MCP SSE endpoint was not advertised")
+    val baseOrigin = mcpHttpOrigin(serverUrl) ?: throw McpProtocolException("MCP SSE server URL is invalid")
+    val resolved = when {
+        mcpHttpOrigin(endpoint) != null -> endpoint
+        hasMcpUriScheme(endpoint) -> throw McpProtocolException("MCP SSE endpoint URL is unsupported")
+        endpoint.startsWith("//") -> "${baseOrigin.scheme}:$endpoint"
+        endpoint.startsWith("/") -> baseOrigin.value + endpoint
+        endpoint.startsWith("?") -> {
+            val basePath = serverUrl.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#')
+            baseOrigin.value + if (basePath.isEmpty()) "/$endpoint" else "/$basePath$endpoint"
+        }
+        else -> {
+            val basePath = serverUrl.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#')
+            val parentPath = basePath.substringBeforeLast('/', "")
+            baseOrigin.value + "/" + (if (parentPath.isEmpty()) "" else "$parentPath/") + endpoint
+        }
+    }
+    val endpointOrigin = mcpHttpOrigin(resolved) ?: throw McpProtocolException("MCP SSE endpoint URL is invalid")
+    if (endpointOrigin != baseOrigin) throw McpProtocolException("MCP SSE endpoint must use the configured server origin")
+    return resolved
+}
+
+private fun hasMcpUriScheme(value: String): Boolean {
+    val colon = value.indexOf(':')
+    if (colon <= 0) return false
+    val firstSlash = value.indexOf('/')
+    if (firstSlash >= 0 && firstSlash < colon) return false
+    val scheme = value.substring(0, colon)
+    return scheme.first().isLetter() && scheme.drop(1).all {
+        it.isLetterOrDigit() || it == '+' || it == '-' || it == '.'
+    }
+}
+
+private data class McpHttpOrigin(val scheme: String, val authority: String) {
+    val value: String get() = "$scheme://$authority"
+}
+
+private fun mcpHttpOrigin(url: String): McpHttpOrigin? {
+    val schemeEnd = url.indexOf("://")
+    if (schemeEnd <= 0) return null
+    val scheme = url.substring(0, schemeEnd).lowercase()
+    if (scheme != "http" && scheme != "https") return null
+    val authority = url.substring(schemeEnd + 3).takeWhile { it != '/' && it != '?' && it != '#' }
+    if (authority.isBlank() || '@' in authority || authority.any(Char::isWhitespace)) return null
+    val normalizedAuthority = authority.lowercase().let {
+        when {
+            scheme == "https" && it.endsWith(":443") -> it.removeSuffix(":443")
+            scheme == "http" && it.endsWith(":80") -> it.removeSuffix(":80")
+            else -> it
+        }
+    }
+    return McpHttpOrigin(scheme, normalizedAuthority)
+}
+
 data class McpHttpServer(
     val url: String,
     val transport: McpHttpTransport = McpHttpTransport.STREAMABLE_HTTP,
@@ -407,7 +463,7 @@ class KtorMcpSessionBoundary(
             if (endpointEvent && line.startsWith("data:")) {
                 val endpoint = line.removePrefix("data:").trim()
                 if (endpoint.isNotEmpty()) {
-                    session.endpoint = endpoint
+                    session.endpoint = resolveMcpSseEndpoint(session.server.url, endpoint)
                     return
                 }
             }

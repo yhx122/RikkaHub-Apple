@@ -22,6 +22,7 @@ import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
 
 /** A vault write planned from a source provider. Its string form never reveals the value. */
 data class AndroidBackupSettingCredential internal constructor(
@@ -45,11 +46,20 @@ data class AndroidBackupSettingsImportPlan internal constructor(
     val issues: List<String>,
     val importedAssistantCount: Int,
     val importedProviderProfileCount: Int,
+    val mcpServerCatalog: AndroidMcpServerCatalog? = null,
+    internal val baseMcpServerCatalog: AndroidMcpServerCatalog? = null,
+    val importedMcpServerCount: Int = 0,
     val applicable: Boolean = true,
 )
 
 sealed interface AndroidBackupSettingsApplyResult {
-    data class Applied(val importedAssistants: Int, val importedProviderProfiles: Int, val storedCredentials: Int) : AndroidBackupSettingsApplyResult
+    data class Applied(
+        val importedAssistants: Int,
+        val importedProviderProfiles: Int,
+        val storedCredentials: Int,
+        val importedMcpServers: Int = 0,
+        val warnings: List<String> = emptyList(),
+    ) : AndroidBackupSettingsApplyResult
     data class Failed(val issue: String, val rollbackFailed: Boolean) : AndroidBackupSettingsApplyResult
 }
 
@@ -69,6 +79,7 @@ object AndroidBackupSettingsImportAdapter {
         document: AndroidBackupSettingsDocument,
         assistantStore: AssistantProfileStore,
         providerRepository: ProviderProfileRepository,
+        mcpServerRepository: AndroidMcpServerCatalogRepository? = null,
     ): AndroidBackupSettingsImportPlan {
         val sourceDocument = AndroidBackupSettingsJsonMigrator.migrate(document)
         val issues = mutableListOf<String>()
@@ -122,6 +133,9 @@ object AndroidBackupSettingsImportAdapter {
 
         val providerCatalog = runCatching { providerRepository.load() }.getOrElse {
             return invalidPlan("Current provider catalog cannot be read safely.")
+        }
+        val baseMcpServerCatalog = mcpServerRepository?.let { repository ->
+            runCatching(repository::load).getOrElse { return invalidPlan("Current MCP server catalog cannot be read safely.") }
         }
         val profileCandidates = mutableListOf<OpenAiCompatibleProfile>()
         val credentialCandidates = linkedMapOf<Pair<String, String>, AndroidBackupSettingCredential>()
@@ -246,6 +260,32 @@ object AndroidBackupSettingsImportAdapter {
             profiles = mergedProfiles,
             activeProfileId = providerCatalog.activeProfileId ?: newProfiles.firstOrNull()?.id,
         )
+        val mcpImport = if (mcpServerRepository != null && sourceDocument.fields["mcpServers"] != null) {
+            prepareMcpServers(sourceDocument.fields["mcpServers"], baseMcpServerCatalog ?: AndroidMcpServerCatalog())
+        } else null
+        if (mcpServerRepository == null && sourceDocument.fields["mcpServers"] != null) {
+            issues += "MCP server profiles were not imported because no MCP catalog repository was provided."
+        }
+        mcpImport?.issues?.let(issues::addAll)
+        val importedMcpIds = mcpImport?.importedIds.orEmpty()
+        val providerIds = nextProviderCatalog.profiles.mapTo(mutableSetOf()) { it.id.lowercase() }
+        val collidingMcpIds = mcpImport?.catalog?.servers.orEmpty()
+            .filter { it.id.lowercase() in importedMcpIds && it.id.lowercase() in providerIds }
+            .mapTo(mutableSetOf()) { it.id.lowercase() }
+        collidingMcpIds.forEach { id ->
+            issues += "MCP server $id shares a credential namespace with a Provider profile; its import was skipped."
+        }
+        val safeMcpCatalog = mcpImport?.catalog?.let { catalog ->
+            AndroidMcpServerCatalog(catalog.servers.filterNot { it.id.lowercase() in collidingMcpIds })
+        }
+        val safeMcpCredentialCandidates = mcpImport?.credentials.orEmpty().filterNot { it.profileId.lowercase() in collidingMcpIds }
+        val mcpCredentialCandidates = safeMcpCredentialCandidates.filterNot { mcpCredential ->
+            credentialCandidates.keys.any { (profileId, credentialName) ->
+                profileId.equals(mcpCredential.profileId, ignoreCase = true) &&
+                    credentialName.equals(mcpCredential.credentialName, ignoreCase = true)
+            }
+        }
+        val mergedCredentials = credentialCandidates.values + mcpCredentialCandidates
         val preferences = JsonObject(sourceDocument.fields.filterKeys { it in stablePreferenceKeys })
         if (preferences.isNotEmpty()) {
             issues += "Compatible non-secret preferences were mapped, but this shared module has no portable settings store; the host must persist the returned preference payload."
@@ -255,11 +295,14 @@ object AndroidBackupSettingsImportAdapter {
             providerCatalog = nextProviderCatalog,
             baseAssistantStoreJson = baseAssistantStoreJson,
             baseProviderCatalog = providerCatalog,
-            credentials = credentialCandidates.values.toList(),
+            credentials = mergedCredentials.toList(),
             preferences = AndroidBackupSharedPreferences(preferences),
             issues = issues,
             importedAssistantCount = importedSnapshots.size,
             importedProviderProfileCount = newProfiles.size,
+            mcpServerCatalog = safeMcpCatalog,
+            baseMcpServerCatalog = baseMcpServerCatalog,
+            importedMcpServerCount = importedMcpIds.count { it !in collidingMcpIds },
         )
     }
 
@@ -270,6 +313,7 @@ object AndroidBackupSettingsImportAdapter {
         providerStore: ProviderProfileStore,
         providerRepository: ProviderProfileRepository,
         vault: CredentialVault,
+        mcpServerRepository: AndroidMcpServerCatalogRepository? = null,
     ): AndroidBackupSettingsApplyResult {
         if (!plan.applicable) return AndroidBackupSettingsApplyResult.Failed(
             plan.issues.firstOrNull() ?: "Settings import plan is invalid.", rollbackFailed = false,
@@ -279,6 +323,33 @@ object AndroidBackupSettingsImportAdapter {
         if (currentAssistantStoreJson != plan.baseAssistantStoreJson || currentProviderCatalog != plan.baseProviderCatalog) {
             return AndroidBackupSettingsApplyResult.Failed(
                 "Assistant or Provider settings changed after this preview; review the backup again before importing.",
+                rollbackFailed = false,
+            )
+        }
+        if (plan.baseMcpServerCatalog != null) {
+            if (mcpServerRepository == null) {
+                return AndroidBackupSettingsApplyResult.Failed("This import plan includes MCP profiles but no MCP catalog store was provided.", rollbackFailed = false)
+            }
+            val currentMcpCatalog = runCatching(mcpServerRepository::load).getOrNull()
+            if (currentMcpCatalog != plan.baseMcpServerCatalog) {
+                return AndroidBackupSettingsApplyResult.Failed(
+                    "MCP server settings changed after this preview; review the backup again before importing.",
+                    rollbackFailed = false,
+                )
+            }
+        }
+        val existingMcpIds = plan.baseMcpServerCatalog?.servers.orEmpty().mapTo(mutableSetOf()) { it.id.lowercase() }
+        val importedMcpIds = plan.mcpServerCatalog?.servers.orEmpty()
+            .map { it.id.lowercase() }
+            .filterNot { it in existingMcpIds }
+            .toSet()
+        val orphanedMcpCredential = plan.credentials.firstOrNull { credential ->
+            credential.profileId.lowercase() in importedMcpIds &&
+                vault.getSecret(credential.profileId, credential.credentialName) != null
+        }
+        if (orphanedMcpCredential != null) {
+            return AndroidBackupSettingsApplyResult.Failed(
+                "An MCP credential already exists for a server ID in this backup; nothing was overwritten. Review the catalog before importing.",
                 rollbackFailed = false,
             )
         }
@@ -313,24 +384,110 @@ object AndroidBackupSettingsImportAdapter {
         }
         if (!providerRepository.save(plan.providerCatalog)) {
             val providerRolledBack = providerStore.write(previousProviderJson ?: EMPTY_PROVIDER_CATALOG)
-            val secretsRolledBack = restoreSecrets()
+            val secretRollbackFailed = restoreSecrets()
             return AndroidBackupSettingsApplyResult.Failed(
-                "Provider catalog could not be saved.", rollbackFailed = !providerRolledBack || secretsRolledBack,
+                "Provider catalog could not be saved.", rollbackFailed = !providerRolledBack || secretRollbackFailed,
             )
         }
         if (!assistantStore.write(plan.assistantCatalogJson)) {
             val assistantRolledBack = assistantStore.write(previousAssistantJson ?: EMPTY_ASSISTANT_CATALOG)
             val providerRolledBack = providerStore.write(previousProviderJson ?: EMPTY_PROVIDER_CATALOG)
-            val secretsRolledBack = restoreSecrets()
+            val secretRollbackFailed = restoreSecrets()
             return AndroidBackupSettingsApplyResult.Failed(
                 "Assistant catalog could not be saved.",
-                rollbackFailed = !assistantRolledBack || !providerRolledBack || secretsRolledBack,
+                rollbackFailed = !assistantRolledBack || !providerRolledBack || secretRollbackFailed,
+            )
+        }
+        if (plan.mcpServerCatalog != null && mcpServerRepository?.replace(plan.mcpServerCatalog) != true) {
+            val assistantRolledBack = assistantStore.write(previousAssistantJson ?: EMPTY_ASSISTANT_CATALOG)
+            val providerRolledBack = providerStore.write(previousProviderJson ?: EMPTY_PROVIDER_CATALOG)
+            val mcpRolledBack = mcpServerRepository?.replace(plan.baseMcpServerCatalog ?: AndroidMcpServerCatalog()) == true
+            val secretRollbackFailed = restoreSecrets()
+            return AndroidBackupSettingsApplyResult.Failed(
+                "MCP server catalog could not be saved.",
+                rollbackFailed = !assistantRolledBack || !providerRolledBack || !mcpRolledBack || secretRollbackFailed,
             )
         }
         return AndroidBackupSettingsApplyResult.Applied(
             importedAssistants = (plannedAssistantCount - previousAssistantCount).coerceAtLeast(0),
             importedProviderProfiles = plan.providerCatalog.profiles.count { it.id !in previousProviderIds },
             storedCredentials = attemptedSecrets.size,
+            importedMcpServers = plan.importedMcpServerCount,
+        )
+    }
+
+    private data class McpImportBatch(
+        val catalog: AndroidMcpServerCatalog,
+        val credentials: List<AndroidBackupSettingCredential>,
+        val issues: List<String>,
+        val importedIds: Set<String>,
+    )
+
+    private fun prepareMcpServers(element: JsonElement?, existing: AndroidMcpServerCatalog): McpImportBatch {
+        val array = element as? JsonArray ?: return McpImportBatch(existing, emptyList(), listOf("MCP server backup is not a list and was skipped."), emptySet())
+        val issues = mutableListOf<String>()
+        val candidates = mutableListOf<Pair<AndroidMcpServerConfigRecord, List<Pair<String, String>>>>()
+        val decodedIdCounts = mutableMapOf<String, Int>()
+        array.forEachIndexed { index, serverElement ->
+            val serverObject = serverElement as? JsonObject
+            if (serverObject == null) {
+                issues += "MCP server entry $index is not an object and was skipped."
+                return@forEachIndexed
+            }
+            val decoded = AndroidMcpServerConfigJsonDecoder.decode(JsonArray(listOf(serverElement)).toString())
+            val server = decoded.records.singleOrNull()
+            if (server == null) {
+                issues += "MCP server entry $index is invalid and was skipped."
+                return@forEachIndexed
+            }
+            decodedIdCounts[server.id.lowercase()] = (decodedIdCounts[server.id.lowercase()] ?: 0) + 1
+            val options = serverObject["commonOptions"] as? JsonObject ?: JsonObject(emptyMap())
+            val rawHeaders = options["headers"] as? JsonArray ?: JsonArray(emptyList())
+            val seenNames = mutableSetOf<String>()
+            val secretHeaders = mutableListOf<Pair<String, String>>()
+            var malformed = false
+            rawHeaders.forEach { rawHeader ->
+                val pair = rawHeader as? JsonArray
+                val namePrimitive = pair?.getOrNull(0) as? JsonPrimitive
+                val valuePrimitive = pair?.getOrNull(1) as? JsonPrimitive
+                val name = namePrimitive?.takeIf { it.isString }?.contentOrNull
+                val value = valuePrimitive?.takeIf { it.isString }?.contentOrNull
+                if (name.isNullOrBlank() || value == null || !McpServerCredentialNames.isValidHeaderName(name) ||
+                    (!value.isBlank() && !McpServerCredentialNames.isValidHeaderValue(value)) || !seenNames.add(name.lowercase())
+                ) {
+                    malformed = true
+                } else if (value.isNotBlank()) {
+                    secretHeaders += name to value
+                }
+            }
+            if (malformed) {
+                issues += "MCP server ${server.id} has invalid or duplicate header names; its profile and credentials were skipped."
+            } else candidates += server to secretHeaders
+        }
+        val existingIds = existing.servers.mapTo(mutableSetOf()) { it.id.lowercase() }
+        val imported = candidates.groupBy { it.first.id.lowercase() }.values.flatMap { duplicates ->
+            val first = duplicates.first().first
+            when {
+                first.id.lowercase() in existingIds -> {
+                    issues += "MCP server ${first.id} already exists and was kept unchanged."
+                    emptyList()
+                }
+                (decodedIdCounts[first.id.lowercase()] ?: duplicates.size) > 1 -> {
+                    issues += "Backup contains duplicate MCP server ID ${first.id}; all copies were skipped to avoid credential mismatch."
+                    emptyList()
+                }
+                else -> duplicates
+            }
+        }
+        val addedServers = imported.map { it.first }
+        val credentials = imported.flatMap { (server, headers) ->
+            headers.map { (name, value) -> AndroidBackupSettingCredential(server.id, McpServerCredentialNames.header(name), value) }
+        }
+        return McpImportBatch(
+            AndroidMcpServerCatalog(existing.servers + addedServers),
+            credentials,
+            issues,
+            addedServers.mapTo(mutableSetOf()) { it.id.lowercase() },
         )
     }
 

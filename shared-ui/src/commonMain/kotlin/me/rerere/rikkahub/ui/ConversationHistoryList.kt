@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import me.rerere.rikkahub.ui.components.chat.ConversationHistorySection
+import me.rerere.rikkahub.ui.components.chat.ConversationHistorySortOrder
 import me.rerere.rikkahub.ui.components.chat.conversationHistoryPreview
 import me.rerere.rikkahub.ui.components.chat.conversationHistorySections
 import me.rerere.rikkahub.ui.components.chat.conversationPinSemantics
@@ -60,8 +61,11 @@ fun ConversationHistoryList(
     // field editable while also honoring a new query supplied by that caller.
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var messageSearch by remember { mutableStateOf(false) }
+    var sortOrder by remember { mutableStateOf(ConversationHistorySortOrder.UPDATE_TIME) }
     var nextScrollRequestId by remember { mutableStateOf(0L) }
-    val sections = remember(conversations, query) { conversationHistorySections(conversations, query) }
+    val sections = remember(conversations, query, sortOrder) {
+        conversationHistorySections(conversations, query, sortOrder = sortOrder)
+    }
     val messageResults = remember(conversations, query, messageSearch) {
         if (messageSearch) searchConversationMessages(conversations, query) else emptyList()
     }
@@ -80,6 +84,24 @@ fun ConversationHistoryList(
             enabled = enabled,
             label = { Text(if (messageSearch) "搜索所有会话及消息分支" else "搜索会话标题或消息") },
         )
+        if (!messageSearch) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("排序方式")
+                TextButton(
+                    enabled = enabled,
+                    modifier = Modifier.semantics { selected = sortOrder == ConversationHistorySortOrder.UPDATE_TIME },
+                    onClick = { sortOrder = ConversationHistorySortOrder.UPDATE_TIME },
+                ) { Text("最近更新") }
+                TextButton(
+                    enabled = enabled,
+                    modifier = Modifier.semantics { selected = sortOrder == ConversationHistorySortOrder.CREATE_TIME },
+                    onClick = { sortOrder = ConversationHistorySortOrder.CREATE_TIME },
+                ) { Text("创建时间") }
+            }
+        }
         if (messageSearch) {
             LazyColumn(modifier = Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (query.isBlank()) item { Text("输入关键字以搜索消息", modifier = Modifier.padding(12.dp)) }

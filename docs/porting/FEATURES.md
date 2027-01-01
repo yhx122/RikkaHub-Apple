@@ -1,5 +1,12 @@
 # 功能范围与实施状态
 
+## 最新功能批次（2027-01-01）
+
+- **聊天/恢复：** 会话库保存 last-known-good 多会话快照；损坏快照恢复优先用完整备份，旧 `primary` 作为兼容后备，并保留损坏原件。历史列表可以按更新时间或创建时间排序，置顶仍优先。
+- **Provider：** Gemini chat 和模型发现优先使用 OAuth Bearer，401 时刷新并仅重试一次；Provider 编辑页未保存的 API Key 草稿可直接用于模型发现，空草稿回退到已存凭据。
+- **MCP/导入：** SSE 广告的相对消息地址限制在配置服务器同源，避免认证头泄漏；Android 3.4.1 备份设置导入现在包含 MCP 配置，重复 ID/请求头/凭据冲突受阻，写入失败回滚。
+- **验证：** `:shared-core:testAndroidHostTest` 374/374、MCP 相关定向测试 30/30、`:shared-ui:compileAndroidMain` 通过。#68 的 iOS Simulator core/UI tests 与 Release ARM64 Framework 通过；Swift App 编译修复等待新 Apple run。#70 正验证 `790aa69`。
+
 ## 最新功能状态增量（2026-12-31）
 
 - **当前冲刺增量：** iOS 附件聊天新增 PDFKit 有界文本提取和图片系统分享/保存；Agent Skills 改为目录摘要加按需 `use_skill` 白名单；助手记忆支持本机 Markdown 文件 CRUD、聊天 profile/preferences 注入与版本化 memory tools（自动后台整理、Android Room 迁入仍未完成）；Function Calling 对每轮超过 32 个调用的整批响应在执行前拒绝，并限制工具参数/结果大小；iPhone 窄屏工具栏可横向访问。shared JVM harness **495/495**、Android shared Compose 编译通过；iOS 原生路径尚无 Apple ARM64 结果。
@@ -20,7 +27,7 @@
 | 功能组 | 范围 | 源码线索 | 当前移植状态 |
 |---|---|---|---|
 | 聊天、消息树、分支、重新生成、停止生成、流式处理 | 保留 | `app/`、`ai/`；`Conversation.kt`、`ConversationSession.kt`、`ChatService` | 已接入多会话创建、按标题和全部消息分支内容搜索、重命名、删除确认、切换、消息树及所选分支恢复；消息分支导航含 VoiceOver 操作描述。最新纯文本用户消息可编辑并生成消息树新分支，保留旧问答分支；只有末尾 user→assistant 结构可编辑，含工具回合的消息仍不可编辑。草稿按会话仅驻内存。设备重启、流式切换和大历史性能验收待做。 |
-| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | OpenAI Compatible、Anthropic Messages 和 Gemini 原生 SSE 均接入配置页和聊天路由。Provider editor 接入真实分页模型发现；模型发现网络失败给可恢复提示。OAuth profile 的 access token 现在用于 OpenAI-compatible/Anthropic chat 与 model discovery 的 Bearer 认证，保存的 API key 在 OAuth profile 下不覆盖 access token；Gemini 仍使用 `x-goog-api-key`，OAuth Bearer 尚未接线。OAuth 身份配置变更会事务性清理旧令牌；用户也可二次确认后断开授权而保留 client secret 与配置。PKCE S256、auth-code/refresh exchange、state 校验、one-shot callback、token secure-store transaction 有 common tests；刷新 token 尚未自动触发。Native 编译与真实 Provider/redirect 验证待做。 |
+| 多 Provider、多模型、认证与 OAuth | 保留 | `ai/`、`oauth/`、`app/` | OpenAI Compatible、Anthropic Messages 和 Gemini 原生 SSE 均接入配置页和聊天路由。Provider editor 接入真实分页模型发现，未保存 API Key 草稿也可用于发现；网络错误给可恢复提示。OAuth access token 用于 OpenAI-compatible、Anthropic 和 Gemini chat/model discovery 的 Bearer 认证，401 自动刷新并单次重试。OAuth identity 更新会事务性清理旧令牌；用户可二次确认断开授权且保留 client secret 与配置。PKCE S256、auth-code/refresh exchange、state 校验、one-shot callback、token secure-store transaction 有 common tests；Apple Swift target 和真实 Provider/redirect 验证待 ARM64/设备验证。 |
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 已有保留完整 envelope/nested unknown fields 的 JSON snapshot、类型化部分更新、助手 catalog CRUD/active selection repository 和 Android assistant→新会话默认配置映射；Root 已接入 CMP editor/list/create/select/delete UI，并以 Android SharedPreferences/iOS UserDefaults 持久化 assistant catalog。模型路由、memory/注入/skills runtime 待做。 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 聊天正文接入 CMP Markdown 0.43.0 的 GFM、语法高亮和选择容器；消息文本复制保留 Markdown 原文和原版分隔语义，代码块复制控件无障碍名称带 fenced language，inline code 合法 HEX/RGB/RGBA 颜色展示随字体缩放且可读的色块。GFM inline `$…$`/block `$$…$$` 使用 Orcex 0.5.0 parser/layout/render API，并通过共享适配器覆盖行内与块级布局及解析失败源码回退；Android citation 格式支持可信 HTTPS 来源点击，旧 citation ID 显示来源域名但不虚构跳转目标；无效 citation 会被抑制。LaTeX 持久化开关默认开启。新增 common tests 尚待运行，Compose/Kotlin Native 实际编译仍待 ARM64 CI。 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 已有 Android conversation capsule ZIP 导入审核 UI、批量导入与附件 staged commit/rollback；冲突会话默认取消并禁用选择，可全选可导入项；所选 capsule 显示分支文本有界预览，缺失引用附件和归档失败有 Android 重新导出/本地空间恢复提示。聊天附件可多选并在发送前移除；文档消息可经 Android FileProvider/iOS share sheet 打开或分享，URI 限定在 app-private attachment roots。Android full-backup ZIP 有界读取，可展示只读摘要并明确 SQLite/Room 仍未恢复。Native 编译、OCR 和 media generation 尚缺。 |

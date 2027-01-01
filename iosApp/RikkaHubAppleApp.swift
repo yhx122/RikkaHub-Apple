@@ -1,6 +1,7 @@
 import SwiftUI
 import QuickLook
 import UIKit
+import RikkaHubSharedUI
 
 @main
 struct RikkaHubAppleApp: App {
@@ -43,7 +44,7 @@ struct RikkaHubAppleApp: App {
                 } message: {
                     Text("文件无法读取，或文件类型和大小不受支持。请从“文件”重新选择后再试。")
                 }
-                .onChange(of: scenePhase) { phase in
+                .onChange(of: scenePhase, perform: { phase in
                     if phase != .active {
                         leftActiveScene = true
                     } else if leftActiveScene {
@@ -54,7 +55,7 @@ struct RikkaHubAppleApp: App {
                             _ = AppleOAuthCallbackRegistry.shared.cancelPending()
                         }
                     }
-                }
+                })
         }
     }
 

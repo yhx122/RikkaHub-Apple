@@ -275,10 +275,10 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
-    fun geminiKeepsApiKeyHeaderWhenOAuthMetadataExists() = runTest {
+    fun geminiModelDiscoveryPrefersOAuthBearerOverApiKey() = runTest {
         val client = HttpClient(MockEngine { request ->
-            assertEquals(null, request.headers[HttpHeaders.Authorization])
-            assertEquals("api-secret", request.headers["x-goog-api-key"])
+            assertEquals("Bearer oauth-access", request.headers[HttpHeaders.Authorization])
+            assertEquals(null, request.headers["x-goog-api-key"])
             respond("""{"models":[{"name":"models/gemini-test","supportedGenerationMethods":["generateContent"]}]}""")
         })
         val profile = profile().copy(
@@ -292,6 +292,98 @@ class OpenAiCompatibleModelDiscoveryTest {
         ))
         assertEquals("gemini-test", OpenAiCompatibleModelDiscovery(client, vault).discover(profile).single().id)
         client.close()
+    }
+
+    @Test
+    fun geminiDiscoveryRefreshesAfter401AndRetriesWithRotatedBearerOnce() = runTest {
+        val profile = geminiOAuthProfile()
+        val credentials = geminiOAuthCredentials(profile)
+        val authorizations = mutableListOf<String?>()
+        var modelCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                modelCalls++
+                authorizations += request.headers[HttpHeaders.Authorization]
+                assertEquals(null, request.headers["x-goog-api-key"])
+                if (modelCalls == 1) respond("", HttpStatusCode.Unauthorized)
+                else respond("""{"models":[{"name":"models/gemini-test","supportedGenerationMethods":["generateContent"]}]}""")
+            }
+        })
+        try {
+            assertEquals("gemini-test", OpenAiCompatibleModelDiscovery(client, credentials).discover(profile).single().id)
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), authorizations)
+            assertEquals(2, modelCalls)
+            assertEquals(1, refreshCalls)
+            assertEquals("rotated-refresh", credentials.values[profile.id to me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore.REFRESH_TOKEN])
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun geminiDiscoveryRetryIsBoundedToOneOAuthRefresh() = runTest {
+        val profile = geminiOAuthProfile()
+        val credentials = geminiOAuthCredentials(profile)
+        val authorizations = mutableListOf<String?>()
+        var modelCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                modelCalls++
+                authorizations += request.headers[HttpHeaders.Authorization]
+                respond("private provider body", HttpStatusCode.Unauthorized)
+            }
+        })
+        try {
+            val failure = assertFailsWith<ModelDiscoveryException> {
+                OpenAiCompatibleModelDiscovery(client, credentials).discover(profile)
+            }
+
+            assertEquals(401, failure.statusCode)
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), authorizations)
+            assertEquals(2, modelCalls)
+            assertEquals(1, refreshCalls)
+            assertFalse(failure.message.orEmpty().contains("private provider body"))
+            assertFalse(failure.message.orEmpty().contains("rotated-refresh"))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun geminiDiscoveryNon401FailureDoesNotRefreshOrRetry() = runTest {
+        val profile = geminiOAuthProfile()
+        val credentials = geminiOAuthCredentials(profile)
+        var modelCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                modelCalls++
+                respond("private provider body", HttpStatusCode.InternalServerError)
+            }
+        })
+        try {
+            val failure = assertFailsWith<ModelDiscoveryException> {
+                OpenAiCompatibleModelDiscovery(client, credentials).discover(profile)
+            }
+
+            assertEquals(500, failure.statusCode)
+            assertEquals(1, modelCalls)
+            assertEquals(0, refreshCalls)
+            assertFalse(failure.message.orEmpty().contains("private provider body"))
+        } finally {
+            client.close()
+        }
     }
 
     @Test
@@ -357,6 +449,36 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     private fun profile() = OpenAiCompatibleProfile("test-provider", "Test", "https://example.test/v1", "chosen-model")
+
+    private fun geminiOAuthProfile() = profile().copy(
+        id = "gemini-oauth",
+        baseUrl = "https://generativelanguage.googleapis.com",
+        protocol = ProviderProtocol.GEMINI,
+        oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+    )
+
+    private fun geminiOAuthCredentials(profile: OpenAiCompatibleProfile): MutableCredentialVault {
+        val refreshCredentials = me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
+        return MutableCredentialVault(mapOf(
+            (profile.id to "apiKey") to "api-secret",
+            (profile.id to refreshCredentials.ACCESS_TOKEN) to "rejected-access",
+            (profile.id to refreshCredentials.EXPIRES_AT) to "9999999999999",
+            (profile.id to refreshCredentials.REFRESH_TOKEN) to "refresh-token",
+        ))
+    }
+
+    private class MutableCredentialVault(initial: Map<Pair<String, String>, String>) : CredentialVault {
+        val values = initial.toMutableMap()
+        override fun getSecret(providerId: String, credentialName: String): String? = values[providerId to credentialName]
+        override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+            values[providerId to credentialName] = value
+            return true
+        }
+        override fun removeSecret(providerId: String, credentialName: String): Boolean {
+            values.remove(providerId to credentialName)
+            return true
+        }
+    }
 
     private class FakeVault(private val values: Map<String, String>) : CredentialVault {
         override fun getSecret(providerId: String, credentialName: String): String? = values[credentialName]

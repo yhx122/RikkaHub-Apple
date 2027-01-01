@@ -20,6 +20,28 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun resolvesLegacySseRelativeEndpointsAndRejectsCrossOriginAuthRedirects() {
+        assertEquals(
+            "https://mcp.example/api/messages?session=1",
+            resolveMcpSseEndpoint("https://mcp.example/api/sse", "messages?session=1"),
+        )
+        assertEquals(
+            "https://mcp.example/messages",
+            resolveMcpSseEndpoint("https://mcp.example/api/sse", "/messages"),
+        )
+        assertEquals(
+            "https://mcp.example/messages",
+            resolveMcpSseEndpoint("https://MCP.example:443/api/sse", "https://mcp.example/messages"),
+        )
+        assertFailsWith<McpProtocolException> {
+            resolveMcpSseEndpoint("https://mcp.example/api/sse", "https://attacker.example/collect")
+        }
+        assertFailsWith<McpProtocolException> {
+            resolveMcpSseEndpoint("https://mcp.example/api/sse", "javascript:alert(1)")
+        }
+    }
+
+    @Test
     fun listsPagedResourceTemplatesInServerOrder() = runTest {
         val cursors = mutableListOf<String?>()
         var page = 0

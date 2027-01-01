@@ -55,7 +55,7 @@ class NativeChatTransport(
         require(profile.protocol != ProviderProtocol.OPENAI) { "Native transport requires Anthropic or Gemini protocol" }
         if (profile.modelId.isBlank()) throw ProviderRequestException(ProviderRequestProblem.EMPTY_MODEL)
         val key = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)
-        val bearerToken = oauthAccessToken ?: if (profile.protocol == ProviderProtocol.ANTHROPIC && profile.oauth != null) {
+        val bearerToken = oauthAccessToken ?: if (profile.oauth != null) {
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
         val base = profile.baseUrl.trim().trimEnd('/')
@@ -82,7 +82,8 @@ class NativeChatTransport(
                 else key?.takeIf(String::isNotBlank)?.let { header("x-api-key", it) }
                 header("anthropic-version", "2023-06-01")
             } else {
-                key?.takeIf(String::isNotBlank)?.let { header("x-goog-api-key", it) }
+                if (bearerToken != null) header(HttpHeaders.Authorization, "Bearer $bearerToken")
+                else key?.takeIf(String::isNotBlank)?.let { header("x-goog-api-key", it) }
             }
             profile.customHeaderNames.forEach { name ->
                 vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }

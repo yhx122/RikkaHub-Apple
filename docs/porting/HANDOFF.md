@@ -1,5 +1,12 @@
 # RikkaHub-Apple 总指挥交接
 
+## 最新集成状态（2027-01-01）
+
+- 当前稳定远端提交为 `790aa69dcfaf83b4faa5eca4425a054edb232689`；当前工作区包含待集成批次：多会话最后有效快照恢复、Android 3.4.1 设置/MCP 导入、Gemini OAuth Bearer 与 401 单次刷新、Provider 未保存 API Key 草稿模型发现、聊天历史创建时间排序、MCP SSE 地址同源校验，以及 Swift App target 编译修复。
+- 本地 `:shared-core:testAndroidHostTest` **374/374** 通过；MCP 定向测试通过（MCP server/client 共 30 项，Android backup adapter 的 MCP 导入用例也包含在全套中）；`:shared-ui:compileAndroidMain` 成功。工作区尚未提交。
+- #66 (`2cebec0`) 失败终态。#68 的 xcode-27 ARM64 Runner 已通过 `shared-core` 和 `shared-ui` iOS Simulator tests、Release Framework 构建；Xcode App Swift compile 因未 import `RikkaHubSharedUI` 导致 OAuth registry 不可见，并且 SwiftUI `onChange` 回调签名不匹配。两处已在工作区修复，待新 SHA 验证。#70 正在 xcode-27 ARM64 Runner 执行，目标 `790aa69`；不重复触发该 SHA。
+- GitHub HTTPS/DNS 已恢复并通过 `git ls-remote` 验证；推送本批时先确认远端仍是 `790aa69`。本阶段不生成 IPA。
+
 ## 当前冲刺交接（2026-12-31）
 
 - 已推送基线为 `4414245`。当前本地批新增助手记忆 Markdown 持久化、编辑 UI、按需聊天上下文和六种版本化函数工具，另有 PDFKit、iOS 图片分享、Skills 按需激活与 Function Calling 容量边界。共享 JVM harness **495/495**；`:shared-ui:compileAndroidMain` 通过。iOS 原生代码尚未过 ARM64 编译。

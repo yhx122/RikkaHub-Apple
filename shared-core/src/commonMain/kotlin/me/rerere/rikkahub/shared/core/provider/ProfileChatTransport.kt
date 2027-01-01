@@ -53,7 +53,7 @@ class ProfileChatTransport(
         val agentMessages = addAgentModeInstruction(conversation, messages, agentSkills)
         val requestMessages = appendMemoryContext(agentMessages, loadMemoryContext(conversation))
         val tools = filterAssistantToolDefinitions(conversation, toolDefinitions(conversation, requestMessages))
-        val oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
+        val oauthToken = if (profile.oauth != null) {
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
         val apiKey = vault.getSecret(profile.id, OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL)?.takeIf(String::isNotBlank)

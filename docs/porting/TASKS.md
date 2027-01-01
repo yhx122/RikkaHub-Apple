@@ -1,5 +1,11 @@
 # 工程实施任务与依赖
 
+## 最新验证增量（2027-01-01）
+
+- 待集成批次已实现聊天多会话 last-known-good 恢复、Android full-backup 设置/MCP 导入防冲突与回滚、Gemini OAuth Bearer/401 刷新、未保存 Provider API Key 草稿发现、创建时间排序和 MCP SSE 同源地址保护。
+- `:shared-core:testAndroidHostTest` **374/374** 通过；MCP 定向类 **30/30** 通过；`:shared-ui:compileAndroidMain` 通过。Apple Simulator tests/Framework 在 #68 通过，Xcode Swift App 编译错误已修复但尚待 ARM64 Runner 验证。
+- #66 失败终态；#70 正在 xcode-27 ARM64 Runner 上验证 `790aa69`。对同一 SHA 不重跑，待本批正常提交推送后再为新 SHA 安排一次验证；不生成 IPA。
+
 ## 最新验证增量（2026-12-31）
 
 - 当前共享 JVM harness **495/495**，`:shared-ui:compileAndroidMain` 通过。Apple Native、iOS Simulator、Framework 与 Xcode 仍待 ARM64 CI；未生成 IPA。

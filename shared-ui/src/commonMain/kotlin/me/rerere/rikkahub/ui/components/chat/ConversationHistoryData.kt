@@ -16,6 +16,9 @@ import kotlin.time.Instant
 /** Stable section data for the conversation history surface. */
 data class ConversationHistorySection(val label: String, val conversations: List<ChatConversation>)
 
+/** Sort date groups by their creation date or most recent activity, matching Android history. */
+enum class ConversationHistorySortOrder { UPDATE_TIME, CREATE_TIME }
+
 internal data class ConversationPinSemantics(val action: String, val state: String)
 
 internal fun conversationPinSemantics(title: String, pinned: Boolean): ConversationPinSemantics =
@@ -115,18 +118,23 @@ fun conversationHistorySections(
     query: String = "",
     nowEpochMillis: Long = Clock.System.now().toEpochMilliseconds(),
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    sortOrder: ConversationHistorySortOrder = ConversationHistorySortOrder.UPDATE_TIME,
 ): List<ConversationHistorySection> {
     val normalizedQuery = query.trim()
     val filtered = conversations.filter { conversationHistoryMatches(it, normalizedQuery) }
+    val timestamp: (ChatConversation) -> Long = when (sortOrder) {
+        ConversationHistorySortOrder.UPDATE_TIME -> ChatConversation::updatedAtEpochMillis
+        ConversationHistorySortOrder.CREATE_TIME -> ChatConversation::createdAtEpochMillis
+    }
     val sections = mutableListOf<ConversationHistorySection>()
-    val pinned = filtered.filter(ChatConversation::pinned).sortedByDescending(ChatConversation::updatedAtEpochMillis)
+    val pinned = filtered.filter(ChatConversation::pinned).sortedByDescending(timestamp)
     if (pinned.isNotEmpty()) sections += ConversationHistorySection("置顶", pinned)
 
     val today = Instant.fromEpochMilliseconds(nowEpochMillis).toLocalDateTime(timeZone).date
     filtered.asSequence().filterNot(ChatConversation::pinned)
-        .sortedByDescending(ChatConversation::updatedAtEpochMillis)
+        .sortedByDescending(timestamp)
         .groupBy { conversation ->
-            Instant.fromEpochMilliseconds(conversation.updatedAtEpochMillis).toLocalDateTime(timeZone).date
+            Instant.fromEpochMilliseconds(timestamp(conversation)).toLocalDateTime(timeZone).date
         }
         .forEach { (day, chats) -> sections += ConversationHistorySection(conversationDateLabel(day, today), chats) }
     return sections

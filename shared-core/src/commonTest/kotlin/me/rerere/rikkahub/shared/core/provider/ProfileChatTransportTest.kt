@@ -31,6 +31,143 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun geminiProfileChatPrefersOAuthBearerOverApiKey() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "gemini-oauth",
+            name = "Gemini OAuth",
+            baseUrl = "https://generativelanguage.googleapis.com",
+            modelId = "gemini-test",
+            protocol = ProviderProtocol.GEMINI,
+            oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+        )
+        val values = mapOf(
+            (profile.id to OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL) to "api-secret",
+            (profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN) to "oauth-access",
+        )
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String) = false
+            override fun removeSecret(providerId: String, credentialName: String) = false
+        }
+        var authorization: String? = null
+        var googleKey: String? = null
+        val client = HttpClient(MockEngine { request ->
+            authorization = request.headers[HttpHeaders.Authorization]
+            googleKey = request.headers["x-goog-api-key"]
+            respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            ProfileChatTransport(client, vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList())
+                .toList()
+
+            assertEquals("Bearer oauth-access", authorization)
+            assertEquals(null, googleKey)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun gemini401RefreshesOAuthTokenAndRetriesWithRotatedBearerOnce() = runTest {
+        val profile = geminiOAuthProfile()
+        val credentials = geminiOAuthCredentials(profile)
+        val authorizations = mutableListOf<String?>()
+        var chatCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                chatCalls++
+                authorizations += request.headers[HttpHeaders.Authorization]
+                assertEquals(null, request.headers["x-goog-api-key"])
+                if (chatCalls == 1) respond("", HttpStatusCode.Unauthorized)
+                else respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            }
+        })
+        try {
+            ProfileChatTransport(client, credentials.vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList())
+                .toList()
+
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), authorizations)
+            assertEquals(2, chatCalls)
+            assertEquals(1, refreshCalls)
+            assertEquals("rotated-refresh", credentials.values[profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN])
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun gemini401RetryIsBoundedToOneOAuthRefresh() = runTest {
+        val profile = geminiOAuthProfile()
+        val credentials = geminiOAuthCredentials(profile)
+        val authorizations = mutableListOf<String?>()
+        var chatCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                chatCalls++
+                authorizations += request.headers[HttpHeaders.Authorization]
+                respond("private provider body", HttpStatusCode.Unauthorized)
+            }
+        })
+        try {
+            val failure = assertFailsWith<ProviderHttpException> {
+                ProfileChatTransport(client, credentials.vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                    .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList())
+                    .toList()
+            }
+
+            assertEquals(401, failure.statusCode)
+            assertEquals(listOf<String?>("Bearer rejected-access", "Bearer fresh-access"), authorizations)
+            assertEquals(2, chatCalls)
+            assertEquals(1, refreshCalls)
+            assertFalse(failure.message.orEmpty().contains("private provider body"))
+            assertFalse(failure.message.orEmpty().contains("rotated-refresh"))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun geminiNon401FailureDoesNotRefreshOrRetry() = runTest {
+        val profile = geminiOAuthProfile()
+        val credentials = geminiOAuthCredentials(profile)
+        var chatCalls = 0
+        var refreshCalls = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/token") {
+                refreshCalls++
+                respond("""{"access_token":"fresh-access","refresh_token":"rotated-refresh","expires_in":3600}""")
+            } else {
+                chatCalls++
+                respond("private provider body", HttpStatusCode.InternalServerError)
+            }
+        })
+        try {
+            val failure = assertFailsWith<ProviderHttpException> {
+                ProfileChatTransport(client, credentials.vault) { ProviderProfileCatalog(listOf(profile), profile.id) }
+                    .stream(ChatConversation("conversation", "assistant", createdAtEpochMillis = 1), emptyList())
+                    .toList()
+            }
+
+            assertEquals(500, failure.statusCode)
+            assertEquals(1, chatCalls)
+            assertEquals(0, refreshCalls)
+            assertFalse(failure.message.orEmpty().contains("private provider body"))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun memoryContextIsAddedToTheOutgoingSystemPromptWithoutChangingConversationHistory() = runTest {
         val profile = OpenAiCompatibleProfile(
             id = "memory-provider",
@@ -450,6 +587,41 @@ class ProfileChatTransportTest {
             client.close()
         }
     }
+
+    private fun geminiOAuthProfile() = OpenAiCompatibleProfile(
+        id = "gemini-oauth-refresh",
+        name = "Gemini OAuth",
+        baseUrl = "https://generativelanguage.googleapis.com",
+        modelId = "gemini-test",
+        protocol = ProviderProtocol.GEMINI,
+        oauth = OAuthClientConfig("https://auth.test/authorize", "https://auth.test/token", "client", "rikkahub://oauth/callback"),
+    )
+
+    private fun geminiOAuthCredentials(profile: OpenAiCompatibleProfile): GeminiOAuthCredentials {
+        val values = mutableMapOf(
+            (profile.id to OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL) to "api-secret",
+            (profile.id to OAuthCredentialVaultStore.ACCESS_TOKEN) to "rejected-access",
+            (profile.id to OAuthCredentialVaultStore.EXPIRES_AT) to "9999999999999",
+            (profile.id to OAuthCredentialVaultStore.REFRESH_TOKEN) to "refresh-token",
+        )
+        val vault = object : CredentialVault {
+            override fun getSecret(providerId: String, credentialName: String) = values[providerId to credentialName]
+            override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+                values[providerId to credentialName] = value
+                return true
+            }
+            override fun removeSecret(providerId: String, credentialName: String): Boolean {
+                values.remove(providerId to credentialName)
+                return true
+            }
+        }
+        return GeminiOAuthCredentials(values, vault)
+    }
+
+    private data class GeminiOAuthCredentials(
+        val values: MutableMap<Pair<String, String>, String>,
+        val vault: CredentialVault,
+    )
 
     private class MemoryProfileStore(private var serialized: String? = null) : ProviderProfileStore {
         override fun read(): String? = serialized

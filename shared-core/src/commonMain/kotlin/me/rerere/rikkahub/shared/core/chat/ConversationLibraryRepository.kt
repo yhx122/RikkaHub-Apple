@@ -27,24 +27,40 @@ class ConversationLibraryRepository(
         return library
     }
 
-    fun save(library: ConversationLibrary): Boolean =
-        store.write(LIBRARY_KEY, json.encodeToString(library))
+    fun save(library: ConversationLibrary): Boolean {
+        val serialized = json.encodeToString(library)
+        val previousPrimary = store.read(LIBRARY_KEY)
+        if (!store.write(LIBRARY_KEY, serialized)) return false
+        if (store.write(LAST_KNOWN_GOOD_KEY, serialized)) return true
+
+        // Both keys form one logical snapshot. Roll the primary value back when its recovery copy
+        // cannot be retained, so callers never receive a failed result after silently replacing it.
+        if (previousPrimary == null) {
+            store.delete(LIBRARY_KEY)
+        } else {
+            store.write(LIBRARY_KEY, previousPrimary)
+        }
+        return false
+    }
 
     /**
      * Explicitly restores the historical primary conversation after the library snapshot became
      * unreadable. The bad snapshot is copied to a recovery key before the library key is replaced,
      * so a failed write or a lossy legacy recovery never destroys the only available bytes.
      */
-    fun recoverLegacyPrimaryAfterCorruptLibrary(): ConversationLibrary? {
+    fun recoverAfterCorruptLibrary(): ConversationLibrary? {
         val corruptSnapshot = store.read(LIBRARY_KEY) ?: return null
         if (runCatching { json.decodeFromString<ConversationLibrary>(corruptSnapshot) }.isSuccess) return null
 
-        val legacySnapshot = store.read(LEGACY_PRIMARY_KEY) ?: return null
-        val conversation = runCatching { json.decodeFromString<ChatConversation>(legacySnapshot) }.getOrNull()
-            ?.takeIf { it.id == LEGACY_PRIMARY_KEY }
-            ?: return null
-        val recovered = runCatching { ConversationLibrary(listOf(conversation), conversation.id) }.getOrNull()
-            ?: return null
+        val lastKnownGood = store.read(LAST_KNOWN_GOOD_KEY)
+            ?.let { encoded -> runCatching { json.decodeFromString<ConversationLibrary>(encoded) }.getOrNull() }
+        val recovered = lastKnownGood ?: run {
+            val legacySnapshot = store.read(LEGACY_PRIMARY_KEY) ?: return null
+            val conversation = runCatching { json.decodeFromString<ChatConversation>(legacySnapshot) }.getOrNull()
+                ?.takeIf { it.id == LEGACY_PRIMARY_KEY }
+                ?: return null
+            runCatching { ConversationLibrary(listOf(conversation), conversation.id) }.getOrNull() ?: return null
+        }
 
         val priorRecovery = store.read(CORRUPT_LIBRARY_RECOVERY_KEY)
         if (priorRecovery == null) {
@@ -58,6 +74,7 @@ class ConversationLibraryRepository(
 
     companion object {
         const val LIBRARY_KEY = "conversation-library"
+        const val LAST_KNOWN_GOOD_KEY = "conversation-library-last-known-good"
         const val LEGACY_PRIMARY_KEY = "primary"
         const val CORRUPT_LIBRARY_RECOVERY_KEY = "conversation-library-corrupt-recovery"
     }

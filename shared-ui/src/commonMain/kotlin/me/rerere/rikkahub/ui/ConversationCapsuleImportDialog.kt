@@ -47,6 +47,7 @@ import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationPre
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportAdapter
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportPlan
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsApplyResult
+import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalogRepository
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileStore
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.migration.ImportedOriginalConversationCapsule
@@ -89,6 +90,7 @@ internal fun ConversationCapsuleImportDialog(
     enabled: Boolean,
     assistantStore: AssistantProfileStore,
     providerRepository: ProviderProfileRepository,
+    mcpServerRepository: AndroidMcpServerCatalogRepository? = null,
     onDismiss: () -> Unit,
     onImport: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult,
     onApplyAndroidSettings: suspend (AndroidBackupSettingsImportPlan) -> AndroidBackupSettingsApplyResult,
@@ -135,6 +137,7 @@ internal fun ConversationCapsuleImportDialog(
                                                 document = settings.document,
                                                 assistantStore = assistantStore,
                                                 providerRepository = providerRepository,
+                                                mcpServerRepository = mcpServerRepository,
                                             )
                                         }
                                         val databaseBytes = backup.backup.databaseBytes
@@ -409,14 +412,15 @@ internal fun ConversationCapsuleImportDialog(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         item.androidSettingsPlan?.let { plan ->
-                                            Text("可导入助手 ${plan.importedAssistantCount} 个 · 兼容 Provider 模型 ${plan.importedProviderProfileCount} 个 · 安全凭据 ${plan.credentials.size} 项")
+                                            Text("可导入助手 ${plan.importedAssistantCount} 个 · Provider 模型 ${plan.importedProviderProfileCount} 个 · MCP 服务器 ${plan.importedMcpServerCount} 个 · 安全凭据 ${plan.credentials.size} 项")
                                             Text("${plan.preferences.values.size} 项白名单偏好仅生成映射结果，尚未写入系统偏好。")
                                             plan.issues.forEach { issue -> Text("提示：$issue", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                             TextButton(
                                                 enabled = !loading && !importing && plan.applicable &&
-                                                    (plan.importedAssistantCount > 0 || plan.importedProviderProfileCount > 0 || plan.credentials.isNotEmpty()),
+                                                    (plan.importedAssistantCount > 0 || plan.importedProviderProfileCount > 0 ||
+                                                        plan.importedMcpServerCount > 0 || plan.credentials.isNotEmpty()),
                                                 onClick = { settingsPlanToConfirm = plan },
-                                            ) { Text("导入助手 / 兼容 Provider…") }
+                                            ) { Text("导入助手 / Provider / MCP…") }
                                         }
                                         item.issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                     } else {
@@ -488,10 +492,10 @@ internal fun ConversationCapsuleImportDialog(
     settingsPlanToConfirm?.let { plan ->
         AlertDialog(
             onDismissRequest = { if (!importing) settingsPlanToConfirm = null },
-            title = { Text("导入助手与 Provider") },
+            title = { Text("导入助手、Provider 与 MCP") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("将新增 ${plan.importedAssistantCount} 个助手、${plan.importedProviderProfileCount} 个兼容 Provider 模型，并把 ${plan.credentials.size} 项凭据写入 Apple 安全凭据库。")
+                    Text("将新增 ${plan.importedAssistantCount} 个助手、${plan.importedProviderProfileCount} 个 Provider 模型、${plan.importedMcpServerCount} 个 MCP 服务器，并把 ${plan.credentials.size} 项凭据写入 Apple 安全凭据库。")
                     Text("白名单偏好 ${plan.preferences.values.size} 项目前只生成映射结果，不会持久化。")
                     plan.issues.take(12).forEach { Text("• $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (plan.issues.size > 12) Text("另有 ${plan.issues.size - 12} 条提示。")
@@ -512,7 +516,8 @@ internal fun ConversationCapsuleImportDialog(
                             }
                             when (result) {
                                 is AndroidBackupSettingsApplyResult.Applied -> {
-                                    status = "已导入助手 ${result.importedAssistants} 个、Provider 模型 ${result.importedProviderProfiles} 个，安全保存凭据 ${result.storedCredentials} 项。偏好仍未写入。"
+                                    status = "已导入助手 ${result.importedAssistants} 个、Provider 模型 ${result.importedProviderProfiles} 个、MCP 服务器 ${result.importedMcpServers} 个，安全保存凭据 ${result.storedCredentials} 项。偏好仍未写入。" +
+                                        result.warnings.joinToString(separator = "；", prefix = if (result.warnings.isEmpty()) "" else " 提示：")
                                     statusIsError = false
                                     settingsPlanToConfirm = null
                                 }
