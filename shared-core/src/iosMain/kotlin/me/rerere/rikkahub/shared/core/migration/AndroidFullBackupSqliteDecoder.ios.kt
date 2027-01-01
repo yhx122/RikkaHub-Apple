@@ -5,6 +5,7 @@ package me.rerere.rikkahub.shared.core.migration
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
@@ -13,6 +14,7 @@ import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUUID
@@ -28,8 +30,8 @@ import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_OPEN_URI
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_ROW
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_TEXT
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_BLOB
-import me.rerere.rikkahub.shared.core.migration.sqlite.sqlite3
-import me.rerere.rikkahub.shared.core.migration.sqlite.sqlite3_stmt
+import cnames.structs.sqlite3
+import cnames.structs.sqlite3_stmt
 import me.rerere.rikkahub.shared.core.migration.sqlite.sqlite3_close_v2
 import me.rerere.rikkahub.shared.core.migration.sqlite.sqlite3_column_bytes
 import me.rerere.rikkahub.shared.core.migration.sqlite.sqlite3_column_count
@@ -106,7 +108,7 @@ actual object AndroidFullBackupSqliteDecoder {
                 "Could not create private backup decode directory"
             }
             writeExclusive(manager, databasePath, databaseBytes)
-            if (!walBytes.isNullOrEmpty()) writeExclusive(manager, walPath, walBytes)
+            if (walBytes != null && walBytes.isNotEmpty()) writeExclusive(manager, walPath, walBytes)
 
             val uri = (NSURL.fileURLWithPath(databasePath).absoluteString
                 ?: throw BackupSqliteDecodeFailure("backup database path is invalid")) + "?mode=ro&immutable=1"

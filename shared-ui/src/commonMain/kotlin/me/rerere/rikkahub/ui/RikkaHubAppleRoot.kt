@@ -88,6 +88,9 @@ import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
 import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
+import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportAdapter
+import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportPlan
+import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsApplyResult
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalog
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalogRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
@@ -599,6 +602,24 @@ fun RikkaHubAppleRoot(
             saving = false
         }
     }
+    val applyAndroidBackupSettings: suspend (AndroidBackupSettingsImportPlan) -> AndroidBackupSettingsApplyResult = { plan ->
+        val result = withContext(Dispatchers.Default) {
+            AndroidBackupSettingsImportAdapter.apply(
+                plan = plan,
+                assistantStore = assistantStore,
+                providerStore = providerProfileStore,
+                providerRepository = profileRepository,
+                vault = credentialVault,
+            )
+        }
+        if (result is AndroidBackupSettingsApplyResult.Applied) {
+            assistantCatalog = runCatching(assistantRepository::load).getOrElse { AssistantProfileCatalog.empty() }
+            val updatedProviderCatalog = runCatching(profileRepository::load).getOrElse { catalog }
+            catalog = updatedProviderCatalog
+            if (activeProfileId == null) activeProfileId = updatedProviderCatalog.activeProfileId
+        }
+        result
+    }
     LaunchedEffect(session, conversationRepository) {
         if (conversationLoad.isSuccess) {
             // StateFlow conflates deltas during a write. Never cancel a running file replacement.
@@ -802,8 +823,11 @@ fun RikkaHubAppleRoot(
             ConversationCapsuleImportDialog(
                 library = library,
                 enabled = !saving && !snapshot.isGenerating && !conversationLoad.isFailure,
+                assistantStore = assistantStore,
+                providerRepository = profileRepository,
                 onDismiss = { capsuleImportOpen = false },
                 onImport = importCapsuleBatch,
+                onApplyAndroidSettings = applyAndroidBackupSettings,
             )
         }
         renameConversation?.let { conversation ->

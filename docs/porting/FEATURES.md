@@ -137,3 +137,9 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **BetterText:** inline and display LaTeX use the existing Orcex Compose renderer. Streaming math-span parsing now follows the same normalized source passed to CMP Markdown.
 - **Apple verification:** run #62 acquired `xcode-27`; core iOS Simulator tests passed, then UI compilation found the unavailable `getPointer` symbol in the iOS atomic store. Local fix uses `.cstr.ptr`; the next stable SHA must re-run Apple validation.
 - **Build policy:** the Apple workflow no longer cancels in-progress runs. No IPA or Apple Framework/Xcode result exists for these later local edits.
+
+## Native failure fix and settings import — 2027-01-01
+
+- Run #63 reached Apple ARM64 but failed during shared-core Native compile, before iOS Simulator tests. The first error was missing opaque SQLite type imports; the correct Kotlin/Native names are `cnames.structs.sqlite3` and `cnames.structs.sqlite3_stmt`. The same compile also showed `ByteArray.isNullOrEmpty` is unsupported and `addressOf` was not imported. These source fixes are local and await a new Apple run.
+- Android backup settings import is now user-triggered and separately confirmed: raw assistant data is retained, compatible OpenAI/Gemini/Claude model profiles are added, and API keys/custom headers go through CredentialVault with rollback. Unsupported account-token mappings are reported rather than copied. The known preference whitelist currently previews only; no portable settings preference store is wired, and V1-V5 SettingsJsonMigrator is not implemented.
+- Targeted settings import tests **3/3 passed** and Android shared UI compilation passed. Native cinterop and UI behavior remain unverified on Apple.

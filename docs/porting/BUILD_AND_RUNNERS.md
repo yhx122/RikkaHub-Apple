@@ -276,3 +276,9 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - The workflow has `cancel-in-progress: false` locally so a later same-ref dispatch cannot stop a build already using a runner. This workflow edit is not yet pushed at this note.
 - Current working changes also include iOS SQLite/WAL cinterop and Android full-backup decode/import UI plus the LaTeX source alignment fix. Shared JVM 514/514 and Android shared Compose compilation passed, but these later Apple changes await a new runner.
 - Do not re-run #62 or cancel anything. Commit/push the next stable source and make one compatible ARM64 attempt once the old run is terminal; leave queue work running in background after the 120-second active wait cap.
+
+### Latest Apple native failure — 2027-01-01
+
+- #63 (`53098058774`) used `xcode-27` for SHA `2fbed0864a9da948756e2f3630eeec2bc1cd531e`; runner allocation succeeded. `:shared-core:compileKotlinIosSimulatorArm64` failed before any simulator tests. First error was unresolved `sqlite3`/`sqlite3_stmt` imported from the wrong package. Later compile diagnostics also identified the unsupported `ByteArray.isNullOrEmpty()` call and missing `kotlinx.cinterop.addressOf` import.
+- Local fixes switch opaque forward declarations to `cnames.structs.*`, use an explicit non-empty WAL check, and import `addressOf`/`value`. These are not yet Apple-verified. Framework and Xcode Release were skipped.
+- The fixed workflow is now pushed with `cancel-in-progress: false`; #63 was terminal before any subsequent dispatch. One new stable SHA may receive one `xcode-27` attempt. Keep the 120-second active queue cap and do not generate IPA.
