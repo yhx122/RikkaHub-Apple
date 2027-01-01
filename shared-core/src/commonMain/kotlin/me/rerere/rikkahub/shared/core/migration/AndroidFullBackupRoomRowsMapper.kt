@@ -1,11 +1,25 @@
 package me.rerere.rikkahub.shared.core.migration
 
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Android conversation_folder row linked by ConversationEntity.folderId. */
+data class AndroidFullBackupFolderRow(
+    val id: String,
+    val assistantId: String,
+    val name: String,
+    val sortIndex: Int,
+    val createAt: Long,
+)
+
 /** Joins Room conversation and message-node rows using UUID identity semantics. */
 object AndroidFullBackupRoomRowsMapper {
     /** Returns null when IDs are ambiguous or a node references a missing conversation. */
     fun map(
         conversations: List<OriginalConversationEntityRow>,
         messageNodes: List<OriginalMessageNodeRow>,
+        folders: List<AndroidFullBackupFolderRow> = emptyList(),
     ): List<AndroidFullBackupConversationRows>? {
         val conversationsById = conversations.associateBy { it.id.lowercase() }
         if (conversationsById.size != conversations.size) return null
@@ -13,10 +27,25 @@ object AndroidFullBackupRoomRowsMapper {
         val nodesByConversation = messageNodes.groupBy { it.conversationId.lowercase() }
         if (nodesByConversation.keys.any { it !in conversationsById }) return null
 
-        return conversations.map { conversation ->
+        val foldersById = folders.associateBy { it.id.lowercase() }
+        if (foldersById.size != folders.size) return null
+
+        return conversations.map { source ->
+            val folder = foldersById[source.folderId.lowercase()]
+            val conversation = if (folder == null || source.folderId.isEmpty()) source else source.copy(
+                unknownFields = JsonObject(source.unknownFields + buildJsonObject {
+                    put("androidConversationFolder", buildJsonObject {
+                        put("id", folder.id)
+                        put("assistantId", folder.assistantId)
+                        put("name", folder.name)
+                        put("sortIndex", folder.sortIndex)
+                        put("createAt", folder.createAt)
+                    })
+                }),
+            )
             AndroidFullBackupConversationRows(
                 conversation = conversation,
-                messageNodes = nodesByConversation[conversation.id.lowercase()].orEmpty(),
+                messageNodes = nodesByConversation[source.id.lowercase()].orEmpty(),
             )
         }
     }

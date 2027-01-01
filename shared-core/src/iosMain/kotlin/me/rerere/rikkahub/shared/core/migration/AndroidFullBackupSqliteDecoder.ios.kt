@@ -125,9 +125,20 @@ actual object AndroidFullBackupSqliteDecoder {
             val budget = DecodeBudget(maxRows, maxTotalTextBytes, maxCellBytes)
             val conversationRows = readRows(database!!, "SELECT * FROM $SQLITE_CONVERSATION_TABLE ORDER BY is_pinned DESC, update_at DESC", budget)
             val nodeRows = readRows(database!!, "SELECT * FROM $SQLITE_NODE_TABLE ORDER BY conversation_id, node_index", budget)
+            val hasFolderTable = readRows(
+                database!!,
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'conversation_folder'",
+                budget,
+            ).isNotEmpty()
+            val folderRows = if (hasFolderTable) {
+                readRows(database!!, "SELECT * FROM conversation_folder ORDER BY sort_index, create_at", budget)
+            } else {
+                emptyList()
+            }
             val mapped = AndroidFullBackupRoomRowsMapper.map(
                 conversations = conversationRows.map { it.toConversationEntityRow() },
                 messageNodes = nodeRows.map { it.toMessageNodeRow() },
+                folders = folderRows.map { it.toFolderRow() },
             ) ?: throw BackupSqliteDecodeFailure("backup database contains orphaned nodes or duplicate conversation IDs")
             result = AndroidFullBackupSqliteDecodeResult.Valid(mapped)
         } catch (failure: BackupSqliteDecodeFailure) {
@@ -244,6 +255,14 @@ actual object AndroidFullBackupSqliteDecoder {
             unknownFields = JsonObject(values.filterKeys { it !in known }),
         )
     }
+
+    private fun SqlRow.toFolderRow(): AndroidFullBackupFolderRow = AndroidFullBackupFolderRow(
+        id = requiredString("id"),
+        assistantId = requiredString("assistant_id"),
+        name = requiredString("name"),
+        sortIndex = optionalLong("sort_index", 0L)!!.toIntChecked("sort_index"),
+        createAt = requiredLong("create_at"),
+    )
 
     private data class SqlRow(val values: Map<String, JsonElement>) {
         fun requiredString(name: String): String {

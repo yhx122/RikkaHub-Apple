@@ -3,6 +3,9 @@ package me.rerere.rikkahub.shared.core.migration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertNotNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class AndroidFullBackupRoomRowsMapperTest {
     @Test
@@ -26,6 +29,23 @@ class AndroidFullBackupRoomRowsMapperTest {
         val conversation = row(conversationId)
         assertNull(AndroidFullBackupRoomRowsMapper.map(emptyList(), listOf(node(conversationId))))
         assertNull(AndroidFullBackupRoomRowsMapper.map(listOf(conversation, row(conversationId.uppercase())), emptyList()))
+    }
+
+    @Test
+    fun mapsConversationFolderMetadataIntoTheLosslessConversationPayload() {
+        val folderId = "44444444-4444-4444-8444-444444444444"
+        val mapped = AndroidFullBackupRoomRowsMapper.map(
+            conversations = listOf(row(conversationId).copy(folderId = folderId.uppercase())),
+            messageNodes = emptyList(),
+            folders = listOf(AndroidFullBackupFolderRow(folderId, assistantId, "Research", 3, 42L)),
+        )!!.single()
+
+        val folder = assertNotNull(mapped.conversation.unknownFields["androidConversationFolder"]).jsonObject
+        assertEquals(folderId, folder.getValue("id").jsonPrimitive.content)
+        assertEquals(assistantId, folder.getValue("assistantId").jsonPrimitive.content)
+        assertEquals("Research", folder.getValue("name").jsonPrimitive.content)
+        assertEquals("3", folder.getValue("sortIndex").jsonPrimitive.content)
+        assertEquals("42", folder.getValue("createAt").jsonPrimitive.content)
     }
 
     private fun row(id: String) = OriginalConversationEntityRow(

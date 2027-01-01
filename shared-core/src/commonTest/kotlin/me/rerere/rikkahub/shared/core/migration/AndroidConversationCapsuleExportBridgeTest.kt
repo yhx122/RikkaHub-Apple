@@ -41,6 +41,9 @@ class AndroidConversationCapsuleExportBridgeTest {
         ).capsule
         assertEquals(2, imported.conversation.nodes.single().messages.size)
         assertEquals("opaque-row", imported.conversation.unknownFields["futureColumn"]?.toString()?.trim('"'))
+        val folder = imported.conversation.unknownFields["androidConversationFolder"] as kotlinx.serialization.json.JsonObject
+        assertEquals("Research", folder["name"]?.toString()?.trim('"'))
+        assertEquals("3", folder["sortIndex"]?.toString())
         assertEquals("opaque-node", imported.conversation.nodes.single().unknownFields["futureNode"]?.toString()?.trim('"'))
         val firstMessage = imported.conversation.nodes.single().messages.first()
         assertEquals("keep", firstMessage["futureMessage"]?.let { (it as kotlinx.serialization.json.JsonObject)["value"]?.toString()?.trim('"') })
@@ -110,7 +113,16 @@ class AndroidConversationCapsuleExportBridgeTest {
                     folderId = "",
                     configJson = "{}",
                     preview = "",
-                    unknownFields = buildJsonObject { put("futureColumn", "opaque-row") },
+                    unknownFields = buildJsonObject {
+                        put("futureColumn", "opaque-row")
+                        put("androidConversationFolder", buildJsonObject {
+                            put("id", "66666666-6666-4666-8666-666666666666")
+                            put("assistantId", assistantId)
+                            put("name", "Research")
+                            put("sortIndex", 3)
+                            put("createAt", 42)
+                        })
+                    },
                 ),
                 nodes = listOf(
                     AndroidMessageNodePayload(

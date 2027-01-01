@@ -32,9 +32,15 @@ actual object AndroidFullBackupSqliteDecoder {
             val budget = Budget()
             val conversations = readRows(database, "SELECT * FROM conversationentity ORDER BY is_pinned DESC, update_at DESC", budget)
             val nodes = readRows(database, "SELECT * FROM message_node ORDER BY conversation_id, node_index", budget)
+            val folders = if (tableExists(database, "conversation_folder")) {
+                readRows(database, "SELECT * FROM conversation_folder ORDER BY sort_index, create_at", budget)
+            } else {
+                emptyList()
+            }
             val mapped = AndroidFullBackupRoomRowsMapper.map(
                 conversations = conversations.map { it.toConversation() },
                 messageNodes = nodes.map { it.toMessageNode() },
+                folders = folders.map { it.toFolder() },
             ) ?: return invalid("backup database contains orphaned nodes or duplicate conversation IDs")
             AndroidFullBackupSqliteDecodeResult.Valid(mapped)
         } catch (_: Exception) {
@@ -44,6 +50,11 @@ actual object AndroidFullBackupSqliteDecoder {
             directory.deleteRecursively()
         }
     }
+
+    private fun tableExists(database: SQLiteDatabase, table: String): Boolean =
+        database.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(table)).use {
+            it.moveToFirst()
+        }
 
     private fun readRows(database: SQLiteDatabase, sql: String, budget: Budget): List<SqlRow> {
         val rows = mutableListOf<SqlRow>()
@@ -95,6 +106,14 @@ actual object AndroidFullBackupSqliteDecoder {
             selectIndex = requiredLong("select_index").toIntChecked(), unknownFields = JsonObject(values.filterKeys { it !in known }),
         )
     }
+
+    private fun SqlRow.toFolder(): AndroidFullBackupFolderRow = AndroidFullBackupFolderRow(
+        id = requiredString("id"),
+        assistantId = requiredString("assistant_id"),
+        name = requiredString("name"),
+        sortIndex = optionalLong("sort_index", 0L)!!.toIntChecked(),
+        createAt = requiredLong("create_at"),
+    )
 
     private data class SqlRow(val values: Map<String, JsonElement>) {
         fun requiredString(name: String): String {
