@@ -608,10 +608,13 @@ class StreamingChatSession(
                     )
                     break
                 }
-                val completedTools = plans.map { plan -> executeToolPlan(registeredTools, plan) }
-                assistant = assistant.copy(parts = assistant.parts + completedTools)
-                conversation = conversation.upsert(nodeId, assistant, nowMillis())
-                conversation = appendToolResultMessages(conversation, completedTools)
+                plans.forEach { plan ->
+                    val completedTool = executeToolPlan(registeredTools, plan)
+                    assistant = assistant.copy(parts = assistant.parts + completedTool)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
+                    conversation = appendToolResultMessages(conversation, listOf(completedTool))
+                    mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
+                }
                 assistant = newAssistantMessage(conversation, nowMillis())
                 nodeId = newId()
                 conversation = conversation.append(assistant, nodeId, nowMillis())

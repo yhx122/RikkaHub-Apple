@@ -24,6 +24,45 @@ import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
     @Test
+    fun completedToolResultIsPersistedBeforeLaterToolCancellation() = runTest {
+        val executions = mutableListOf<String>()
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("first", "First", "{}")) {
+                    executions += "first"
+                    JsonObject(mapOf("ok" to kotlinx.serialization.json.JsonPrimitive(true)))
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("second", "Second", "{}")) {
+                    executions += "second"
+                    throw kotlinx.coroutines.CancellationException("cancelled")
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("tool-cancel", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                flow {
+                    emit(ChatStreamEvent.ToolCallDelta(0, "first-call", "first", "{}"))
+                    emit(ChatStreamEvent.ToolCallDelta(1, "second-call", "second", "{}"))
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run both tools")))!!.join()
+
+        val snapshot = session.snapshot.value
+        val tools = snapshot.conversation.selectedMessages.flatMap(ChatMessage::parts).filterIsInstance<ChatPart.Tool>()
+        assertEquals(listOf("first", "second"), executions)
+        assertTrue(snapshot.wasStopped)
+        assertEquals(1, tools.size)
+        assertEquals("first-call", tools.single().callId)
+        assertEquals("{\"ok\":true}", tools.single().output)
+        assertTrue(snapshot.conversation.selectedMessages.any { it.role == ChatRole.TOOL && it.toolCallId == "first-call" })
+    }
+
+    @Test
     fun selectedSkillStorageFailureIsActionableAndDoesNotExposeRepositoryDetails() = runTest {
         val session = StreamingChatSession(
             initialConversation = ChatConversation("skill-storage-failure", "assistant", createdAtEpochMillis = 1),
@@ -495,6 +534,24 @@ class StreamingChatSessionTest {
         assertEquals(1, requests)
         assertEquals("partial", session.snapshot.value.conversation.selectedMessages.last().textContent())
         assertEquals("Provider request failed (HTTP 503).", session.snapshot.value.errorMessage)
+    }
+
+    @Test
+    fun doesNotRetryNonTransientProviderHttpStatus() = runTest {
+        var requests = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("non-transient-http", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                requests++
+                throw ProviderHttpException(400)
+            },
+        )
+
+        session.send(listOf(ChatPart.Text("try this")))!!.join()
+
+        assertEquals(1, requests)
+        assertEquals("Provider request failed (HTTP 400).", session.snapshot.value.errorMessage)
     }
 
     @Test
