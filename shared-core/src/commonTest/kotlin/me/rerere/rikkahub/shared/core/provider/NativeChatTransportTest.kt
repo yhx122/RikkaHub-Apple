@@ -391,6 +391,11 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                     obj["id"]!!.jsonPrimitive.content
                 }
                 assertEquals(listOf("call-a", "call-b"), callIds)
+                val callNames = callBlocks.map { block ->
+                    val obj = if (protocol == ProviderProtocol.ANTHROPIC) block.jsonObject else block.jsonObject["functionCall"]!!.jsonObject
+                    obj["name"]!!.jsonPrimitive.content
+                }
+                assertEquals(listOf("lookup", "lookup"), callNames)
                 val resultBlocks = if (protocol == ProviderProtocol.ANTHROPIC) {
                     turns[2].jsonObject["content"]!!.jsonArray
                 } else turns[2].jsonObject["parts"]!!.jsonArray
@@ -401,6 +406,14 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                     obj[field]!!.jsonPrimitive.content
                 }
                 assertEquals(listOf("call-a", "call-b"), resultIds)
+                val resultValues = resultBlocks.map { block ->
+                    if (protocol == ProviderProtocol.ANTHROPIC) {
+                        block.jsonObject["content"]!!.jsonPrimitive.content
+                    } else {
+                        block.jsonObject["functionResponse"]!!.jsonObject["response"]!!.jsonObject["result"]!!.jsonPrimitive.content
+                    }
+                }
+                assertEquals(listOf("Paris", "Rome"), resultValues)
             } finally { client.close() }
         }
     }

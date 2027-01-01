@@ -200,3 +200,11 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Android backup 重复 UUID 按大小写无关比较，并在附件暂存前拒绝冲突。
 - [x] 完整共享 JVM **485/485**；`:shared-ui:compileAndroidMain` 通过。
 - [ ] 将本候选批次提交推送，并在该稳定 SHA 上完成 Apple Simulator、Framework、Xcode Release、Apple interop 验证。
+
+## 2027-01-01 Apple 修复批次
+
+- [x] 修正 Skill common JSON encoder 的 JVM-only `toSortedMap` 调用，使用 common 排序迭代；Android CMP compile 通过。
+- [x] MCP 过期 HTTP session 404 有界恢复；不重试 `tools/call`，定向 suite 通过。
+- [x] Android Settings restore payload 保留 9 类模型/favorites preference；定向 adapter test 通过。
+- [x] Provider tool result payload 映射定向测试扩充；OpenAI-compatible、Anthropic、Gemini 测试通过。
+- [ ] 推送 Apple 编译修复及当前稳定批，并以新 SHA 启动一次 Apple 验证；#82 是旧 SHA `d762857`，不可代表新代码。

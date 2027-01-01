@@ -3,6 +3,7 @@ package me.rerere.rikkahub.ui.components.skills
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import me.rerere.rikkahub.shared.core.skills.StoredSkill
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 
@@ -46,5 +47,14 @@ class SkillsProfilesPanelStateTest {
             listOf(StoredSkill("---\nname: demo\ndescription: test\n---\nbody", true)),
             SkillStoreJsonCodec.decode(legacy),
         )
+    }
+
+    @Test
+    fun platformStoreSerializesSkillResourcePathsInStableOrder() {
+        val encoded = SkillStoreJsonCodec.encode(
+            listOf(StoredSkill("skill", true, mapOf("z/example.md" to "z", "a/guide.md" to "a"))),
+        )
+
+        assertTrue(encoded.indexOf("a/guide.md") < encoded.indexOf("z/example.md"))
     }
 }

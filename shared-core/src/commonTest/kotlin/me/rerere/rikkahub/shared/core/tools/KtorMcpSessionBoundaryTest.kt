@@ -20,6 +20,46 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun expiredListSessionIsRecreatedOnceAndToolCallsRemainNonRetryable() = runTest {
+        val sessionsSeen = mutableListOf<String?>()
+        var toolListRequests = 0
+        var toolCallRequests = 0
+        var initializations = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializations++
+                    respond("""{"jsonrpc":"2.0","id":1,"result":{}}""", headers = headersOf("Mcp-Session-Id" to listOf("session-$initializations")))
+                }
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("tools/list") -> {
+                    sessionsSeen += request.headers["Mcp-Session-Id"]
+                    toolListRequests++
+                    if (toolListRequests == 1) respond("expired", HttpStatusCode.NotFound)
+                    else respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"lookup"}]}}""")
+                }
+                body.contains("tools/call") -> {
+                    toolCallRequests++
+                    respond("expired", HttpStatusCode.NotFound)
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        assertEquals("lookup", boundary.listTools("expired-server").single().name)
+        assertEquals(listOf<String?>("session-1", "session-2"), sessionsSeen)
+        assertEquals(2, initializations)
+        assertFailsWith<McpProtocolException> {
+            boundary.callTool("expired-server", "lookup", Json.parseToJsonElement("{}").jsonObject)
+        }
+        assertEquals(1, toolCallRequests)
+        assertEquals(2, initializations)
+        client.close()
+    }
+
+    @Test
     fun reinitializesAndUsesUpdatedCredentialsForResourceAndPromptCalls() = runTest {
         var config = McpHttpServer("https://mcp.test/rpc", headers = mapOf(HttpHeaders.Authorization to "Bearer old"))
         val observedAuthorization = mutableListOf<String?>()

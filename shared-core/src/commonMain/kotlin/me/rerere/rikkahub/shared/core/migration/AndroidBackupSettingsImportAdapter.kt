@@ -70,7 +70,9 @@ sealed interface AndroidBackupSettingsApplyResult {
  */
 object AndroidBackupSettingsImportAdapter {
     private val stablePreferenceKeys = setOf(
-        "dynamicColor", "themeId", "enableAutoTitle", "titlePrompt", "enableSuggestion",
+        "dynamicColor", "themeId", "favoriteModels", "chatModelId", "fastModelId",
+        "fastModelReasoningLevel", "memoryModelId", "memoryModelReasoningLevel", "imageGenerationModelId",
+        "translateModeId", "ocrModelId", "enableAutoTitle", "titlePrompt", "enableSuggestion",
         "suggestionPrompt", "enableAutoCompress", "autoCompressThreshold", "translatePrompt",
         "translateTargetLanguage", "translateThinkingBudget", "quickMessages",
     )

@@ -2,6 +2,8 @@
 
 ## 当前冲刺增量（2027-01-01）
 
+- 基于 `d762857` 的 #82 (`53137575811`) 已派发到五路验证；Apple interop 首个真实错误是 shared-ui common `PlatformSkillStore.kt` 使用 JVM-only `Map.toSortedMap()`。已改为 `entries.sortedBy` 并在 store JSON 测试中覆盖稳定排序，Android CMP 编译通过。#82 上已经运行的其他 job 未取消。
+- 后续本地批次补上 MCP HTTP 404 过期 session 的一次安全重建/重试（`tools/call` 不重试），Android SettingsJson 中九类默认模型/favorite preference 原样传给宿主恢复载荷，并补 Anthropic/Gemini 多工具结果 payload 断言。
 - 本地稳定基线 `f344963eab3d1417b695eae245bf98cec92bd70b` 已推送；该 SHA 修复 iOS Room row mapper 的 Kotlin member-extension 方法引用。#81 在此前 `f5db98d` 上失败的首个真实错误已定位并修复；修复后的新 Apple run 尚未成功派发，Windows 本机不能验证 Kotlin/Native。
 - 当前未提交批次：Agent 已批准的工具批次中途取消后可从已持久化结果继续（新增回归）；Skill 上下文列出已导入的安全相对资源路径，便于模型调用 `use_skill`；MCP 配置凭据变化后资源/提示请求重新初始化会话；Android full-backup 导入在附件暂存前拒绝大小写不同但 UUID 相同的重复会话。
 - 当前完整共享 JVM **485/485** 通过，`:shared-ui:compileAndroidMain` 通过。新批次尚未提交及 Apple ARM64 验证；不生成 IPA。

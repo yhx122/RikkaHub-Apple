@@ -2,6 +2,11 @@
 
 ## 最新功能批次（2027-01-01）
 
+- Apple 构建发现并修复 Skill 平台存储 common source 中 JVM-only `toSortedMap()`；改为通用排序迭代，新增稳定资源路径 JSON 顺序测试。Android CMP compile 通过，Apple 修复后的新 SHA 仍待验证。
+- MCP HTTP 404 表示缓存 session 过期时，tools/resources/prompts 的幂等操作会销毁旧 session、重新初始化并只重试一次；有副作用的 tools/call 不自动重试。Settings backup restore payload 现在保留原版九类默认模型与 favorites 偏好。
+- Provider 历史工具映射测试补强 Anthropic/Gemini 的工具名称和逐项结果 payload；OpenAI-compatible 已有 ID 与结果内容覆盖，无生产代码变化。
+- 共享 JVM 此前 **487/487** 通过，`:shared-ui:compileAndroidMain` 通过；新增 PlatformSkillStore common test 还需 Apple Simulator 验证。
+
 - Agent 工具执行恢复增加回归：一个获批调用完成并持久化后，下一个调用被取消时，恢复会保留首个结果、只重跑未完成调用，并继续将两项结果交回模型。
 - Skills 的 Agent 上下文现在提供有界、XML 转义的已导入资源路径索引；启用的 Skill 可按已导入相对路径实际读取附属 references/examples，未启用内容不曝光。
 - MCP 资源及提示请求覆盖服务器凭据变更：缓存会话失效、重新初始化并使用新凭据。

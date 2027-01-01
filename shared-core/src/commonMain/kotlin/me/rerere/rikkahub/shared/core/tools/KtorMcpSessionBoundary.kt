@@ -133,7 +133,7 @@ class KtorMcpSessionBoundary(
                 if (pages++ >= MAX_MCP_TOOL_LIST_PAGES) throw McpProtocolException("MCP tools/list exceeded the page limit")
                 val result = rpc(active, "tools/list", buildJsonObject {
                     cursor?.let { put("cursor", it) }
-                })
+                }, retryExpiredSession = true)
                 val pageTools = result["tools"] as? JsonArray
                     ?: throw McpProtocolException("MCP tools/list response is invalid")
                 pageTools.mapNotNull { element ->
@@ -184,7 +184,7 @@ class KtorMcpSessionBoundary(
                 if (pages++ >= MAX_MCP_TOOL_LIST_PAGES) throw McpProtocolException("MCP prompts/list exceeded the page limit")
                 val result = rpc(active, "prompts/list", buildJsonObject {
                     cursor?.let { put("cursor", it) }
-                })
+                }, retryExpiredSession = true)
                 val entries = result["prompts"] as? JsonArray
                     ?: throw McpProtocolException("MCP prompts/list response is invalid")
                 entries.mapNotNull { element ->
@@ -229,7 +229,7 @@ class KtorMcpSessionBoundary(
             val result = rpc(active, "prompts/get", buildJsonObject {
                 put("name", promptName)
                 put("arguments", arguments)
-            })
+            }, retryExpiredSession = true)
             val rawMessages = result["messages"] as? JsonArray
                 ?: throw McpProtocolException("MCP prompts/get response is invalid")
             if (rawMessages.size > MAX_MCP_PROMPT_MESSAGES) throw McpProtocolException("MCP prompt response exceeded the message limit")
@@ -252,7 +252,7 @@ class KtorMcpSessionBoundary(
                 if (pages++ >= MAX_MCP_RESOURCE_PAGES) throw McpProtocolException("MCP resources/list exceeded the page limit")
                 val result = rpc(active, "resources/list", buildJsonObject {
                     cursor?.let { put("cursor", it) }
-                })
+                }, retryExpiredSession = true)
                 val entries = result["resources"] as? JsonArray
                     ?: throw McpProtocolException("MCP resources/list response is invalid")
                 entries.mapNotNull { element ->
@@ -288,7 +288,7 @@ class KtorMcpSessionBoundary(
         require(uri.isNotBlank()) { "MCP resource URI is required" }
         val active = session(serverId)
         try {
-            val result = rpc(active, "resources/read", buildJsonObject { put("uri", uri) })
+            val result = rpc(active, "resources/read", buildJsonObject { put("uri", uri) }, retryExpiredSession = true)
             val contents = result["contents"] as? JsonArray
                 ?: throw McpProtocolException("MCP resources/read response is invalid")
             if (contents.size > MAX_MCP_RESOURCE_CONTENTS) throw McpProtocolException("MCP resource response exceeded the content limit")
@@ -324,7 +324,7 @@ class KtorMcpSessionBoundary(
                 }
                 val result = rpc(active, "resources/templates/list", buildJsonObject {
                     cursor?.let { put("cursor", it) }
-                })
+                }, retryExpiredSession = true)
                 val entries = result["resourceTemplates"] as? JsonArray
                     ?: throw McpProtocolException("MCP resources/templates/list response is invalid")
                 entries.mapNotNull { element ->
@@ -396,11 +396,22 @@ class KtorMcpSessionBoundary(
         session.sseResponse = null
     }
 
-    private suspend fun rpc(session: Session, method: String, params: JsonObject): JsonObject {
+    private suspend fun rpc(
+        session: Session,
+        method: String,
+        params: JsonObject,
+        retryExpiredSession: Boolean = false,
+    ): JsonObject {
         val id = session.nextId++
-        val response = send(session, buildJsonObject {
-            put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params)
-        })
+        val response = try {
+            send(session, buildJsonObject {
+                put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params)
+            })
+        } catch (failure: McpProtocolException) {
+            if (!retryExpiredSession || failure.statusCode != 404) throw failure
+            discardSession(session.serverId)
+            return rpc(this.session(session.serverId), method, params, retryExpiredSession = false)
+        }
         if (response["error"] != null) throw McpProtocolException("MCP request failed")
         return response["result"] as? JsonObject ?: throw McpProtocolException("MCP response is invalid")
     }
@@ -415,7 +426,7 @@ class KtorMcpSessionBoundary(
     private suspend fun send(session: Session, request: JsonObject): JsonObject {
         val response = post(session, request)
         if (response.status.value !in 200..299) {
-            throw McpProtocolException("MCP server returned HTTP ${response.status.value}")
+            throw McpProtocolException("MCP server returned HTTP ${response.status.value}", response.status.value)
         }
         val body = response.readBoundedMcpBody()
         val payload = if (response.headers[HttpHeaders.ContentType]?.contains("text/event-stream", true) == true) {
@@ -506,4 +517,4 @@ class KtorMcpSessionBoundary(
     }
 }
 
-class McpProtocolException(message: String) : IllegalStateException(message)
+class McpProtocolException(message: String, val statusCode: Int? = null) : IllegalStateException(message)

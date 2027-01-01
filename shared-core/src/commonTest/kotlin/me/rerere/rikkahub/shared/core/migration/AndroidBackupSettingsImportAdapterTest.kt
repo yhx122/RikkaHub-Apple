@@ -18,6 +18,34 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 
 class AndroidBackupSettingsImportAdapterTest {
     @Test
+    fun preservesGlobalModelPreferencesVerbatimForHostRestore() {
+        val plan = AndroidBackupSettingsImportAdapter.prepare(
+            decodeSettings(
+                """{
+                    "chatModelId":"chat-model-uuid",
+                    "fastModelId":"fast-model-uuid",
+                    "fastModelReasoningLevel":"HIGH",
+                    "memoryModelId":"memory-model-uuid",
+                    "memoryModelReasoningLevel":"LOW",
+                    "imageGenerationModelId":"image-model-uuid",
+                    "translateModeId":"translate-mode-uuid",
+                    "ocrModelId":"ocr-model-uuid",
+                    "favoriteModels":["chat-model-uuid","fast-model-uuid"]
+                }""".encodeToByteArray(),
+            ),
+            assistantStore = MemoryAssistantStore(),
+            providerRepository = ProviderProfileRepository(MemoryProviderStore()),
+        )
+
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"chatModelId":"chat-model-uuid","fastModelId":"fast-model-uuid","fastModelReasoningLevel":"HIGH","memoryModelId":"memory-model-uuid","memoryModelReasoningLevel":"LOW","imageGenerationModelId":"image-model-uuid","translateModeId":"translate-mode-uuid","ocrModelId":"ocr-model-uuid","favoriteModels":["chat-model-uuid","fast-model-uuid"]}""",
+            ).jsonObject,
+            plan.preferences.values,
+        )
+    }
+
+    @Test
     fun importsRawAssistantAndCompatibleProviderWhileSecretsGoOnlyToVault() {
         val assistants = MemoryAssistantStore()
         val providers = MemoryProviderStore()

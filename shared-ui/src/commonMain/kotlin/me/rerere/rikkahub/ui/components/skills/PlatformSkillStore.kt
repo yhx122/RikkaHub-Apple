@@ -15,8 +15,8 @@ internal object SkillStoreJsonCodec {
                     put("content", kotlinx.serialization.json.JsonPrimitive(skill.content))
                     put("enabled", kotlinx.serialization.json.JsonPrimitive(skill.enabled))
                     put("resources", kotlinx.serialization.json.buildJsonObject {
-                        skill.resources.toSortedMap().forEach { (path, content) ->
-                            put(path, kotlinx.serialization.json.JsonPrimitive(content))
+                        skill.resources.entries.sortedBy { it.key }.forEach { entry ->
+                            put(entry.key, kotlinx.serialization.json.JsonPrimitive(entry.value))
                         }
                     })
                 })
