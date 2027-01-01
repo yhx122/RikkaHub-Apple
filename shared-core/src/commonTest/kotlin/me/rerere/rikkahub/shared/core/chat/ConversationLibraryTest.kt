@@ -69,6 +69,29 @@ class ConversationLibraryTest {
     }
 
     @Test
+    fun mergingNewerDraftKeepsMessageSnapshotWithoutChangingOtherConversations() {
+        val first = chat("first").copy(draftText = "older draft")
+        val second = chat("second").copy(draftText = "second draft")
+        val base = ConversationLibrary(listOf(first, second), first.id)
+        val latestDraft = base.update(first.copy(draftText = "new text typed during save"))
+        val savedMessage = first.copy(
+            title = "Updated title",
+            nodes = listOf(MessageNode("node", listOf(
+                ChatMessage("message", ChatRole.USER, listOf(ChatPart.Text("sent")), 2),
+            ))),
+        )
+        val messageSnapshot = base.update(savedMessage)
+
+        val merged = messageSnapshot.mergeLatestDraftFrom(latestDraft, first.id)
+
+        assertEquals("new text typed during save", merged.conversations.first().draftText)
+        assertEquals("Updated title", merged.conversations.first().title)
+        assertEquals("sent", merged.conversations.first().selectedMessages.single().textContent())
+        assertEquals("second draft", merged.conversations.last().draftText)
+        assertEquals(first.id, merged.activeId)
+    }
+
+    @Test
     fun firstLoadRecoversLegacyPrimaryAndKeepsItAsBackup() {
         val legacy = chat("primary").copy(title = "Recovered")
         val serialized = Json.encodeToString(legacy)

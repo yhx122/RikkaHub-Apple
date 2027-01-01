@@ -50,9 +50,14 @@ internal fun McpPromptPickerDialog(
     var draft by remember(server.id) { mutableStateOf<String?>(null) }
     var error by remember(server.id) { mutableStateOf<String?>(null) }
     var loading by remember(server.id) { mutableStateOf(false) }
+    var reloadAttempt by remember(server.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(server.id) {
+    LaunchedEffect(server.id, reloadAttempt) {
+        prompts = null
+        selected = null
+        arguments = emptyMap()
+        draft = null
         loading = true
         error = null
         try {
@@ -81,8 +86,10 @@ internal fun McpPromptPickerDialog(
             ) {
                 when {
                     loading && prompts == null -> Text("正在读取服务器 prompts…")
-                    error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    prompts.isNullOrEmpty() -> Text("此服务器没有可用的 prompts。")
+                    prompts?.isEmpty() == true -> Text("此服务器没有可用的 prompts。")
+                }
+                if (shouldOfferMcpBrowserRetry(loading, prompts != null, error)) {
+                    TextButton(enabled = !loading, onClick = { reloadAttempt++ }) { Text("重试读取 prompts") }
                 }
                 prompts?.forEach { prompt ->
                     Card(

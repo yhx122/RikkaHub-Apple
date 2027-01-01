@@ -146,3 +146,9 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 
 - Android backup settings import now applies V1–V5 JSON migrations before planning compatible assistants, providers, and credentials; 526/526 shared JVM tests pass.
 - MCP header removal preserves the vault secret if profile persistence fails. UI commonTest is added; local JVM test target is unavailable, while Android main compilation passes.
+
+### 2027-01-01 latest batch
+
+- **Chat:** after an asynchronous session snapshot saves, the collector merges any newer composer draft before publishing the saved state, preventing text typed during the write from being lost.
+- **MCP:** failed initial Resource/Prompt listing now exposes retry actions; retry clears stale selection/results and reloads. Header credential save/rollback paths are covered by common tests.
+- **Validation:** shared JVM **533/533 passed**, MCP state **11/11 passed**, and `:shared-ui:compileAndroidMain` passed. Apple #66 passed core Simulator tests but failed UI compile at the QuickLook super initializer; designated initializer fix is pending the next Apple ARM64 run.

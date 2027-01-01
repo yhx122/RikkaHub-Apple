@@ -331,3 +331,10 @@
 - Android settings import rejects stale review plans before writes, compares IDs case-insensitively, and skips duplicate profile IDs together with credentials. Adapter tests: **5/5 passed**.
 - MCP header-secret save checks rollback results when profile persistence fails; four common tests cover save, cleanup, restore, and rollback failure. `git diff --check` passes; the current Windows Gradle invocation produced no output and was stopped, so these MCP tests remain unverified locally.
 - No newer Apple compile, Framework/Xcode result, or IPA is available for the latest source.
+
+## Latest integration — 2027-01-01
+
+- Restored GitHub DNS/HTTPS, fast-forward pushed `13621255b9eb73c770618d7d19c391891bb570d4`, and verified remote `main` equals local HEAD.
+- MCP header save/retry state and chat draft-race work are integrated locally. Full shared harness: **533/533 passed** after filtering out nested Kotlin helper classes that JUnit had incorrectly discovered as separate tests. The MCP state suite is **11/11 passed** (including four header transaction cases); `:shared-ui:compileAndroidMain` succeeded.
+- #66 ran on `xcode-27` ARM64. Shared-core iOS Simulator tests passed; shared UI then failed first at `DocumentAttachmentAction.ios.kt:77` (`Unable to call non-designated initializer as super constructor`). The code now calls the inherited designated `QLPreviewController(nibName = null, bundle = null)` initializer. This fix and current uncommitted batch await a fresh SHA validation; do not re-run #66.
+- No IPA generated. The full-suite run before the harness filter found 37 JUnit initialization errors from nested fixture classes; after adding explicit top-level test-class includes, all 533 real tests passed.

@@ -172,3 +172,7 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Shared JVM regression suite **526/526 passed**; Android UI main compiled. MCP test target awaits Apple simulator CI because the Windows project has no `shared-ui:jvmTest` task.
 - [x] Backup settings import refuses stale previews and prevents duplicate profile IDs from misassigning imported credentials; targeted adapter suite **5/5 passed**.
 - [x] MCP header-secret save reports rollback failure and attempts to preserve the prior vault value; four regression tests added, execution pending a working common JVM harness.
+- [x] Chat session writes merge the latest concurrently typed draft instead of overwriting it with an older snapshot; `ConversationLibraryTest` 10/10 passed.
+- [x] MCP resource and prompt dialogs offer retry after initial listing failures; state tests included in MCP suite 11/11.
+- [x] Shared harness filters nested fixtures correctly; **533/533 passed**. Android shared UI compile passed.
+- [ ] Apple verification of #66's QuickLook initializer correction and the latest batch; one new `xcode-27` run after stable push.

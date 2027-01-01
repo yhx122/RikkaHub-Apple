@@ -24,6 +24,17 @@ data class ConversationLibrary(
         return copy(conversations = conversations.toMutableList().also { it[index] = chat })
     }
 
+    /**
+     * Keeps a newer composer draft while accepting a concurrently saved message/session snapshot.
+     * Session writes can suspend while the user continues typing; merging only this field avoids
+     * replacing the newer text with the draft captured when the write began.
+     */
+    fun mergeLatestDraftFrom(latest: ConversationLibrary, conversationId: String): ConversationLibrary {
+        val target = conversations.firstOrNull { it.id == conversationId } ?: return this
+        val newer = latest.conversations.firstOrNull { it.id == conversationId } ?: return this
+        return if (target.draftText == newer.draftText) this else update(target.copy(draftText = newer.draftText))
+    }
+
     fun create(chat: ChatConversation): ConversationLibrary {
         require(conversations.none { it.id == chat.id }) { "Conversation already exists" }
         validateConversation(chat)

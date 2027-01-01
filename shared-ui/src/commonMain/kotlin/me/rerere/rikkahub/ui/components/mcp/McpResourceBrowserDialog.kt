@@ -53,9 +53,16 @@ internal fun McpResourceBrowserDialog(
     var error by remember(server.id) { mutableStateOf<String?>(null) }
     var templateError by remember(server.id) { mutableStateOf<String?>(null) }
     var loading by remember(server.id) { mutableStateOf(false) }
+    var reloadAttempt by remember(server.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(server.id) {
+    LaunchedEffect(server.id, reloadAttempt) {
+        resources = null
+        templates = null
+        selectedUri = null
+        selectedTemplate = null
+        uriDraft = ""
+        contents = null
         loading = true
         error = null
         templateError = null
@@ -126,6 +133,9 @@ internal fun McpResourceBrowserDialog(
                         }
                     }
                 }
+                if (shouldOfferMcpBrowserRetry(loading, resources != null, error)) {
+                    TextButton(enabled = !loading, onClick = { reloadAttempt++ }) { Text("重试读取资源列表") }
+                }
                 if (onListResourceTemplates != null) {
                     Text("资源模板", style = MaterialTheme.typography.titleSmall)
                     when {
@@ -154,6 +164,7 @@ internal fun McpResourceBrowserDialog(
                     }
                     templateError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        TextButton(enabled = !loading, onClick = { reloadAttempt++ }) { Text("重试读取资源模板") }
                     }
                 }
                 selectedTemplate?.let { template ->

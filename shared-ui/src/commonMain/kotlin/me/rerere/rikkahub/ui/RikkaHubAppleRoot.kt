@@ -629,8 +629,15 @@ fun RikkaHubAppleRoot(
                     if (current.activeId == conversation.id) {
                         val draft = current.active.draftText
                         val next = current.update(conversation.copy(draftText = draft))
-                        persistenceFailed = !persist(next)
-                        if (!persistenceFailed) library = next
+                        if (persist(next)) {
+                            // The composer may have changed its draft while the storage write was
+                            // suspended. Merge that latest text before publishing the session snapshot.
+                            val merged = next.mergeLatestDraftFrom(library, conversation.id)
+                            library = merged
+                            persistenceFailed = merged != next && !persist(merged)
+                        } else {
+                            persistenceFailed = true
+                        }
                     }
                 }
                 if (session.snapshot.value.isGenerating) delay(750)

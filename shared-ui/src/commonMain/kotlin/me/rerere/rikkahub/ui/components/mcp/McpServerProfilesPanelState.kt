@@ -52,6 +52,10 @@ fun McpProfileConnectionTestResult.label(): String = when (this) {
     McpProfileConnectionTestResult.Failed -> "连接失败；请检查服务器地址和网络后重试。"
 }
 
+/** A failed initial listing can be retried; loaded empty results are final and need no retry affordance. */
+fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error: String?): Boolean =
+    !loading && !hasLoadedResult && !error.isNullOrBlank()
+
 enum class McpHeaderCredentialRemovalResult {
     REMOVED,
     VAULT_REMOVAL_FAILED,

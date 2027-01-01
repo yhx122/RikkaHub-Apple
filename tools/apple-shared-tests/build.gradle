@@ -56,4 +56,8 @@ dependencies {
     testImplementation libs.apple.test.junit
 }
 
-test { testLogging { events 'passed', 'failed' } }
+test {
+    // Do not discover Kotlin nested helper classes (for example MemoryStore fixtures) as standalone JUnit tests.
+    include '**/*Test.class', '**/*Tests.class', '**/*TestCase.class'
+    testLogging { events 'passed', 'failed' }
+}

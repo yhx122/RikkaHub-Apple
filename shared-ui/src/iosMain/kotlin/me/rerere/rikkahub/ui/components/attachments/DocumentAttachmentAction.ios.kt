@@ -76,7 +76,7 @@ actual fun DocumentAttachmentAction(uri: String, fileName: String, modifier: Mod
 
 private class SingleDocumentPreviewController(
     private val fileUrl: NSURL,
-) : QLPreviewController(), QLPreviewControllerDataSourceProtocol {
+) : QLPreviewController(nibName = null, bundle = null), QLPreviewControllerDataSourceProtocol {
     init {
         dataSource = this
     }

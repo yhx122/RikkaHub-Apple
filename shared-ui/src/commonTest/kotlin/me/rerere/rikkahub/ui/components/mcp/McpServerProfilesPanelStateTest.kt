@@ -76,6 +76,14 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun browserOffersRetryOnlyAfterFailedUnloadedRequest() {
+        assertEquals(true, shouldOfferMcpBrowserRetry(loading = false, hasLoadedResult = false, error = "offline"))
+        assertEquals(false, shouldOfferMcpBrowserRetry(loading = true, hasLoadedResult = false, error = "offline"))
+        assertEquals(false, shouldOfferMcpBrowserRetry(loading = false, hasLoadedResult = true, error = null))
+        assertEquals(false, shouldOfferMcpBrowserRetry(loading = false, hasLoadedResult = false, error = null))
+    }
+
+    @Test
     fun failedProfileSaveRestoresHeaderCredential() {
         val server = AndroidMcpServerConfigJsonDecoder.decode(
             """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization"],"authorizationRequired":true}]""",
