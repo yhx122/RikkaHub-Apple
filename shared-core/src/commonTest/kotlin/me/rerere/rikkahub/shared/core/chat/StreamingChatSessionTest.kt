@@ -174,7 +174,7 @@ class StreamingChatSessionTest {
     }
 
     @Test
-    fun persistedPendingToolCallRestoresApprovalPromptWithoutExecuting() = runTest {
+    fun persistedPendingToolCallKeepsApprovalEvenWhenCurrentRegistryWouldAutoExecute() = runTest {
         var executions = 0
         val conversation = ChatConversation(
             id = "restored-pending",
@@ -189,7 +189,7 @@ class StreamingChatSessionTest {
         val registry = FunctionToolRegistry(
             listOf(RegisteredFunctionTool(
                 definition = OpenAiToolDefinition("write", "Write", "{}"),
-                requiresApproval = { true },
+                requiresApproval = { false },
             ) { executions++; JsonObject(emptyMap()) }),
         )
         val session = StreamingChatSession(
@@ -202,9 +202,9 @@ class StreamingChatSessionTest {
         assertEquals(setOf("pending-call"), session.snapshot.value.pendingToolCallIds)
         assertTrue(session.isAwaitingToolApproval)
         assertEquals(0, executions)
-        assertTrue(session.resolveToolApproval("pending-call", approved = false))
+        assertTrue(session.resolveToolApproval("pending-call", approved = true))
         runCurrent()
-        assertEquals(0, executions)
+        assertEquals(1, executions)
         assertFalse(session.isAwaitingToolApproval)
     }
 

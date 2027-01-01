@@ -79,7 +79,15 @@ class StreamingChatSession(
             if (indexedTools.none { (_, part) -> (part as ChatPart.Tool).output == null }) {
                 return@firstNotNullOfOrNull null
             }
-            val plans = indexedTools.map { (_, part) -> registry.prepare(part as ChatPart.Tool) }
+            val plans = indexedTools.map { (_, part) ->
+                val tool = part as ChatPart.Tool
+                val plan = registry.prepare(tool)
+                if (tool.approval == ToolApproval.PENDING && plan is ToolExecutionPlan.Automatic) {
+                    ToolExecutionPlan.RequiresApproval(tool, plan.tool, plan.arguments)
+                } else {
+                    plan
+                }
+            }
             if (plans.none { it is ToolExecutionPlan.RequiresApproval || it is ToolExecutionPlan.Automatic }) {
                 return@firstNotNullOfOrNull null
             }
