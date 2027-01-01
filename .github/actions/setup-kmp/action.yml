@@ -1,0 +1,18 @@
+name: Set up KMP build tools
+description: Configure JDK 21 and restore Gradle/Kotlin Native caches on the pinned Apple runner.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+          ~/.konan
+        key: ${{ runner.os }}-${{ runner.arch }}-kmp-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-kmp-

@@ -1,143 +1,88 @@
-name: Apple KMP framework (manual)
+name: Apple KMP parallel validation
 
 on:
   workflow_dispatch:
-    inputs:
-      runner:
-        description: GitHub-hosted macOS runner label to test
-        required: true
-        type: choice
-        default: macos-26
-        options:
-          - xcode-27
-          - macos-26-intel
-          - macos-15-intel
-          - macos-26
-          - macos-15
 
 permissions:
   contents: read
 
+# Keep one coherent Apple validation batch active per branch. Jobs inside a batch
+# fan out to the five standard macOS slots; an already running batch is preserved.
 concurrency:
   group: apple-kmp-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  ios-arm64-framework:
-    name: iOS device framework (ARM64) on ${{ inputs.runner }}
-    runs-on: ${{ inputs.runner }}
+  ios-simulator-tests:
+    name: iOS Simulator tests (core + UI)
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
-      - name: Record and validate macOS host
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-kmp
+      - name: Validate ARM64 Xcode host
+        run: test "$(uname -m)" = arm64 && xcodebuild -version
+      - name: Run core and Compose UI simulator tests
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/apple-runner"
-          xcode_output="$(xcodebuild -version)"
-          sdk_output="$(xcodebuild -showsdks)"
-          {
-            echo "runner_label=${{ inputs.runner }}"
-            echo "architecture=$(uname -m)"
-            echo "cpu_count=$(sysctl -n hw.ncpu)"
-            echo "memory_bytes=$(sysctl -n hw.memsize)"
-            echo "macos_version=$(sw_vers -productVersion)"
-            echo "xcode_version=${xcode_output%%$'\n'*}"
-            printf '%s\n' "$sdk_output"
-          } | tee "$RUNNER_TEMP/apple-runner/runner-details.txt"
-
-          if [[ "$sdk_output" != *iOS* ]]; then
-            echo "iOS SDK is not installed" >&2
-            exit 1
-          fi
-          case "${{ inputs.runner }}" in
-            xcode-27)
-              test "$(uname -m)" = "arm64"
-              if [[ "${xcode_output%%$'\n'*}" != Xcode\ 27.* ]]; then
-                echo "Expected Xcode 27, got: ${xcode_output%%$'\n'*}" >&2
-                exit 1
-              fi
-              ;;
-            macos-*-intel)
-              test "$(uname -m)" = "x86_64"
-              ;;
-            macos-*)
-              test "$(uname -m)" = "arm64"
-              ;;
-          esac
-          echo "Kotlin target: iosArm64 (device)"
-          echo "Kotlin 2.5.0 officially lists Xcode 27.0; non-Xcode-27 runs are diagnostic compatibility attempts."
-
-      - name: Set up JDK
-        uses: actions/setup-java@v5
+          ./gradlew :shared-core:iosSimulatorArm64Test :shared-ui:iosSimulatorArm64Test --stacktrace 2>&1 | tee "$RUNNER_TEMP/simulator-tests.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Verify JDK 21
-        shell: bash
-        run: |
-          set -euo pipefail
-          java_output="$(java -version 2>&1)"
-          printf '%s\n' "$java_output" | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
-          if [[ "$java_output" != *'version "21'* ]]; then
-            echo "Expected JDK 21" >&2
-            exit 1
-          fi
-          echo "java_home=$JAVA_HOME" | tee -a "$RUNNER_TEMP/apple-runner/runner-details.txt"
-
-      - name: Restore Gradle and Kotlin/Native caches
-        uses: actions/cache@v4
-        with:
+          name: apple-simulator-tests-${{ github.run_id }}
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.konan
-          key: ${{ runner.os }}-${{ runner.arch }}-kmp-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-kmp-
+            ${{ runner.temp }}/simulator-tests.log
+            shared-core/build/test-results/iosSimulatorArm64Test/*.xml
+            shared-ui/build/test-results/iosSimulatorArm64Test/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
-      - name: Run shared core tests on iOS ARM64 Simulator
+  ios-device-framework:
+    name: iOS device ARM64 Framework
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-kmp
+      - name: Build and inspect device Framework
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew :shared-core:iosSimulatorArm64Test --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
-
-      - name: Run shared UI tests on iOS ARM64 Simulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./gradlew :shared-ui:iosSimulatorArm64Test --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/gradle-build.log"
-
-      - name: Build iOS ARM64 Compose framework
-        shell: bash
-        run: |
-          set -euo pipefail
-          verify_arm64() {
-            local binary="$1"
-            local archs
-            archs="$(lipo -archs "$binary")"
-            printf 'Architectures: %s\n' "$archs"
-            case " $archs " in
-              *" arm64 "*) ;;
-              *) echo "Expected arm64 in $binary; found: $archs" >&2; return 1 ;;
-            esac
-          }
-          ./gradlew :shared-ui:linkReleaseFrameworkIosArm64 --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/gradle-build.log"
+          ./gradlew :shared-ui:linkReleaseFrameworkIosArm64 --stacktrace 2>&1 | tee "$RUNNER_TEMP/framework-build.log"
           framework="shared-ui/build/bin/iosArm64/releaseFramework/RikkaHubSharedUI.framework/RikkaHubSharedUI"
           test -f "$framework"
-          verify_arm64 "$framework"
+          archs="$(lipo -archs "$framework")"
+          printf 'Framework architectures: %s\n' "$archs"
+          case " $archs " in *" arm64 "*) ;; *) echo "Missing arm64: $archs" >&2; exit 1 ;; esac
           lipo -info "$framework"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-framework-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/framework-build.log
+          if-no-files-found: ignore
+          retention-days: 7
 
-      - name: Build Xcode Release app (unsigned, no IPA)
+  xcode-release-app:
+    name: Xcode Release app (unsigned, no IPA)
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-kmp
+      - name: Build exact-SHA Framework for Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :shared-ui:linkReleaseFrameworkIosArm64 --stacktrace 2>&1 | tee "$RUNNER_TEMP/xcode-build.log"
+      - name: Build and inspect unsigned Xcode Release app
         shell: bash
         run: |
           set -euo pipefail
           derived_data="$RUNNER_TEMP/xcode-derived"
           result_bundle="$RUNNER_TEMP/RikkaHubApple.xcresult"
-          xcodebuild -list -project iosApp/RikkaHubApple.xcodeproj 2>&1 | tee "$RUNNER_TEMP/xcode-build.log"
+          xcodebuild -list -project iosApp/RikkaHubApple.xcodeproj 2>&1 | tee -a "$RUNNER_TEMP/xcode-build.log"
           xcodebuild \
             -project iosApp/RikkaHubApple.xcodeproj \
             -scheme RikkaHubApple \
@@ -146,64 +91,96 @@ jobs:
             -sdk iphoneos \
             -derivedDataPath "$derived_data" \
             -resultBundlePath "$result_bundle" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY= \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
             2>&1 | tee -a "$RUNNER_TEMP/xcode-build.log"
-
           app="$derived_data/Build/Products/Release-iphoneos/RikkaHubApple.app"
-          app_executable="$app/RikkaHubApple"
-          test -d "$app"
-          test -f "$app_executable"
-          app_bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
-          app_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
-          test "$app_bundle_id" = "me.rerere.rikkahub.apple"
-          test "$app_version" = "3.4.1"
-          printf 'App bundle ID: %s\nApp version: %s\n' "$app_bundle_id" "$app_version"
-          archs="$(lipo -archs "$app_executable")"
-          printf 'App executable architectures: %s\n' "$archs"
-          case " $archs " in
-            *" arm64 "*) ;;
-            *) echo "Expected arm64 app executable; found: $archs" >&2; exit 1 ;;
-          esac
-          lipo -info "$app_executable"
-          du -sh "$app"
-          shasum -a 256 "$app_executable"
-
-      - name: Preserve simulator test reports
+          test -d "$app" && test -f "$app/RikkaHubApple"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = me.rerere.rikkahub.apple
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 3.4.1
+          archs="$(lipo -archs "$app/RikkaHubApple")"
+          case " $archs " in *" arm64 "*) ;; *) echo "Missing arm64 app binary: $archs" >&2; exit 1 ;; esac
+          printf 'Xcode app architectures: %s\n' "$archs"
+          shasum -a 256 "$app/RikkaHubApple"
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: apple-simulator-test-reports
+          name: apple-xcode-release-log-${{ github.run_id }}
           path: |
-            shared-core/build/test-results/iosSimulatorArm64Test/*.xml
-            shared-ui/build/test-results/iosSimulatorArm64Test/*.xml
+            ${{ runner.temp }}/xcode-build.log
+            ${{ runner.temp }}/RikkaHubApple.xcresult
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Preserve Xcode build log
+  apple-native-api-compile:
+    name: Kotlin/Native Apple API interop compile
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-kmp
+      - name: Compile device Kotlin/Native API adapters
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :shared-core:compileKotlinIosArm64 :shared-ui:compileKotlinIosArm64 --stacktrace 2>&1 | tee "$RUNNER_TEMP/apple-interop.log"
+          printf '\nCompiled Apple source inventory:\n'
+          rg -l 'platform\.(UIKit|Speech|PhotosUI|AVFAudio|AVFoundation|PDFKit)' shared-core/src shared-ui/src || true
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: apple-xcode-build-log
-          path: ${{ runner.temp }}/xcode-build.log
+          name: apple-native-api-log-${{ github.run_id }}
+          path: ${{ runner.temp }}/apple-interop.log
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Preserve build log
-        if: always()
-        uses: actions/upload-artifact@v4
+  cross-module-regression:
+    name: Shared JVM regression + Android CMP compile
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-kmp
+      - name: Install Android SDK API 37 for shared Android target compilation
+        uses: android-actions/setup-android@v3
         with:
-          name: apple-kmp-framework-log
-          path: ${{ runner.temp }}/gradle-build.log
+          packages: 'platform-tools platforms;android-37'
+          accept-android-sdk-licenses: true
+      - name: Run shared regression tests and CMP compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :shared-core:testAndroidHostTest :shared-ui:compileAndroidMain --stacktrace 2>&1 | tee "$RUNNER_TEMP/integration-regression.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-cross-module-regression-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/integration-regression.log
+            shared-core/build/test-results/testAndroidHostTest/*.xml
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Preserve runner details
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: apple-runner-details-${{ inputs.runner }}
-          path: ${{ runner.temp }}/apple-runner/runner-details.txt
-          if-no-files-found: ignore
-          retention-days: 7
+  validation-summary:
+    name: Same-SHA validation summary
+    if: always()
+    runs-on: ubuntu-latest
+    needs:
+      - ios-simulator-tests
+      - ios-device-framework
+      - xcode-release-app
+      - apple-native-api-compile
+      - cross-module-regression
+    steps:
+      - name: Report job conclusions
+        shell: bash
+        run: |
+          {
+            echo '## Apple validation batch'
+            echo "- Stable source SHA: `${GITHUB_SHA}`"
+            echo "- Simulator tests: `${{ needs.ios-simulator-tests.result }}`"
+            echo "- Device Framework: `${{ needs.ios-device-framework.result }}`"
+            echo "- Xcode Release app: `${{ needs.xcode-release-app.result }}`"
+            echo "- Apple API interop: `${{ needs.apple-native-api-compile.result }}`"
+            echo "- Cross-module regression: `${{ needs.cross-module-regression.result }}`"
+            echo '- Packaging: no IPA is produced.'
+          } >> "$GITHUB_STEP_SUMMARY"

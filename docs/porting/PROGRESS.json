@@ -1,0 +1,36 @@
+{
+  "basis_sha": "d027ebe2f17769302352dcaf7e2ec7082c28d373",
+  "groups": [
+    { "id": "chat_core", "label": "聊天、会话、消息树与恢复", "weight_percent": 12, "state": "partial" },
+    { "id": "provider_oauth_base", "label": "Provider transport、模型发现与 OAuth 基础流程", "weight_percent": 12, "state": "implemented_unverified" },
+    { "id": "assistant", "label": "助手配置、提示词与模型路由", "weight_percent": 4, "state": "partial" },
+    { "id": "rich_text", "label": "BetterText、GFM、LaTeX 与高亮", "weight_percent": 7, "state": "partial" },
+    { "id": "attachments", "label": "图片、文档与常用附件操作", "weight_percent": 6, "state": "partial" },
+    { "id": "web_search", "label": "基础联网搜索 Provider", "weight_percent": 4, "state": "implemented_unverified" },
+    { "id": "speech", "label": "语音输入与系统 TTS", "weight_percent": 4, "state": "partial" },
+    { "id": "media_generation", "label": "图片、音频等媒体生成", "weight_percent": 4, "state": "not_ported" },
+    { "id": "function_calling", "label": "Function Calling 与工具安全策略", "weight_percent": 4, "state": "partial" },
+    { "id": "agent", "label": "Agent 执行与编排", "weight_percent": 5, "state": "not_ported" },
+    { "id": "mcp_protocol", "label": "MCP tools/resources/prompts 基础协议", "weight_percent": 2, "state": "implemented_unverified" },
+    { "id": "mcp_management", "label": "MCP 完整服务管理与认证", "weight_percent": 4, "state": "not_ported" },
+    { "id": "skills", "label": "Skills 安装、选择与执行", "weight_percent": 4, "state": "partial" },
+    { "id": "workspace", "label": "Workspace、Terminal、Shell、SSH 与 Git", "weight_percent": 6, "state": "not_ported" },
+    { "id": "backup_knowledge", "label": "Android 数据库恢复、知识库与自动化", "weight_percent": 7, "state": "not_ported" },
+    { "id": "provider_advanced", "label": "Provider 高级配置与完整认证覆盖", "weight_percent": 5, "state": "not_ported" },
+    { "id": "ipad_native", "label": "完整 iPad 多栏体验与 Apple 生命周期验收", "weight_percent": 3, "state": "not_ported" },
+    { "id": "other_original", "label": "其余原版设置与高级扩展能力", "weight_percent": 7, "state": "not_ported" }
+  ],
+  "score": {
+    "apple_verified_credit": 1.0,
+    "implemented_unverified_credit": 0.75,
+    "partial_credit": 0.35,
+    "not_ported_credit": 0.0,
+    "explanation": "固定权重：Apple 验证完成项按 100% 计、已实现未 Apple 验证项按 75% 计、部分实现项按 35% 计、未移植项按 0% 计。按 FEATURES 现状做功能范围估算，不使用代码行数、提交数或测试数量。"
+  },
+  "top_gaps": [
+    "完整聊天历史恢复、附件全流程和 Android Room/SQLite 数据迁移仍需补齐并在 Apple 验证。",
+    "Provider/OAuth 需要当前 SHA Apple 编译、真实服务连接和回调设备验收；助手与设置 UI 仍有缺口。",
+    "Agent、MCP 完整管理、Skills 执行以及 Workspace/Terminal/SSH/Git/知识库等高级功能尚未形成完整 iPad 用户流程。"
+  ],
+  "last_reviewed": "2027-01-01"
+}
