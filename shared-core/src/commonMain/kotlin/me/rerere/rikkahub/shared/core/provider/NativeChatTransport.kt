@@ -438,12 +438,15 @@ class NativeChatTransport(
             ?: throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
         val name = toolNames[callId]
             ?: throw ProviderRequestException(ProviderRequestProblem.INVALID_TOOL_ARGUMENTS)
+        val output = message.toolResultText()
         put("functionResponse", buildJsonObject {
             put("id", callId)
             put("name", name)
-            put("response", buildJsonObject {
-                put("result", message.toolResultText())
-            })
+            // Keep rejected tool results structured so Gemini can distinguish them from
+            // successful output text. Other tool results retain the established result field.
+            val errorResult = runCatching { json.parseToJsonElement(output).jsonObject }
+                .getOrNull()?.takeIf { it["error"] != null }
+            put("response", errorResult ?: buildJsonObject { put("result", output) })
         })
     }
 

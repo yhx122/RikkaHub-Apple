@@ -223,6 +223,8 @@ object AndroidBackupSettingsImportAdapter {
                     issues += "Provider $providerName model $modelId has malformed custom body fields and was skipped."
                     return@forEachIndexed
                 }
+                val providerUnknownFields = safeUnknownFields(provider, PROVIDER_FIELDS)
+                val modelUnknownFields = safeUnknownFields(model, MODEL_FIELDS)
                 profileCandidates += OpenAiCompatibleProfile(
                     id = profileId,
                     name = "$providerName · ${model.string("displayName")?.ifBlank { modelId } ?: modelId}",
@@ -231,6 +233,10 @@ object AndroidBackupSettingsImportAdapter {
                     customHeaderNames = headerNames,
                     protocol = protocol,
                     customBody = customBody,
+                    androidBackupUnknownFields = buildJsonObject {
+                        if (providerUnknownFields.isNotEmpty()) put("provider", providerUnknownFields)
+                        if (modelUnknownFields.isNotEmpty()) put("model", modelUnknownFields)
+                    },
                 )
                 if (apiKey.isNotBlank()) credentialCandidates[profileId to "apiKey"] =
                     AndroidBackupSettingCredential(profileId, "apiKey", apiKey)
@@ -523,6 +529,24 @@ object AndroidBackupSettingsImportAdapter {
         return JsonObject(result)
     }
 
+    private fun safeUnknownFields(source: JsonObject, knownFields: Set<String>): JsonObject = JsonObject(
+        source.filterKeys { it !in knownFields && !isSensitiveField(it) }
+            .mapValues { (_, value) -> removeSensitiveFields(value) },
+    )
+
+    private fun removeSensitiveFields(value: JsonElement): JsonElement = when (value) {
+        is JsonObject -> JsonObject(value.filterKeysNotSensitive().mapValues { (_, nested) -> removeSensitiveFields(nested) })
+        is JsonArray -> JsonArray(value.map(::removeSensitiveFields))
+        else -> value
+    }
+
+    private fun JsonObject.filterKeysNotSensitive(): Map<String, JsonElement> = filterKeys { !isSensitiveField(it) }
+
+    private fun isSensitiveField(name: String): Boolean {
+        val key = name.lowercase().filter(Char::isLetterOrDigit)
+        return listOf("authorization", "credential", "password", "secret", "token", "apikey", "accesskey", "privatekey").any(key::contains)
+    }
+
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     private fun JsonObject.boolean(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
 
@@ -541,4 +565,10 @@ object AndroidBackupSettingsImportAdapter {
 
     private const val EMPTY_PROVIDER_CATALOG = "{\"profiles\":[],\"activeProfileId\":null}"
     private const val EMPTY_ASSISTANT_CATALOG = "{\"assistantIds\":[],\"entries\":{}}"
+    private val PROVIDER_FIELDS = setOf(
+        "type", "id", "name", "baseUrl", "apiKey", "models", "customHeaders", "useResponseApi",
+        "includeHistoryReasoning", "chatCompletionsPath", "responsesPath", "vertexAI", "useServiceAccount",
+        "useInteractionsApi", "privateKey", "promptCaching", "credential",
+    )
+    private val MODEL_FIELDS = setOf("id", "modelId", "displayName", "customHeaders", "customBodies", "providerOverwrite")
 }

@@ -453,6 +453,43 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun geminiPreservesRejectedToolResultAsStructuredErrorWithoutDuplicatingIt() = runTest {
+        val rejected = "{\"error\":\"tool_not_executed\"}"
+        val history = listOf(
+            ChatMessage(
+                role = ChatRole.ASSISTANT,
+                parts = listOf(ChatPart.Tool("call-denied", "lookup", "{}", output = rejected)),
+                createdAtEpochMillis = 1,
+            ),
+            ChatMessage(
+                role = ChatRole.TOOL,
+                parts = listOf(ChatPart.Text(rejected)),
+                createdAtEpochMillis = 2,
+                toolCallId = "call-denied",
+            ),
+        )
+        var capturedBody = ""
+        val client = HttpClient(MockEngine { request ->
+            capturedBody = (request.body as TextContent).text
+            respond(ByteReadChannel("data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            NativeChatTransport(client, Vault, profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com"))
+                .stream(conversation(), history).toList()
+
+            val turns = Json.parseToJsonElement(capturedBody).jsonObject["contents"]!!.jsonArray
+            val responses = turns.flatMap { it.jsonObject["parts"]?.jsonArray.orEmpty() }
+                .mapNotNull { it.jsonObject["functionResponse"]?.jsonObject }
+            assertEquals(1, responses.size)
+            assertEquals("call-denied", responses.single()["id"]!!.jsonPrimitive.content)
+            assertEquals("lookup", responses.single()["name"]!!.jsonPrimitive.content)
+            assertEquals("tool_not_executed", responses.single()["response"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun nativeProtocolsDeclareModelBuiltInSearchAlongsideFunctionTools() = runTest {
         for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
             val sse = if (protocol == ProviderProtocol.ANTHROPIC) {

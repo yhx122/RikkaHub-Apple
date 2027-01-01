@@ -51,6 +51,22 @@ class AgentSkillToolsTest {
     }
 
     @Test
+    fun boundedActivationDoesNotSplitSupplementaryUnicodeCharacters() = kotlinx.coroutines.test.runTest {
+        val limit = AgentSkillTools.MAX_ACTIVATED_BODY_CHARS
+        val long = skill("unicode", "unused", enabled = true).copy(
+            content = "---\nname: unicode\ndescription: Unicode\n---\n" + "x".repeat(limit - 1) + "😀tail",
+        )
+
+        val result = AgentSkillTools.create(listOf(long)).single()
+            .execute(buildJsonObject { put("name", "unicode") })
+        val instructions = result["instructions"]?.jsonPrimitive?.content.orEmpty()
+
+        assertEquals(limit - 1, instructions.length)
+        assertTrue(instructions.all { it.code !in 0xD800..0xDFFF })
+        assertEquals("true", result["truncated"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun promptContextBoundsXmlExpansionWithoutDroppingNextAvailableSkill() {
         val skills = (1..6).map { index ->
             skill("skill-$index", "unused", enabled = true).copy(

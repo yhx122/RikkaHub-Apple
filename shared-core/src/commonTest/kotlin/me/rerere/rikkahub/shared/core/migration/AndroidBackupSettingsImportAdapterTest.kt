@@ -55,7 +55,7 @@ class AndroidBackupSettingsImportAdapterTest {
                 """{
                     "assistantId":"11111111-1111-1111-1111-111111111111",
                     "assistants":[{"id":"11111111-1111-1111-1111-111111111111","name":"Writer","enabledSkills":["research"],"futureField":{"keep":true}}],
-                    "providers":[{"type":"openai","id":"22222222-2222-2222-2222-222222222222","name":"Work","baseUrl":"https://example.test/v1","apiKey":"provider-secret","models":[{"id":"33333333-3333-3333-3333-333333333333","modelId":"model-v1","displayName":"Model"}],"customHeaders":[{"name":"Authorization","value":"Bearer header-secret"}]}],
+                    "providers":[{"type":"openai","id":"22222222-2222-2222-2222-222222222222","name":"Work","baseUrl":"https://example.test/v1","apiKey":"provider-secret","futureProvider":{"keep":true,"nested":{"hint":"retain","token":"drop-provider-token"}},"models":[{"id":"33333333-3333-3333-3333-333333333333","modelId":"model-v1","displayName":"Model","futureModel":{"keep":"yes","apiKey":"drop-model-key"}}],"customHeaders":[{"name":"Authorization","value":"Bearer header-secret"}]}],
                     "dynamicColor":false,"themeId":"night","webServerAccessPassword":"must-not-import"
                 }""".encodeToByteArray(),
             ),
@@ -69,6 +69,12 @@ class AndroidBackupSettingsImportAdapterTest {
         assertFalse(plan.preferences.values.toString().contains("must-not-import"))
         assertFalse(plan.toString().contains("provider-secret"))
         assertFalse(plan.toString().contains("header-secret"))
+        val unknownFields = plan.providerCatalog.profiles.single().androidBackupUnknownFields
+        assertTrue(unknownFields.toString().contains("futureProvider"))
+        assertTrue(unknownFields.toString().contains("futureModel"))
+        assertTrue(unknownFields.toString().contains("retain"))
+        assertFalse(unknownFields.toString().contains("drop-provider-token"))
+        assertFalse(unknownFields.toString().contains("drop-model-key"))
 
         val applied = AndroidBackupSettingsImportAdapter.apply(
             plan, assistants, providers, ProviderProfileRepository(providers), vault,
@@ -79,6 +85,12 @@ class AndroidBackupSettingsImportAdapterTest {
         assertEquals("Bearer header-secret", vault.getSecret(profileId, "header:Authorization"))
         assertFalse(providers.serialized.orEmpty().contains("provider-secret"))
         assertFalse(providers.serialized.orEmpty().contains("header-secret"))
+        val persistedUnknownFields = ProviderProfileRepository(providers).load().profiles.single().androidBackupUnknownFields
+        assertEquals(unknownFields, persistedUnknownFields)
+        assertTrue(providers.serialized.orEmpty().contains("futureProvider"))
+        assertTrue(providers.serialized.orEmpty().contains("futureModel"))
+        assertFalse(providers.serialized.orEmpty().contains("drop-provider-token"))
+        assertFalse(providers.serialized.orEmpty().contains("drop-model-key"))
         assertTrue(assistants.serialized.orEmpty().contains("futureField"))
         assertTrue(assistants.serialized.orEmpty().contains("research"))
     }

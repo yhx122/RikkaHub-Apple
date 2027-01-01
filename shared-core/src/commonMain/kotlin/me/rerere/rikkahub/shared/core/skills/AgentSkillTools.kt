@@ -95,10 +95,11 @@ object AgentSkillTools {
                     else skill.resources[path] ?: error("Skill resource is not available")
                 }
                 val truncated = body.length > MAX_ACTIVATED_BODY_CHARS
+                val instructions = body.safePrefix(MAX_ACTIVATED_BODY_CHARS)
                 buildJsonObject {
                     put("name", skill.metadata.name)
                     if (!path.isNullOrBlank()) put("path", path)
-                    put("instructions", body.take(MAX_ACTIVATED_BODY_CHARS))
+                    put("instructions", instructions)
                     put("truncated", truncated)
                 }
             },
@@ -117,6 +118,14 @@ object AgentSkillTools {
         if (lines.firstOrNull()?.removeSuffix("\r") != "---") return content.trim()
         val end = (1 until lines.size).firstOrNull { lines[it].removeSuffix("\r") == "---" } ?: return content.trim()
         return lines.drop(end + 1).joinToString("\n").trim()
+    }
+
+    /** Keep the payload bound without cutting a UTF-16 surrogate pair in half. */
+    private fun String.safePrefix(maxChars: Int): String {
+        if (length <= maxChars) return this
+        val splitsPair = maxChars > 0 && this[maxChars - 1].code in 0xD800..0xDBFF && this[maxChars].code in 0xDC00..0xDFFF
+        val end = if (splitsPair) maxChars - 1 else maxChars
+        return take(end)
     }
 
     private fun String.escapeXml(): String = buildString(length) {

@@ -36,6 +36,8 @@ data class OpenAiCompatibleProfile(
     val oauth: OAuthClientConfig? = null,
     /** Model-level Android customBodies, applied after assistant customBodies. */
     val customBody: JsonObject = JsonObject(emptyMap()),
+    /** Safe source fields not modeled by this port, retained for lossless Android backup round trips. */
+    val androidBackupUnknownFields: JsonObject = JsonObject(emptyMap()),
 )
 
 @Serializable
