@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -463,36 +464,48 @@ class StreamingChatSession(
             while (true) {
                 val toolCalls = linkedMapOf<Int, ToolCallBuffer>()
                 var tooManyToolCalls = false
-                transport.stream(conversation, contextMessages).collect { event ->
-                    val now = nowMillis()
-                    when (event) {
-                        is ChatStreamEvent.TextDelta -> assistant = assistant.appendText(event.text)
-                        is ChatStreamEvent.ReasoningDelta -> assistant = assistant.appendReasoning(event.text)
-                        is ChatStreamEvent.Usage -> {
-                            usage = event.usage
-                            assistant = assistant.copy(usage = usage)
-                        }
-                        is ChatStreamEvent.ToolCallDelta -> {
-                            val previous = toolCalls[event.index] ?: run {
-                                if (toolCalls.size >= MAX_TOOL_CALLS_PER_ROUND) {
-                                    tooManyToolCalls = true
-                                    return@collect
+                var transientRetryUsed = false
+                while (true) {
+                    var receivedEvent = false
+                    try {
+                        transport.stream(conversation, contextMessages).collect { event ->
+                            receivedEvent = true
+                            val now = nowMillis()
+                            when (event) {
+                                is ChatStreamEvent.TextDelta -> assistant = assistant.appendText(event.text)
+                                is ChatStreamEvent.ReasoningDelta -> assistant = assistant.appendReasoning(event.text)
+                                is ChatStreamEvent.Usage -> {
+                                    usage = event.usage
+                                    assistant = assistant.copy(usage = usage)
                                 }
-                                ToolCallBuffer()
+                                is ChatStreamEvent.ToolCallDelta -> {
+                                    val previous = toolCalls[event.index] ?: run {
+                                        if (toolCalls.size >= MAX_TOOL_CALLS_PER_ROUND) {
+                                            tooManyToolCalls = true
+                                            return@collect
+                                        }
+                                        ToolCallBuffer()
+                                    }
+                                    val argumentsTooLarge = previous.argumentsTooLarge ||
+                                        event.arguments.length > MAX_TOOL_ARGUMENT_CHARS - previous.arguments.length
+                                    toolCalls[event.index] = previous.copy(
+                                        callId = event.callId ?: previous.callId,
+                                        name = previous.name + event.name.orEmpty(),
+                                        arguments = if (argumentsTooLarge) previous.arguments else previous.arguments + event.arguments,
+                                        argumentsTooLarge = argumentsTooLarge,
+                                    )
+                                }
+                                is ChatStreamEvent.Finished -> Unit
                             }
-                            val argumentsTooLarge = previous.argumentsTooLarge ||
-                                event.arguments.length > MAX_TOOL_ARGUMENT_CHARS - previous.arguments.length
-                            toolCalls[event.index] = previous.copy(
-                                callId = event.callId ?: previous.callId,
-                                name = previous.name + event.name.orEmpty(),
-                                arguments = if (argumentsTooLarge) previous.arguments else previous.arguments + event.arguments,
-                                argumentsTooLarge = argumentsTooLarge,
-                            )
+                            conversation = conversation.upsert(nodeId, assistant, now)
+                            mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
                         }
-                        is ChatStreamEvent.Finished -> Unit
+                        break
+                    } catch (failure: ProviderHttpException) {
+                        if (receivedEvent || transientRetryUsed || failure.statusCode !in RETRYABLE_HTTP_STATUSES) throw failure
+                        transientRetryUsed = true
+                        delay(TRANSIENT_RETRY_DELAY_MILLIS)
                     }
-                    conversation = conversation.upsert(nodeId, assistant, now)
-                    mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
                 }
 
                 if (toolCalls.isEmpty()) break
@@ -771,6 +784,8 @@ class StreamingChatSession(
     private companion object {
         const val MAX_TOOL_CALLS_PER_ROUND = 32
         const val MAX_TOOL_ARGUMENT_CHARS = 128 * 1024
+        const val TRANSIENT_RETRY_DELAY_MILLIS = 250L
+        val RETRYABLE_HTTP_STATUSES = setOf(408, 425, 429, 500, 502, 503, 504)
         const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
         const val TOOL_EXECUTION_FAILED_JSON = "{\"error\":\"tool_execution_failed\"}"
     }

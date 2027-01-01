@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.provider.ChatStreamEvent
 import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
 import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
+import me.rerere.rikkahub.shared.core.provider.ProviderHttpException
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryUnavailableException
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
@@ -452,6 +453,48 @@ class StreamingChatSessionTest {
         assertNull(session.snapshot.value.errorMessage)
         assertEquals(2, answerNode.alternatives.size)
         assertEquals("retried", answerNode.selected?.textContent())
+    }
+
+    @Test
+    fun retriesOneTransientHttpFailureBeforeAnyStreamEvent() = runTest {
+        var requests = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("transient-http-retry", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                requests++
+                if (requests == 1) throw ProviderHttpException(503)
+                flow { emit(ChatStreamEvent.TextDelta("recovered")) }
+            },
+        )
+
+        session.send(listOf(ChatPart.Text("try this")))!!.join()
+
+        assertEquals(2, requests)
+        assertEquals("recovered", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        assertNull(session.snapshot.value.errorMessage)
+    }
+
+    @Test
+    fun doesNotRetryTransientHttpFailureAfterPartialOutput() = runTest {
+        var requests = 0
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("partial-http-no-retry", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                requests++
+                flow {
+                    emit(ChatStreamEvent.TextDelta("partial"))
+                    throw ProviderHttpException(503)
+                }
+            },
+        )
+
+        session.send(listOf(ChatPart.Text("try this")))!!.join()
+
+        assertEquals(1, requests)
+        assertEquals("partial", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        assertEquals("Provider request failed (HTTP 503).", session.snapshot.value.errorMessage)
     }
 
     @Test
