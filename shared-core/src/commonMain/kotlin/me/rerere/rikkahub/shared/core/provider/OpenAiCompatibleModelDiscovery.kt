@@ -32,12 +32,12 @@ internal fun OpenAiCompatibleProfile.modelDiscoveryEndpoint(): String {
         .substringBefore('#')
         .trimEnd('/')
     val root = when (protocol) {
-        ProviderProtocol.OPENAI -> base.removeSuffix("/chat/completions").removeSuffix("/models")
+        ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> base.removeSuffix("/chat/completions").removeSuffix("/responses").removeSuffix("/models")
         ProviderProtocol.ANTHROPIC -> base.removeSuffix("/messages").removeSuffix("/models").removeSuffix("/v1")
         ProviderProtocol.GEMINI -> base.removeSuffix("/models").removeSuffix("/v1beta")
     }.trimEnd('/')
     val suffix = when (protocol) {
-        ProviderProtocol.OPENAI -> "/models"
+        ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> "/models"
         ProviderProtocol.ANTHROPIC -> "/v1/models"
         ProviderProtocol.GEMINI -> "/v1beta/models"
     }
@@ -92,7 +92,7 @@ class OpenAiCompatibleModelDiscovery(
                 val root = json.parseToJsonElement(body).jsonObject
                 val gemini = profile.protocol == ProviderProtocol.GEMINI
                 val entries = root[if (gemini) "models" else "data"]?.jsonArray
-                    ?: if (profile.protocol == ProviderProtocol.OPENAI) return emptyList()
+                    ?: if (profile.protocol == ProviderProtocol.OPENAI || profile.protocol == ProviderProtocol.OPENAI_RESPONSES) return emptyList()
                     else throw IllegalArgumentException("Model list is missing")
                 entries.forEach { entry ->
                     val item = entry.jsonObject
@@ -104,7 +104,7 @@ class OpenAiCompatibleModelDiscovery(
                     val id = if (gemini) raw.removePrefix("models/") else raw.trim()
                     if (id.isBlank()) return@forEach
                     val displayName = when (profile.protocol) {
-                        ProviderProtocol.OPENAI -> id
+                        ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> id
                         ProviderProtocol.ANTHROPIC -> (item["display_name"] as? JsonPrimitive)?.contentOrNull
                         ProviderProtocol.GEMINI -> (item["displayName"] as? JsonPrimitive)?.contentOrNull
                     }?.takeIf(String::isNotBlank) ?: id
@@ -114,7 +114,7 @@ class OpenAiCompatibleModelDiscovery(
                     ProviderProtocol.GEMINI -> root["nextPageToken"]?.jsonPrimitive?.contentOrNull
                     ProviderProtocol.ANTHROPIC -> if (root["has_more"]?.jsonPrimitive?.content == "true")
                         root.getValue("last_id").jsonPrimitive.content else null
-                    ProviderProtocol.OPENAI -> null
+                    ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> null
                 }?.takeIf(String::isNotBlank)?.also { require(seen.size < 100 && seen.add(it)) }
             } catch (_: Exception) {
                 throw ModelDiscoveryException(problem = ModelDiscoveryProblem.INVALID_RESPONSE)
@@ -132,7 +132,7 @@ class OpenAiCompatibleModelDiscovery(
     ): HttpResponse = try {
         client.get(endpoint) {
             when (profile.protocol) {
-                ProviderProtocol.OPENAI -> (oauthToken ?: apiKey?.takeIf(String::isNotBlank))?.let {
+                ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> (oauthToken ?: apiKey?.takeIf(String::isNotBlank))?.let {
                     header(HttpHeaders.Authorization, "Bearer $it")
                 }
                 ProviderProtocol.ANTHROPIC -> {

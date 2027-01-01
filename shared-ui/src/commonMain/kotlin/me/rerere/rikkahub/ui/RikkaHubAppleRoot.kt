@@ -302,6 +302,15 @@ fun RikkaHubAppleRoot(
     val perplexityMaxTokensPerPage = remember(searchPreferenceStore, exaCredentialRevision) {
         searchPreferenceStore.getString(PERPLEXITY_MAX_TOKENS_PER_PAGE_KEY).toIntOrNull()?.takeIf { it > 0 }
     }
+    val grokModel = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(GROK_MODEL_KEY, DEFAULT_GROK_MODEL).ifBlank { DEFAULT_GROK_MODEL }
+    }
+    val grokEndpoint = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(GROK_ENDPOINT_KEY, DEFAULT_GROK_ENDPOINT).ifBlank { DEFAULT_GROK_ENDPOINT }
+    }
+    val grokSystemPrompt = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(GROK_SYSTEM_PROMPT_KEY, DEFAULT_GROK_SYSTEM_PROMPT).ifBlank { DEFAULT_GROK_SYSTEM_PROMPT }
+    }
     val imageResolver = rememberPlatformLocalImageResolver()
     val documentResolver = rememberPlatformLocalDocumentResolver()
     val exaTools = remember(client, credentialVault) {
@@ -391,9 +400,14 @@ fun RikkaHubAppleRoot(
             RikkaHubSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL) }),
         )
     }
-    val grokTools = remember(client, credentialVault) {
+    val grokTools = remember(client, credentialVault, grokModel, grokEndpoint, grokSystemPrompt) {
         SearchFunctionTools.create(
             GrokSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(GROK_SEARCH_CREDENTIAL_ID, GROK_SEARCH_API_KEY_CREDENTIAL) }),
+            serviceOptions = buildJsonObject {
+                put("model", grokModel)
+                put("customUrl", grokEndpoint)
+                put("systemPrompt", grokSystemPrompt)
+            },
         )
     }
     var preferredSearchProviderId by remember(credentialVault) {
@@ -1270,12 +1284,14 @@ fun RikkaHubAppleRoot(
 
 private fun ProviderProtocol.displayLabel() = when (this) {
     ProviderProtocol.OPENAI -> "OpenAI Compatible"
+    ProviderProtocol.OPENAI_RESPONSES -> "OpenAI Responses"
     ProviderProtocol.ANTHROPIC -> "Anthropic"
     ProviderProtocol.GEMINI -> "Gemini"
 }
 
 private fun ProviderProtocol.defaultEndpoint() = when (this) {
     ProviderProtocol.OPENAI -> "https://api.openai.com/v1"
+    ProviderProtocol.OPENAI_RESPONSES -> "https://api.openai.com/v1"
     ProviderProtocol.ANTHROPIC -> "https://api.anthropic.com"
     ProviderProtocol.GEMINI -> "https://generativelanguage.googleapis.com"
 }
@@ -1349,6 +1365,9 @@ private fun ProviderPanel(
     var serperApiKey by remember(vault) { mutableStateOf("") }
     var rikkaHubApiKey by remember(vault) { mutableStateOf("") }
     var grokApiKey by remember(vault) { mutableStateOf("") }
+    var grokModelDraft by remember(searchPreferenceStore) { mutableStateOf(searchPreferenceStore.getString(GROK_MODEL_KEY, DEFAULT_GROK_MODEL)) }
+    var grokEndpointDraft by remember(searchPreferenceStore) { mutableStateOf(searchPreferenceStore.getString(GROK_ENDPOINT_KEY, DEFAULT_GROK_ENDPOINT)) }
+    var grokSystemPromptDraft by remember(searchPreferenceStore) { mutableStateOf(searchPreferenceStore.getString(GROK_SYSTEM_PROMPT_KEY, DEFAULT_GROK_SYSTEM_PROMPT)) }
     var zhipuApiKey by remember(vault) { mutableStateOf("") }
     var deepSeekApiKey by remember(vault) { mutableStateOf("") }
     var jinaApiKey by remember(vault) { mutableStateOf("") }
@@ -2464,7 +2483,37 @@ private fun ProviderPanel(
         }
         formItem(headlineContent = { Text("Grok Search API Key") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Grok 使用 xAI Responses API 的 web_search 与 x_search 工具。密钥仅保存在 Apple Keychain；此服务不提供网页抓取。")
+                Text("Grok 使用 xAI Responses API 的 web_search 与 x_search 工具。密钥仅保存在 Apple Keychain；模型、提示词和端点保存在平台设置中；此服务不提供网页抓取。")
+                OutlinedTextField(
+                    value = grokModelDraft,
+                    onValueChange = { grokModelDraft = it },
+                    label = { Text("Grok 模型") },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = grokEndpointDraft,
+                    onValueChange = { grokEndpointDraft = it },
+                    label = { Text("Responses API URL") },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = grokSystemPromptDraft,
+                    onValueChange = { grokSystemPromptDraft = it },
+                    label = { Text("搜索系统提示词") },
+                    enabled = interactionEnabled,
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(enabled = interactionEnabled && grokModelDraft.isNotBlank() && grokEndpointDraft.isNotBlank() && grokSystemPromptDraft.isNotBlank(), onClick = {
+                    searchPreferenceStore.putString(GROK_MODEL_KEY, grokModelDraft.trim())
+                    searchPreferenceStore.putString(GROK_ENDPOINT_KEY, grokEndpointDraft.trim())
+                    searchPreferenceStore.putString(GROK_SYSTEM_PROMPT_KEY, grokSystemPromptDraft.trim())
+                    onSearchCredentialChanged()
+                }) { Text("保存 Grok 设置") }
                 OutlinedTextField(
                     value = grokApiKey,
                     onValueChange = { grokApiKey = it },
@@ -2650,6 +2699,12 @@ private const val RIKKAHUB_SEARCH_CREDENTIAL_ID = "rikkahub-search"
 private const val RIKKAHUB_SEARCH_API_KEY_CREDENTIAL = "apiKey"
 private const val GROK_SEARCH_CREDENTIAL_ID = "grok-search"
 private const val GROK_SEARCH_API_KEY_CREDENTIAL = "apiKey"
+private const val GROK_MODEL_KEY = "search.grok.model"
+private const val GROK_ENDPOINT_KEY = "search.grok.endpoint"
+private const val GROK_SYSTEM_PROMPT_KEY = "search.grok.systemPrompt"
+private const val DEFAULT_GROK_MODEL = "grok-4-1-fast-non-reasoning"
+private const val DEFAULT_GROK_ENDPOINT = "https://api.x.ai/v1/responses"
+private const val DEFAULT_GROK_SYSTEM_PROMPT = "You are a helpful search assistant. Search the web to find accurate and up-to-date information for the user's query. Provide a comprehensive answer with citations."
 private const val ZHIPU_CREDENTIAL_ID = "zhipu-search"
 private const val ZHIPU_API_KEY_CREDENTIAL = "apiKey"
 private const val DEEPSEEK_CREDENTIAL_ID = "deepseek-search"

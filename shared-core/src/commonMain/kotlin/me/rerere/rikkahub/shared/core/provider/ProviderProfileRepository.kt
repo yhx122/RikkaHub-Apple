@@ -11,7 +11,7 @@ import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 
 /** Non-secret provider setup. Credentials are held by [me.rerere.rikkahub.shared.core.security.CredentialVault]. */
 @Serializable
-enum class ProviderProtocol { OPENAI, ANTHROPIC, GEMINI }
+enum class ProviderProtocol { OPENAI, OPENAI_RESPONSES, ANTHROPIC, GEMINI }
 
 /** Public OAuth client metadata. Client secrets and all returned tokens remain in CredentialVault. */
 @Serializable

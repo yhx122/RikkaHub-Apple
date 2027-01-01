@@ -44,6 +44,11 @@ class ProfileChatTransport(
         imageResolver = imageResolver,
         documentResolver = documentResolver,
     )
+    private val openAiResponses = OpenAiResponsesStreamingProvider(
+        client,
+        imageResolver = imageResolver,
+        documentResolver = documentResolver,
+    )
 
     override fun stream(conversation: ChatConversation, messages: List<ChatMessage>): Flow<ChatStreamEvent> = flow {
         val profiles = catalog()
@@ -81,8 +86,8 @@ class ProfileChatTransport(
                 documentResolver = documentResolver,
                 customBody = mergeCustomRequestBody(conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()), profile.customBody),
             ).stream(conversation, requestMessages)
-            ProviderProtocol.OPENAI -> openAi.stream(
-                OpenAiCompatibleRequest(
+            ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> {
+                val request = OpenAiCompatibleRequest(
                     baseUrl = profile.baseUrl,
                     apiKey = token ?: apiKey,
                     model = profile.modelId,
@@ -97,8 +102,9 @@ class ProfileChatTransport(
                         vault.getSecret(profile.id, "header:$name")?.let { name to it }
                     }.toMap(),
                     customBody = mergeCustomRequestBody(conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()), profile.customBody),
-                ),
-            )
+                )
+                if (profile.protocol == ProviderProtocol.OPENAI_RESPONSES) openAiResponses.stream(request) else openAi.stream(request)
+            }
         }
         try {
             emitAll(streamWithToken(oauthToken))

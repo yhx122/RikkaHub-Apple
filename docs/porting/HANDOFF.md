@@ -2,9 +2,9 @@
 
 ## 最新集成状态（2027-01-01）
 
-- 远端 main 当前稳定基线为 `d8dd3e157b590ce506b0178e74293ab442b0fc4b`；该批加入 RikkaHub sourced-answer 和 Grok/xAI Responses API 搜索，并完成 20 项搜索 provider 的 CMP 路由/Keychain 配置；Lorebook 多条目 CRUD/绑定/请求注入、Skills 导入及 MCP 增量也已集成。当前工作区有下一批未提交改动：Grok 搜索设置/路由和 depth ordering 回归。
-- 本机 JDK 21 下 `:shared-core:testAndroidHostTest :shared-ui:compileAndroidMain --offline --no-configuration-cache` **463/463** 通过。#77 (`53126280431`) 对 `8c4c93d` 的四项 Apple 构建在 common Kotlin/Native 编译阶段失败；首个实际问题是 common 代码使用 `toSortedMap`、`putIfAbsent`，均不支持该 Native 目标。修复进入 d8dd3e1；#78 (`53130536346`) 正验证 d8dd3e1，当前 shared JVM/Android job 在跑，iOS Simulator、ARM64 Framework、Xcode Release app、Apple API interop 仍排队。工作区新增代码尚未由 Apple CI 验证。
-- 正常 push 已恢复；本机验证与 Android CMP 编译通过。Windows 无法执行 iOS Simulator/Kotlin Native；须看对应 SHA 的 macOS ARM64 workflow。当前不生成 IPA，也不重写 Git 历史。
+- 最新已推送稳定提交为 `922cce6e3f0cf8114c383ace29f86d3dd8c1e809`（Grok adapter 和 Keychain 注册/设置、Prompt Injection depth 顺序回归）。HEAD 后未提交批新增完整 OpenAI Responses streaming adapter 与 `OPENAI_RESPONSES` profile protocol/model discovery route，以及 Grok model/endpoint/prompt 设置。
+- 本机 JDK 21 下 `:shared-core:testAndroidHostTest :shared-ui:compileAndroidMain --offline --no-configuration-cache` **472/472** 通过。Responses decoder+transport 定向测试 8/8，ProfileChatTransport route test 1/1；Android CMP compile 通过。#78 (`53130536346`, `d8dd3e1`) shared JVM/Android Job 已通过，其余 iOS Simulator、ARM64 Framework、Xcode Release app、Apple API interop job 仍排队。#79 (`53131639509`) 精确对应 `922cce6`，等待 #78 concurrency group 释放。当前未提交 batch 新增的 Responses route 及 Grok options 尚未 Apple 验证。
+- #76 (`53117911475`) 五路 Apple 验证成功，对应旧 SHA `cc0eea384824d4b4ec71dea4150e2cbd5473b8d5`，不得计为当前 tip 验证。Windows 无法执行 iOS Simulator/Kotlin Native；当前不生成 IPA，也不重写 Git 历史。
 
 ## 当前冲刺交接（2026-12-31）
 

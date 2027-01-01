@@ -35,6 +35,55 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun openAiResponsesProfileUsesResponsesSseEndpointForConversation() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "responses-provider",
+            name = "OpenAI Responses",
+            baseUrl = "https://api.test/v1",
+            modelId = "gpt-response-test",
+            protocol = ProviderProtocol.OPENAI_RESPONSES,
+        )
+        var requestedUrl = ""
+        var requestedAuthorization: String? = null
+        val client = HttpClient(MockEngine { request ->
+            requestedUrl = request.url.toString()
+            requestedAuthorization = request.headers[HttpHeaders.Authorization]
+            val sse = """data: {"type":"response.output_text.delta","item_id":"msg-1","delta":"response works"}
+
+data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output_tokens":2}}}
+
+"""
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = ProfileChatTransport(
+                client,
+                RecordingVault(mapOf((profile.id to OpenAiCompatibleModelDiscovery.API_KEY_CREDENTIAL) to "profile-key")),
+            ) { ProviderProfileCatalog(listOf(profile), profile.id) }
+            val conversation = ChatConversation(
+                "responses-chat",
+                "assistant",
+                createdAtEpochMillis = 1,
+                config = ConversationConfig(providerId = profile.id),
+            )
+            val userMessage = me.rerere.rikkahub.shared.core.chat.ChatMessage(
+                role = ChatRole.USER,
+                parts = listOf(ChatPart.Text("hello")),
+                createdAtEpochMillis = 2,
+            )
+
+            val events = transport.stream(conversation, listOf(userMessage)).toList()
+
+            assertEquals("https://api.test/v1/responses", requestedUrl)
+            assertEquals("Bearer profile-key", requestedAuthorization)
+            assertTrue(events.contains(ChatStreamEvent.TextDelta("response works")))
+            assertTrue(events.contains(ChatStreamEvent.Finished("completed")))
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun selectedLorebookInjectionIsIncludedInActualProviderRequest() = runTest {
         val profile = OpenAiCompatibleProfile(
             id = "lore-provider",
