@@ -315,3 +315,10 @@
 - #63 on SHA `2fbed0864a9da948756e2f3630eeec2bc1cd531e` got a real `xcode-27` ARM64 runner and failed compiling shared-core iOS code before simulator tests. First error: SQLite opaque forward declarations used the generated C package instead of `cnames.structs.*`. Follow-on errors: unsupported `ByteArray.isNullOrEmpty()` and missing `addressOf`. Fixes are in the current local batch, not Apple-verified.
 - Current uncommitted settings-import work now presents a second confirmation, imports supported assistant/provider data, routes API keys and custom headers through CredentialVault, and reports unsupported Android account token mappings. Preference whitelist is preview-only; V1-V5 Android settings migration is outstanding.
 - Targeted settings tests **3/3** and Android shared UI compile passed. Keep the next Apple workflow to one run after normal commit/push and SHA verification.
+
+## 2027-01-01 stable batch — Android settings migration and MCP credentials
+
+- Ported Android SettingsJsonMigrator V1–V5 for full settings snapshots and applied it before Apple backup import planning; preserves unknown fields and routes migrated quick messages through the safe preference whitelist.
+- MCP request-header removal now restores the original vault secret if profile persistence fails, and reports rollback failure separately.
+- Shared JVM suite: **526/526 passed**. `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**. MCP commonTest was not runnable on Windows because shared-ui has no JVM test target; Apple simulator validation is pending.
+- Apple workflow #64 runs `5ad5be9` on `xcode-27` and is in progress. It predates this batch; do not cancel it. No IPA is being generated.

@@ -60,7 +60,7 @@ object AndroidBackupSettingsImportAdapter {
     private val stablePreferenceKeys = setOf(
         "dynamicColor", "themeId", "enableAutoTitle", "titlePrompt", "enableSuggestion",
         "suggestionPrompt", "enableAutoCompress", "autoCompressThreshold", "translatePrompt",
-        "translateTargetLanguage", "translateThinkingBudget",
+        "translateTargetLanguage", "translateThinkingBudget", "quickMessages",
     )
 
     fun prepare(
@@ -68,13 +68,14 @@ object AndroidBackupSettingsImportAdapter {
         assistantStore: AssistantProfileStore,
         providerRepository: ProviderProfileRepository,
     ): AndroidBackupSettingsImportPlan {
+        val sourceDocument = AndroidBackupSettingsJsonMigrator.migrate(document)
         val issues = mutableListOf<String>()
         val assistantRepository = AssistantProfileRepository(assistantStore)
         val currentAssistants = runCatching { assistantRepository.load() }.getOrElse {
             return invalidPlan("Current assistant catalog cannot be read safely.")
         }
 
-        val importedAssistantRows = (document.fields["assistants"] as? JsonArray).orEmpty()
+        val importedAssistantRows = (sourceDocument.fields["assistants"] as? JsonArray).orEmpty()
         val importedSnapshots = linkedMapOf<String, AssistantConfigSnapshot>()
         importedAssistantRows.forEachIndexed { index, element ->
             val assistant = element as? JsonObject
@@ -100,7 +101,7 @@ object AndroidBackupSettingsImportAdapter {
             }
         }
         val finalAssistantIds = currentAssistants.orderedAssistantIds + importedSnapshots.keys
-        val sourceActiveId = (document.fields["assistantId"] as? JsonPrimitive)?.contentOrNull
+        val sourceActiveId = (sourceDocument.fields["assistantId"] as? JsonPrimitive)?.contentOrNull
         val finalActiveId = sourceActiveId?.takeIf { it in finalAssistantIds } ?: currentAssistants.currentAssistantId
             ?: finalAssistantIds.firstOrNull()
         val assistantEntries = currentAssistants.entries + importedSnapshots
@@ -119,7 +120,7 @@ object AndroidBackupSettingsImportAdapter {
         }
         val profileCandidates = mutableListOf<OpenAiCompatibleProfile>()
         val credentialCandidates = linkedMapOf<Pair<String, String>, AndroidBackupSettingCredential>()
-        (document.fields["providers"] as? JsonArray).orEmpty().forEachIndexed { providerIndex, element ->
+        (sourceDocument.fields["providers"] as? JsonArray).orEmpty().forEachIndexed { providerIndex, element ->
             val provider = element as? JsonObject
             if (provider == null) {
                 issues += "Provider entry $providerIndex is not an object and was skipped."
@@ -231,7 +232,7 @@ object AndroidBackupSettingsImportAdapter {
             profiles = mergedProfiles,
             activeProfileId = providerCatalog.activeProfileId ?: newProfiles.firstOrNull()?.id,
         )
-        val preferences = JsonObject(document.fields.filterKeys { it in stablePreferenceKeys })
+        val preferences = JsonObject(sourceDocument.fields.filterKeys { it in stablePreferenceKeys })
         if (preferences.isNotEmpty()) {
             issues += "Compatible non-secret preferences were mapped, but this shared module has no portable settings store; the host must persist the returned preference payload."
         }

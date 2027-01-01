@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.ui.components.mcp
 
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
+import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
 
 enum class McpAuthenticationState {
     NOT_REQUIRED,
@@ -48,4 +50,35 @@ fun McpProfileConnectionTestResult.label(): String = when (this) {
     is McpProfileConnectionTestResult.Connected -> "连接成功，发现 $toolCount 个工具；未执行任何工具。"
     McpProfileConnectionTestResult.AuthenticationRequired -> "认证失败；请检查密钥并重试。"
     McpProfileConnectionTestResult.Failed -> "连接失败；请检查服务器地址和网络后重试。"
+}
+
+enum class McpHeaderCredentialRemovalResult {
+    REMOVED,
+    VAULT_REMOVAL_FAILED,
+    PROFILE_SAVE_FAILED,
+    ROLLBACK_FAILED,
+}
+
+/** Keeps a stored secret if removing its visible profile header name cannot be persisted. */
+fun removeMcpHeaderCredential(
+    server: AndroidMcpServerConfigRecord,
+    headerName: String,
+    credentialVault: CredentialVault,
+    onSave: (AndroidMcpServerConfigRecord) -> Boolean,
+): McpHeaderCredentialRemovalResult {
+    val credentialName = McpServerCredentialNames.header(headerName)
+    val previous = credentialVault.getSecret(server.id, credentialName)
+    val removed = credentialVault.removeSecret(server.id, credentialName)
+    if (!removed && credentialVault.getSecret(server.id, credentialName) != null) {
+        return McpHeaderCredentialRemovalResult.VAULT_REMOVAL_FAILED
+    }
+
+    if (onSave(server.copy(headerNames = server.headerNames - headerName))) {
+        return McpHeaderCredentialRemovalResult.REMOVED
+    }
+
+    if (previous != null && !credentialVault.setSecret(server.id, credentialName, previous)) {
+        return McpHeaderCredentialRemovalResult.ROLLBACK_FAILED
+    }
+    return McpHeaderCredentialRemovalResult.PROFILE_SAVE_FAILED
 }

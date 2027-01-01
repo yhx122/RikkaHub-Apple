@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.mcp
 
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigJsonDecoder
 import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
+import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -71,5 +72,45 @@ class McpServerProfilesPanelStateTest {
         )
         assertEquals("认证失败；请检查密钥并重试。", McpProfileConnectionTestResult.AuthenticationRequired.label())
         assertEquals("连接失败；请检查服务器地址和网络后重试。", McpProfileConnectionTestResult.Failed.label())
+    }
+
+    @Test
+    fun failedProfileSaveRestoresHeaderCredential() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization"],"authorizationRequired":true}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf("server" to mutableMapOf("header:authorization" to "Bearer secret")))
+
+        val result = removeMcpHeaderCredential(server, "Authorization", vault) { false }
+
+        assertEquals(McpHeaderCredentialRemovalResult.PROFILE_SAVE_FAILED, result)
+        assertEquals("Bearer secret", vault.getSecret("server", "header:authorization"))
+    }
+
+    @Test
+    fun successfulProfileSaveRemovesHeaderCredential() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization"],"authorizationRequired":true}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf("server" to mutableMapOf("header:authorization" to "Bearer secret")))
+
+        val result = removeMcpHeaderCredential(server, "Authorization", vault) { true }
+
+        assertEquals(McpHeaderCredentialRemovalResult.REMOVED, result)
+        assertEquals(null, vault.getSecret("server", "header:authorization"))
+    }
+
+    private class TestCredentialVault(
+        private val values: MutableMap<String, MutableMap<String, String>>,
+    ) : CredentialVault {
+        override fun getSecret(providerId: String, credentialName: String): String? = values[providerId]?.get(credentialName)
+
+        override fun setSecret(providerId: String, credentialName: String, value: String): Boolean {
+            values.getOrPut(providerId) { mutableMapOf() }[credentialName] = value
+            return true
+        }
+
+        override fun removeSecret(providerId: String, credentialName: String): Boolean =
+            values[providerId]?.remove(credentialName) != null
     }
 }

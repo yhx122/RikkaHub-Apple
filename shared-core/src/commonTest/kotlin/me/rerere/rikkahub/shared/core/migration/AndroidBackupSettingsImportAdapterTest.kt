@@ -1,5 +1,9 @@
 package me.rerere.rikkahub.shared.core.migration
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -68,6 +72,37 @@ class AndroidBackupSettingsImportAdapterTest {
         assertTrue(plan.issues.any { "account tokens" in it })
         assertTrue(plan.credentials.isEmpty())
         assertFalse(plan.toString().contains("token-secret"))
+    }
+
+    @Test
+    fun prepareMigratesLegacyAssistantAndProviderBeforeMappingCredentialsAndPreferences() {
+        val plan = AndroidBackupSettingsImportAdapter.prepare(
+            decodeSettings(
+                """{
+                    "assistantId":"11111111-1111-1111-1111-111111111111",
+                    "assistants":[{"id":"11111111-1111-1111-1111-111111111111","allowConversationPromptInjection":true,"modeInjectionIds":["legacy"],"lorebookIds":["legacy"],"quickMessages":[{"title":"hello","content":"world"}]}],
+                    "quickMessages":[],
+                    "providers":[{"type":"openai","id":"22222222-2222-2222-2222-222222222222","name":"Old provider","baseUrl":"https://example.test/v1","apiKey":"old-secret","balanceOption":{"enabled":true,"apiPath":"/credits","resultPath":"total"},"models":[{"id":"33333333-3333-3333-3333-333333333333","modelId":"legacy-model"}]}],
+                    "dynamicColor":false
+                }""".encodeToByteArray(),
+            ),
+            MemoryAssistantStore(),
+            ProviderProfileRepository(MemoryProviderStore()),
+        )
+
+        val assistantCatalog = Json.parseToJsonElement(plan.assistantCatalogJson).jsonObject
+        val assistantId = assistantCatalog.getValue("assistantIds").jsonArray.single().jsonPrimitive.content
+        val importedAssistant = assistantCatalog.getValue("entries").jsonObject.getValue(assistantId)
+            .jsonObject.getValue("assistant").jsonObject
+        assertFalse("allowConversationPromptInjection" in importedAssistant)
+        assertTrue(importedAssistant.getValue("modeInjectionIds").jsonArray.isEmpty())
+        assertTrue(importedAssistant.getValue("lorebookIds").jsonArray.isEmpty())
+        val quickMessageId = importedAssistant.getValue("quickMessageIds").jsonArray.single().jsonPrimitive.content
+        val globalQuickMessage = plan.preferences.values.getValue("quickMessages").jsonArray.single().jsonObject
+        assertEquals(quickMessageId, globalQuickMessage.getValue("id").jsonPrimitive.content)
+        assertEquals("https://example.test/v1", plan.providerCatalog.profiles.single().baseUrl)
+        assertEquals("old-secret", plan.credentials.single { it.credentialName == "apiKey" }.value)
+        assertFalse(plan.preferences.values.toString().contains("old-secret"))
     }
 
     @Test

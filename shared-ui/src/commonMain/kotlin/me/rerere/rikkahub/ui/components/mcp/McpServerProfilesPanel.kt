@@ -176,14 +176,18 @@ fun McpServerProfilesPanel(
                             Text(storedHeaderName, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                             Text(if (stored) "已保存" else "未保存", style = MaterialTheme.typography.labelSmall)
                             TextButton(enabled = !saving, onClick = {
-                                val credentialName = McpServerCredentialNames.header(storedHeaderName)
-                                val removed = credentialVault.removeSecret(server.id, credentialName)
-                                if (!removed && credentialVault.getSecret(server.id, credentialName) != null) {
-                                    credentialActionError = "请求头密钥移除失败，请重试。"
-                                } else if (onSave(server.copy(headerNames = server.headerNames - storedHeaderName))) {
-                                    credentialActionError = null
-                                    credentialsRevision++
-                                } else credentialActionError = "请求头名称移除失败，请重试。"
+                                when (removeMcpHeaderCredential(server, storedHeaderName, credentialVault, onSave)) {
+                                    McpHeaderCredentialRemovalResult.REMOVED -> {
+                                        credentialActionError = null
+                                        credentialsRevision++
+                                    }
+                                    McpHeaderCredentialRemovalResult.VAULT_REMOVAL_FAILED ->
+                                        credentialActionError = "请求头密钥移除失败，请重试。"
+                                    McpHeaderCredentialRemovalResult.PROFILE_SAVE_FAILED ->
+                                        credentialActionError = "请求头名称保存失败，原有密钥已保留。"
+                                    McpHeaderCredentialRemovalResult.ROLLBACK_FAILED ->
+                                        credentialActionError = "请求头名称保存失败，且原有密钥恢复失败；请重新保存密钥。"
+                                }
                             }) { Text("移除") }
                         }
                     }
