@@ -176,3 +176,4 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] MCP resource and prompt dialogs offer retry after initial listing failures; state tests included in MCP suite 11/11.
 - [x] Shared harness filters nested fixtures correctly; **533/533 passed**. Android shared UI compile passed.
 - [ ] Apple verification of #66's QuickLook initializer correction and the latest batch; one new `xcode-27` run after stable push.
+- [x] Provider discovery treats protocol model endpoints idempotently when profile Base URL already includes the list path; targeted **13/13**, shared **534/534**.

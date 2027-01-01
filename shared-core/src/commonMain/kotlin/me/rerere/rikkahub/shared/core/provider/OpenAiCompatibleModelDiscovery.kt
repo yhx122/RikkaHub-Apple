@@ -19,6 +19,22 @@ import me.rerere.rikkahub.shared.core.security.oauth.OAuthAccessTokenResolver
 
 data class DiscoveredModel(val id: String, val displayName: String = id)
 
+/** Canonical list endpoint, accepting either a provider base URL or an already-suffixed path. */
+internal fun OpenAiCompatibleProfile.modelDiscoveryEndpoint(): String {
+    val base = baseUrl.trim().trimEnd('/')
+    val root = when (protocol) {
+        ProviderProtocol.OPENAI -> base.removeSuffix("/chat/completions").removeSuffix("/models")
+        ProviderProtocol.ANTHROPIC -> base.removeSuffix("/messages").removeSuffix("/models").removeSuffix("/v1")
+        ProviderProtocol.GEMINI -> base.removeSuffix("/models").removeSuffix("/v1beta")
+    }.trimEnd('/')
+    val suffix = when (protocol) {
+        ProviderProtocol.OPENAI -> "/models"
+        ProviderProtocol.ANTHROPIC -> "/v1/models"
+        ProviderProtocol.GEMINI -> "/v1beta/models"
+    }
+    return "$root$suffix"
+}
+
 enum class ModelDiscoveryProblem { INVALID_RESPONSE, NETWORK_UNAVAILABLE }
 
 /** Content-free error: response bodies, credentials, and provider URLs are never included. */
@@ -42,11 +58,7 @@ class OpenAiCompatibleModelDiscovery(
     suspend fun discover(profile: OpenAiCompatibleProfile): List<DiscoveredModel> {
         val base = profile.baseUrl.trim().trimEnd('/')
         require(base.startsWith("https://") || base.startsWith("http://")) { "Base URL must use HTTP or HTTPS" }
-        val endpoint = when (profile.protocol) {
-            ProviderProtocol.OPENAI -> base.removeSuffix("/chat/completions").removeSuffix("/models") + "/models"
-            ProviderProtocol.ANTHROPIC -> base.removeSuffix("/messages").removeSuffix("/v1") + "/v1/models"
-            ProviderProtocol.GEMINI -> base.removeSuffix("/v1beta") + "/v1beta/models"
-        }
+        val endpoint = profile.modelDiscoveryEndpoint()
         val apiKey = vault.getSecret(profile.id, API_KEY_CREDENTIAL)
         var oauthToken = if (profile.oauth != null && profile.protocol != ProviderProtocol.GEMINI) {
             oauthTokens.resolve(profile.id, profile.oauth)

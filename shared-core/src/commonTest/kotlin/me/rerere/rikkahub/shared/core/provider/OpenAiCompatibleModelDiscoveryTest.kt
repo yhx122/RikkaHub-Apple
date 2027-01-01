@@ -18,6 +18,24 @@ import kotlin.test.assertTrue
 
 class OpenAiCompatibleModelDiscoveryTest {
     @Test
+    fun modelDiscoveryEndpointIsIdempotentForBaseAndAlreadySuffixedUrls() {
+        assertEquals(
+            "https://example.test/v1/models",
+            profile().copy(baseUrl = "https://example.test/v1/chat/completions").modelDiscoveryEndpoint(),
+        )
+        assertEquals(
+            "https://example.test/v1/models",
+            profile().copy(protocol = ProviderProtocol.ANTHROPIC, baseUrl = "https://example.test/v1/models")
+                .modelDiscoveryEndpoint(),
+        )
+        assertEquals(
+            "https://example.test/v1beta/models",
+            profile().copy(protocol = ProviderProtocol.GEMINI, baseUrl = "https://example.test/v1beta/models/")
+                .modelDiscoveryEndpoint(),
+        )
+    }
+
+    @Test
     fun anthropicOAuthDiscoveryRefreshesOnceOn401AndPersistsRotatedCredentials() = runTest {
         val profile = profile().copy(
             baseUrl = "https://example.test",
