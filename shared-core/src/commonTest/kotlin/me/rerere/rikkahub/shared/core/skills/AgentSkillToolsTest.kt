@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.skills
 
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
@@ -101,6 +102,11 @@ class AgentSkillToolsTest {
         }
         val missing = tool.execute(buildJsonObject { put("name", "research"); put("path", "missing.md") })
         assertEquals("resource_unavailable", missing["error"]?.jsonPrimitive?.content)
+        val malformed = tool.execute(buildJsonObject {
+            put("name", "research")
+            putJsonObject("path") { put("nested", "not a path") }
+        })
+        assertEquals("invalid_arguments", malformed["error"]?.jsonPrimitive?.content)
     }
 
     @Test

@@ -3,8 +3,8 @@ package me.rerere.rikkahub.shared.core.skills
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
 import me.rerere.rikkahub.shared.core.tools.RegisteredFunctionTool
@@ -82,11 +82,14 @@ object AgentSkillTools {
                     parametersJson = json.encodeToString(JsonObject.serializer(), schema),
                 ),
             ) { arguments ->
-                val name = arguments["name"]?.jsonPrimitive?.takeIf { it.isString }?.content
+                val name = (arguments["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?: return@RegisteredFunctionTool skillError("invalid_arguments")
                 val skill = available.firstOrNull { it.metadata.name == name }
                     ?: return@RegisteredFunctionTool skillError("skill_unavailable")
-                val path = arguments["path"]?.jsonPrimitive?.takeIf { it.isString }?.content
+                val pathElement = arguments["path"]
+                if (pathElement != null && pathElement !is JsonPrimitive) return@RegisteredFunctionTool skillError("invalid_arguments")
+                val path = (pathElement as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (pathElement != null && path == null) return@RegisteredFunctionTool skillError("invalid_arguments")
                 val body = if (path.isNullOrBlank()) {
                     extractInstructions(skill.content)
                 } else {
