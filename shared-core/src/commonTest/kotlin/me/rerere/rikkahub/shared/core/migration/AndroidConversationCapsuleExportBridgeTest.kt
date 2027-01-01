@@ -44,6 +44,9 @@ class AndroidConversationCapsuleExportBridgeTest {
         val folder = imported.conversation.unknownFields["androidConversationFolder"] as kotlinx.serialization.json.JsonObject
         assertEquals("Research", folder["name"]?.toString()?.trim('"'))
         assertEquals("3", folder["sortIndex"]?.toString())
+        val folderCatalog = imported.conversation.unknownFields["androidConversationFolders"] as kotlinx.serialization.json.JsonArray
+        assertEquals(2, folderCatalog.size)
+        assertEquals("Empty", (folderCatalog.first() as kotlinx.serialization.json.JsonObject)["name"]?.toString()?.trim('"'))
         assertEquals("opaque-node", imported.conversation.nodes.single().unknownFields["futureNode"]?.toString()?.trim('"'))
         val firstMessage = imported.conversation.nodes.single().messages.first()
         assertEquals("keep", firstMessage["futureMessage"]?.let { (it as kotlinx.serialization.json.JsonObject)["value"]?.toString()?.trim('"') })
@@ -121,6 +124,22 @@ class AndroidConversationCapsuleExportBridgeTest {
                             put("name", "Research")
                             put("sortIndex", 3)
                             put("createAt", 42)
+                        })
+                        put("androidConversationFolders", kotlinx.serialization.json.buildJsonArray {
+                            add(buildJsonObject {
+                                put("id", "77777777-7777-4777-8777-777777777777")
+                                put("assistantId", assistantId)
+                                put("name", "Empty")
+                                put("sortIndex", 1)
+                                put("createAt", 41)
+                            })
+                            add(buildJsonObject {
+                                put("id", "66666666-6666-4666-8666-666666666666")
+                                put("assistantId", assistantId)
+                                put("name", "Research")
+                                put("sortIndex", 3)
+                                put("createAt", 42)
+                            })
                         })
                     },
                 ),

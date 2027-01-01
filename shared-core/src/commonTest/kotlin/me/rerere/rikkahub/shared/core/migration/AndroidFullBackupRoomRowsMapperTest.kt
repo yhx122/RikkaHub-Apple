@@ -6,6 +6,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertNotNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonArray
 
 class AndroidFullBackupRoomRowsMapperTest {
     @Test
@@ -34,10 +35,14 @@ class AndroidFullBackupRoomRowsMapperTest {
     @Test
     fun mapsConversationFolderMetadataIntoTheLosslessConversationPayload() {
         val folderId = "44444444-4444-4444-8444-444444444444"
+        val unusedFolderId = "66666666-6666-4666-8666-666666666666"
         val mapped = AndroidFullBackupRoomRowsMapper.map(
             conversations = listOf(row(conversationId).copy(folderId = folderId.uppercase())),
             messageNodes = emptyList(),
-            folders = listOf(AndroidFullBackupFolderRow(folderId, assistantId, "Research", 3, 42L)),
+            folders = listOf(
+                AndroidFullBackupFolderRow(folderId, assistantId, "Research", 3, 42L),
+                AndroidFullBackupFolderRow(unusedFolderId, assistantId, "Empty", 1, 41L),
+            ),
         )!!.single()
 
         val folder = assertNotNull(mapped.conversation.unknownFields["androidConversationFolder"]).jsonObject
@@ -46,6 +51,8 @@ class AndroidFullBackupRoomRowsMapperTest {
         assertEquals("Research", folder.getValue("name").jsonPrimitive.content)
         assertEquals("3", folder.getValue("sortIndex").jsonPrimitive.content)
         assertEquals("42", folder.getValue("createAt").jsonPrimitive.content)
+        val folderCatalog = mapped.conversation.unknownFields.getValue("androidConversationFolders").jsonArray
+        assertEquals(listOf("Empty", "Research"), folderCatalog.map { it.jsonObject.getValue("name").jsonPrimitive.content })
     }
 
     private fun row(id: String) = OriginalConversationEntityRow(

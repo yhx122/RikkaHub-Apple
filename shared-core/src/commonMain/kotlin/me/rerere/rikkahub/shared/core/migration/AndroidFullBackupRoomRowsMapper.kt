@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.migration
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -30,23 +31,26 @@ object AndroidFullBackupRoomRowsMapper {
         val foldersById = folders.associateBy { it.id.lowercase() }
         if (foldersById.size != folders.size) return null
 
+        val folderRowsJson = JsonArray(folders.sortedWith(compareBy<AndroidFullBackupFolderRow> { it.sortIndex }.thenBy { it.createAt }.thenBy { it.id }).map(::folderJson))
         return conversations.map { source ->
             val folder = foldersById[source.folderId.lowercase()]
-            val conversation = if (folder == null || source.folderId.isEmpty()) source else source.copy(
-                unknownFields = JsonObject(source.unknownFields + buildJsonObject {
-                    put("androidConversationFolder", buildJsonObject {
-                        put("id", folder.id)
-                        put("assistantId", folder.assistantId)
-                        put("name", folder.name)
-                        put("sortIndex", folder.sortIndex)
-                        put("createAt", folder.createAt)
-                    })
-                }),
-            )
+            val conversation = source.copy(unknownFields = JsonObject(source.unknownFields + buildJsonObject {
+                // Keep the full Room table snapshot, including folders with no conversation rows.
+                put("androidConversationFolders", folderRowsJson)
+                if (folder != null && source.folderId.isNotEmpty()) put("androidConversationFolder", folderJson(folder))
+            }))
             AndroidFullBackupConversationRows(
                 conversation = conversation,
                 messageNodes = nodesByConversation[source.id.lowercase()].orEmpty(),
             )
         }
+    }
+
+    private fun folderJson(folder: AndroidFullBackupFolderRow) = buildJsonObject {
+        put("id", folder.id)
+        put("assistantId", folder.assistantId)
+        put("name", folder.name)
+        put("sortIndex", folder.sortIndex)
+        put("createAt", folder.createAt)
     }
 }
