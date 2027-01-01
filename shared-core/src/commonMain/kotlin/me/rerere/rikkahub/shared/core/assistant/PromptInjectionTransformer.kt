@@ -184,8 +184,11 @@ private fun applyAtPositions(
     }
     byPosition[PromptInjectionPosition.AT_DEPTH]?.let { atDepth ->
         atDepth.groupBy { it.injectDepth.coerceIn(1, MAX_INJECTION_DEPTH) }
-            .toSortedMap(compareBy<Int> { -it })
-            .forEach { (depth, entries) ->
+            .entries
+            .sortedByDescending { it.key }
+            .forEach { groupedEntries ->
+                val depth = groupedEntries.key
+                val entries = groupedEntries.value
                 val rawIndex = (result.size - depth).coerceIn(0, result.size)
                 result.addAll(findSafePromptInsertIndex(result, rawIndex), mergeByRole(conversation, messages, entries))
             }

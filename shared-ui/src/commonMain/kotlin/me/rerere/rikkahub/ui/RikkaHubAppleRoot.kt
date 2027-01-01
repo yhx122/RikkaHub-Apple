@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -129,6 +130,15 @@ import me.rerere.rikkahub.shared.core.search.KimiSearchProvider
 import me.rerere.rikkahub.shared.core.search.SerperSearchProvider
 import me.rerere.rikkahub.shared.core.search.BingSearchProvider
 import me.rerere.rikkahub.shared.core.search.ZhipuSearchProvider
+import me.rerere.rikkahub.shared.core.search.DeepSeekSearchProvider
+import me.rerere.rikkahub.shared.core.search.JinaSearchProvider
+import me.rerere.rikkahub.shared.core.search.MetasoSearchProvider
+import me.rerere.rikkahub.shared.core.search.DoubaoSearchProvider
+import me.rerere.rikkahub.shared.core.search.BochaSearchProvider
+import me.rerere.rikkahub.shared.core.search.FirecrawlSearchProvider
+import me.rerere.rikkahub.shared.core.search.LinkUpSearchProvider
+import me.rerere.rikkahub.shared.core.search.PerplexitySearchProvider
+import me.rerere.rikkahub.shared.core.search.RikkaHubSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearXNGSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
@@ -200,6 +210,8 @@ import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
 import me.rerere.rikkahub.ui.components.ai.withReasoningLevel
 import me.rerere.rikkahub.ui.settings.LatexRenderingToggle
 import me.rerere.rikkahub.ui.settings.rememberLatexRenderingSetting
+import me.rerere.rikkahub.ui.settings.StringPreferenceStore
+import me.rerere.rikkahub.ui.settings.rememberPlatformStringPreferenceStore
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -262,6 +274,33 @@ fun RikkaHubAppleRoot(
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
     val scope = rememberCoroutineScope()
+    var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
+    val searchPreferenceStore = rememberPlatformStringPreferenceStore()
+    val jinaSearchUrl = remember(searchPreferenceStore, exaCredentialRevision) {
+        validatedJinaEndpoint(searchPreferenceStore.getString(JINA_SEARCH_URL_KEY), JINA_DEFAULT_SEARCH_URL)
+            ?: JINA_DEFAULT_SEARCH_URL
+    }
+    val jinaScrapeUrl = remember(searchPreferenceStore, exaCredentialRevision) {
+        validatedJinaEndpoint(searchPreferenceStore.getString(JINA_SCRAPE_URL_KEY), JINA_DEFAULT_SCRAPE_URL)
+            ?: JINA_DEFAULT_SCRAPE_URL
+    }
+    val doubaoMode = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(DOUBAO_MODE_KEY, DEFAULT_DOUBAO_MODE).takeIf { it in setOf("global", "custom") }
+            ?: DEFAULT_DOUBAO_MODE
+    }
+    val bochaSummary = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(BOCHA_SUMMARY_KEY, "true") == "true"
+    }
+    val linkUpDepth = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(LINKUP_DEPTH_KEY, DEFAULT_LINKUP_DEPTH).takeIf { it in setOf("standard", "deep") }
+            ?: DEFAULT_LINKUP_DEPTH
+    }
+    val perplexityMaxTokens = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(PERPLEXITY_MAX_TOKENS_KEY).toIntOrNull()?.takeIf { it > 0 }
+    }
+    val perplexityMaxTokensPerPage = remember(searchPreferenceStore, exaCredentialRevision) {
+        searchPreferenceStore.getString(PERPLEXITY_MAX_TOKENS_PER_PAGE_KEY).toIntOrNull()?.takeIf { it > 0 }
+    }
     val imageResolver = rememberPlatformLocalImageResolver()
     val documentResolver = rememberPlatformLocalDocumentResolver()
     val exaTools = remember(client, credentialVault) {
@@ -295,7 +334,62 @@ fun RikkaHubAppleRoot(
             ZhipuSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL) }),
         )
     }
-    var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
+    val deepSeekTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            DeepSeekSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(DEEPSEEK_CREDENTIAL_ID, DEEPSEEK_API_KEY_CREDENTIAL) }),
+        )
+    }
+    val jinaTools = remember(client, credentialVault, jinaSearchUrl, jinaScrapeUrl) {
+        SearchFunctionTools.create(
+            JinaSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(JINA_CREDENTIAL_ID, JINA_API_KEY_CREDENTIAL) }),
+            serviceOptions = buildJsonObject {
+                put("searchUrl", jinaSearchUrl)
+                put("scrapeUrl", jinaScrapeUrl)
+            },
+        )
+    }
+    val metasoTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            MetasoSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(METASO_CREDENTIAL_ID, METASO_API_KEY_CREDENTIAL) }),
+        )
+    }
+    val doubaoTools = remember(client, credentialVault, doubaoMode) {
+        SearchFunctionTools.create(
+            DoubaoSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(DOUBAO_CREDENTIAL_ID, DOUBAO_API_KEY_CREDENTIAL) }),
+            serviceOptions = buildJsonObject { put("mode", doubaoMode) },
+        )
+    }
+    val bochaTools = remember(client, credentialVault, bochaSummary) {
+        SearchFunctionTools.create(
+            BochaSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(BOCHA_CREDENTIAL_ID, BOCHA_API_KEY_CREDENTIAL) }),
+            serviceOptions = buildJsonObject { put("summary", bochaSummary) },
+        )
+    }
+    val firecrawlTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            FirecrawlSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(FIRECRAWL_CREDENTIAL_ID, FIRECRAWL_API_KEY_CREDENTIAL) }),
+        )
+    }
+    val linkUpTools = remember(client, credentialVault, linkUpDepth) {
+        SearchFunctionTools.create(
+            LinkUpSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(LINKUP_CREDENTIAL_ID, LINKUP_API_KEY_CREDENTIAL) }),
+            serviceOptions = buildJsonObject { put("depth", linkUpDepth) },
+        )
+    }
+    val perplexityTools = remember(client, credentialVault, perplexityMaxTokens, perplexityMaxTokensPerPage) {
+        SearchFunctionTools.create(
+            PerplexitySearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(PERPLEXITY_CREDENTIAL_ID, PERPLEXITY_API_KEY_CREDENTIAL) }),
+            serviceOptions = buildJsonObject {
+                perplexityMaxTokens?.let { put("maxTokens", it) }
+                perplexityMaxTokensPerPage?.let { put("maxTokensPerPage", it) }
+            },
+        )
+    }
+    val rikkaHubTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            RikkaHubSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL) }),
+        )
+    }
     var preferredSearchProviderId by remember(credentialVault) {
         mutableStateOf(credentialVault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
     }
@@ -317,6 +411,30 @@ fun RikkaHubAppleRoot(
     val zhipuKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL).isNullOrBlank()
     }
+    val deepSeekKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(DEEPSEEK_CREDENTIAL_ID, DEEPSEEK_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val jinaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(JINA_CREDENTIAL_ID, JINA_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val metasoKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(METASO_CREDENTIAL_ID, METASO_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val doubaoKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(DOUBAO_CREDENTIAL_ID, DOUBAO_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val bochaKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(BOCHA_CREDENTIAL_ID, BOCHA_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val firecrawlKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(FIRECRAWL_CREDENTIAL_ID, FIRECRAWL_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val linkUpKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(LINKUP_CREDENTIAL_ID, LINKUP_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
+    val perplexityKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(PERPLEXITY_CREDENTIAL_ID, PERPLEXITY_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
     val searxBaseUrl = remember(credentialVault, exaCredentialRevision) {
         credentialVault.getSecret(SEARXNG_CREDENTIAL_ID, SEARXNG_URL_CREDENTIAL)?.trim()?.trimEnd('/')
     }
@@ -329,6 +447,9 @@ fun RikkaHubAppleRoot(
     val searxConfigured = remember(searxBaseUrl, searxUsername, searxPassword) {
         isValidSearXNGConfiguration(searxBaseUrl, searxUsername, searxPassword)
     }
+    val rikkaHubKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
     val searxTools = remember(client, searxBaseUrl, searxUsername, searxPassword, searxConfigured) {
         if (!searxConfigured || searxBaseUrl == null) emptyList() else SearchFunctionTools.create(
             SearXNGSearchProvider(client),
@@ -339,15 +460,24 @@ fun RikkaHubAppleRoot(
             },
         )
     }
-    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, zhipuTools, kimiTools, serperTools, bingTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, zhipuKeyConfigured, kimiKeyConfigured, serperKeyConfigured, searxConfigured, preferredSearchProviderId) {
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, zhipuTools, deepSeekTools, jinaTools, metasoTools, doubaoTools, bochaTools, firecrawlTools, linkUpTools, perplexityTools, kimiTools, serperTools, rikkaHubTools, bingTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, zhipuKeyConfigured, deepSeekKeyConfigured, jinaKeyConfigured, metasoKeyConfigured, doubaoKeyConfigured, bochaKeyConfigured, firecrawlKeyConfigured, linkUpKeyConfigured, perplexityKeyConfigured, kimiKeyConfigured, serperKeyConfigured, rikkaHubKeyConfigured, searxConfigured, preferredSearchProviderId) {
         SearchFunctionTools.preferredConfiguredProviderTools(
             preferredSearchProviderId,
             Triple("exa", exaKeyConfigured, exaTools),
             Triple("brave", braveKeyConfigured, braveTools),
             Triple("tavily", tavilyKeyConfigured, tavilyTools),
             Triple("zhipu", zhipuKeyConfigured, zhipuTools),
+            Triple("deepseek", deepSeekKeyConfigured, deepSeekTools),
+            Triple("jina", jinaKeyConfigured, jinaTools),
+            Triple("metaso", metasoKeyConfigured, metasoTools),
+            Triple("doubao", doubaoKeyConfigured, doubaoTools),
+            Triple("bocha", bochaKeyConfigured, bochaTools),
+            Triple("firecrawl", firecrawlKeyConfigured, firecrawlTools),
+            Triple("linkup", linkUpKeyConfigured, linkUpTools),
+            Triple("perplexity", perplexityKeyConfigured, perplexityTools),
             Triple("kimi", kimiKeyConfigured, kimiTools),
             Triple("serper", serperKeyConfigured, serperTools),
+            Triple("rikkahub", rikkaHubKeyConfigured, rikkaHubTools),
             Triple("searxng", searxConfigured, searxTools),
             Triple("bing", true, bingTools),
         )
@@ -1102,7 +1232,7 @@ fun RikkaHubAppleRoot(
                                 latexEnabled = latexRendering.enabled,
                                 onLatexToggle = latexRendering.onEnabledChange,
                             )
-                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
+                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
                     }
@@ -1117,7 +1247,7 @@ fun RikkaHubAppleRoot(
                         }
                         if (providerPanelOpen) {
                             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
+                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
@@ -1162,6 +1292,9 @@ private fun ProviderPanel(
     repository: ProviderProfileRepository,
     vault: CredentialVault,
     client: HttpClient,
+    searchPreferenceStore: StringPreferenceStore,
+    configuredJinaSearchUrl: String,
+    configuredJinaScrapeUrl: String,
     loadFailed: Boolean,
     interactionEnabled: Boolean,
     onSelect: (String?) -> Boolean,
@@ -1204,7 +1337,33 @@ private fun ProviderPanel(
     var tavilyApiKey by remember(vault) { mutableStateOf("") }
     var kimiApiKey by remember(vault) { mutableStateOf("") }
     var serperApiKey by remember(vault) { mutableStateOf("") }
+    var rikkaHubApiKey by remember(vault) { mutableStateOf("") }
     var zhipuApiKey by remember(vault) { mutableStateOf("") }
+    var deepSeekApiKey by remember(vault) { mutableStateOf("") }
+    var jinaApiKey by remember(vault) { mutableStateOf("") }
+    var doubaoApiKey by remember(vault) { mutableStateOf("") }
+    var bochaApiKey by remember(vault) { mutableStateOf("") }
+    var firecrawlApiKey by remember(vault) { mutableStateOf("") }
+    var linkUpApiKey by remember(vault) { mutableStateOf("") }
+    var perplexityApiKey by remember(vault) { mutableStateOf("") }
+    var doubaoModeDraft by remember(searchPreferenceStore) {
+        mutableStateOf(searchPreferenceStore.getString(DOUBAO_MODE_KEY, DEFAULT_DOUBAO_MODE).takeIf { it in setOf("global", "custom") } ?: DEFAULT_DOUBAO_MODE)
+    }
+    var bochaSummaryDraft by remember(searchPreferenceStore) {
+        mutableStateOf(searchPreferenceStore.getString(BOCHA_SUMMARY_KEY, "true") == "true")
+    }
+    var linkUpDepthDraft by remember(searchPreferenceStore) {
+        mutableStateOf(searchPreferenceStore.getString(LINKUP_DEPTH_KEY, DEFAULT_LINKUP_DEPTH).takeIf { it in setOf("standard", "deep") } ?: DEFAULT_LINKUP_DEPTH)
+    }
+    var perplexityMaxTokensDraft by remember(searchPreferenceStore) { mutableStateOf(searchPreferenceStore.getString(PERPLEXITY_MAX_TOKENS_KEY)) }
+    var perplexityMaxTokensPerPageDraft by remember(searchPreferenceStore) { mutableStateOf(searchPreferenceStore.getString(PERPLEXITY_MAX_TOKENS_PER_PAGE_KEY)) }
+    var jinaSearchUrlDraft by remember(searchPreferenceStore, configuredJinaSearchUrl) {
+        mutableStateOf(searchPreferenceStore.getString(JINA_SEARCH_URL_KEY))
+    }
+    var jinaScrapeUrlDraft by remember(searchPreferenceStore, configuredJinaScrapeUrl) {
+        mutableStateOf(searchPreferenceStore.getString(JINA_SCRAPE_URL_KEY))
+    }
+    var metasoApiKey by remember(vault) { mutableStateOf("") }
     var preferredSearchProvider by remember(vault) {
         mutableStateOf(vault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
     }
@@ -1227,8 +1386,35 @@ private fun ProviderPanel(
     var serperKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(SERPER_CREDENTIAL_ID, SERPER_API_KEY_CREDENTIAL).isNullOrBlank())
     }
+    var rikkaHubKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
     var zhipuKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var deepSeekKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(DEEPSEEK_CREDENTIAL_ID, DEEPSEEK_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var jinaKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(JINA_CREDENTIAL_ID, JINA_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var metasoKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(METASO_CREDENTIAL_ID, METASO_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var doubaoKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(DOUBAO_CREDENTIAL_ID, DOUBAO_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var bochaKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(BOCHA_CREDENTIAL_ID, BOCHA_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var firecrawlKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(FIRECRAWL_CREDENTIAL_ID, FIRECRAWL_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var linkUpKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(LINKUP_CREDENTIAL_ID, LINKUP_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var perplexityKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(PERPLEXITY_CREDENTIAL_ID, PERPLEXITY_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var searxConfigured by remember(vault) {
         mutableStateOf(
@@ -1657,14 +1843,23 @@ private fun ProviderPanel(
     CardGroup(title = { Text("网页搜索") }) {
         formItem(headlineContent = { Text("搜索服务优先项") }) {
             Column {
-                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、智谱、Kimi、Serper、SearXNG、Bing 顺序选择。Bing 无需 API Key。")
+                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、智谱、DeepSeek、Jina、Metaso、Doubao、Bocha、Firecrawl、LinkUp、Perplexity、Kimi、Serper、RikkaHub、SearXNG、Bing 顺序选择。Bing 无需 API Key。")
                 val configuredProviders = listOfNotNull(
                     "exa".takeIf { exaKeyConfigured }?.let { it to "Exa" },
                     "brave".takeIf { braveKeyConfigured }?.let { it to "Brave Search" },
                     "tavily".takeIf { tavilyKeyConfigured }?.let { it to "Tavily" },
                     "zhipu".takeIf { zhipuKeyConfigured }?.let { it to "智谱" },
+                    "deepseek".takeIf { deepSeekKeyConfigured }?.let { it to "DeepSeek" },
+                    "jina".takeIf { jinaKeyConfigured }?.let { it to "Jina" },
+                    "metaso".takeIf { metasoKeyConfigured }?.let { it to "秘塔搜索" },
+                    "doubao".takeIf { doubaoKeyConfigured }?.let { it to "Doubao" },
+                    "bocha".takeIf { bochaKeyConfigured }?.let { it to "Bocha" },
+                    "firecrawl".takeIf { firecrawlKeyConfigured }?.let { it to "Firecrawl" },
+                    "linkup".takeIf { linkUpKeyConfigured }?.let { it to "LinkUp" },
+                    "perplexity".takeIf { perplexityKeyConfigured }?.let { it to "Perplexity" },
                     "kimi".takeIf { kimiKeyConfigured }?.let { it to "Kimi Search" },
                     "serper".takeIf { serperKeyConfigured }?.let { it to "Serper" },
+                    "rikkahub".takeIf { rikkaHubKeyConfigured }?.let { it to "RikkaHub" },
                     "searxng".takeIf { searxConfigured }?.let { it to "SearXNG" },
                 )
                 (listOf(null to "自动", "bing" to "Bing") + configuredProviders).forEach { (id, label) ->
@@ -1814,6 +2009,351 @@ private fun ProviderPanel(
                 Text(if (zhipuKeyConfigured) "智谱已配置" else "未配置智谱密钥")
             }
         }
+        formItem(headlineContent = { Text("DeepSeek Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("DeepSeek Search 与 fetch 服务用于助手启用网页搜索后的 search_web 和 scrape_web。密钥仅保存在 Apple Keychain。")
+                OutlinedTextField(
+                    value = deepSeekApiKey,
+                    onValueChange = { deepSeekApiKey = it },
+                    label = { Text("DeepSeek API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && deepSeekApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(DEEPSEEK_CREDENTIAL_ID, DEEPSEEK_API_KEY_CREDENTIAL, deepSeekApiKey.trim())) {
+                            deepSeekApiKey = ""
+                            deepSeekKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (deepSeekKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(DEEPSEEK_CREDENTIAL_ID, DEEPSEEK_API_KEY_CREDENTIAL)) {
+                            deepSeekApiKey = ""
+                            deepSeekKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (deepSeekKeyConfigured) "DeepSeek 已配置" else "未配置 DeepSeek 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("Jina 搜索和阅读地址") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("可配置 Jina Search 和 Reader 的 HTTPS 地址；留空使用官方默认地址。地址作为普通设置保存在本机偏好中，API Key 单独保存在安全凭据库。")
+                OutlinedTextField(
+                    value = jinaSearchUrlDraft,
+                    onValueChange = { jinaSearchUrlDraft = it },
+                    label = { Text("Jina Search URL") },
+                    placeholder = { Text(JINA_DEFAULT_SEARCH_URL) },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = jinaScrapeUrlDraft,
+                    onValueChange = { jinaScrapeUrlDraft = it },
+                    label = { Text("Jina Reader URL") },
+                    placeholder = { Text(JINA_DEFAULT_SCRAPE_URL) },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("只接受 HTTPS 地址；查询凭据不会发送到 HTTP 地址。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = interactionEnabled && isValidOptionalJinaEndpoint(jinaSearchUrlDraft) && isValidOptionalJinaEndpoint(jinaScrapeUrlDraft),
+                        onClick = {
+                            searchPreferenceStore.putString(JINA_SEARCH_URL_KEY, jinaSearchUrlDraft.trim())
+                            searchPreferenceStore.putString(JINA_SCRAPE_URL_KEY, jinaScrapeUrlDraft.trim())
+                            onSearchCredentialChanged()
+                        },
+                    ) { Text("保存地址") }
+                    TextButton(enabled = interactionEnabled, onClick = {
+                        jinaSearchUrlDraft = ""
+                        jinaScrapeUrlDraft = ""
+                        searchPreferenceStore.putString(JINA_SEARCH_URL_KEY, "")
+                        searchPreferenceStore.putString(JINA_SCRAPE_URL_KEY, "")
+                        onSearchCredentialChanged()
+                    }) { Text("恢复官方地址") }
+                }
+            }
+        }
+        formItem(headlineContent = { Text("Jina API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Jina Search 和 Reader 使用同一 API Key。密钥仅保存在 Apple Keychain。")
+                OutlinedTextField(
+                    value = jinaApiKey,
+                    onValueChange = { jinaApiKey = it },
+                    label = { Text("Jina API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && jinaApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(JINA_CREDENTIAL_ID, JINA_API_KEY_CREDENTIAL, jinaApiKey.trim())) {
+                            jinaApiKey = ""
+                            jinaKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (jinaKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(JINA_CREDENTIAL_ID, JINA_API_KEY_CREDENTIAL)) {
+                            jinaApiKey = ""
+                            jinaKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (jinaKeyConfigured) "Jina 已配置" else "未配置 Jina 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("秘塔搜索 API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Metaso 搜索 API Key 仅保存在 Apple Keychain，用于 search_web。Metaso 不提供 scrape_web。")
+                OutlinedTextField(
+                    value = metasoApiKey,
+                    onValueChange = { metasoApiKey = it },
+                    label = { Text("Metaso API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && metasoApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(METASO_CREDENTIAL_ID, METASO_API_KEY_CREDENTIAL, metasoApiKey.trim())) {
+                            metasoApiKey = ""
+                            metasoKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (metasoKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(METASO_CREDENTIAL_ID, METASO_API_KEY_CREDENTIAL)) {
+                            metasoApiKey = ""
+                            metasoKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (metasoKeyConfigured) "秘塔搜索已配置" else "未配置 Metaso 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("Doubao Search API Key 和模式") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Doubao Search API Key 仅保存在 Apple Keychain。GLOBAL 使用 global_search；CUSTOM 使用 web_search。")
+                OutlinedTextField(
+                    value = doubaoApiKey,
+                    onValueChange = { doubaoApiKey = it },
+                    label = { Text("Doubao API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = doubaoModeDraft == "custom", enabled = interactionEnabled, onClick = { doubaoModeDraft = "custom" })
+                    Text("Custom")
+                    RadioButton(selected = doubaoModeDraft == "global", enabled = interactionEnabled, onClick = { doubaoModeDraft = "global" })
+                    Text("Global")
+                    TextButton(enabled = interactionEnabled, onClick = {
+                        searchPreferenceStore.putString(DOUBAO_MODE_KEY, doubaoModeDraft)
+                        onSearchCredentialChanged()
+                    }) { Text("保存模式") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && doubaoApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(DOUBAO_CREDENTIAL_ID, DOUBAO_API_KEY_CREDENTIAL, doubaoApiKey.trim())) {
+                            doubaoApiKey = ""
+                            doubaoKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存密钥") }
+                    if (doubaoKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(DOUBAO_CREDENTIAL_ID, DOUBAO_API_KEY_CREDENTIAL)) {
+                            doubaoApiKey = ""
+                            doubaoKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (doubaoKeyConfigured) "Doubao 已配置" else "未配置 Doubao 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("Bocha Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Bocha API Key 仅保存在 Apple Keychain；结果摘要开关作为普通设置保存在本机偏好中。")
+                OutlinedTextField(
+                    value = bochaApiKey,
+                    onValueChange = { bochaApiKey = it },
+                    label = { Text("Bocha API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("包含摘要", modifier = Modifier.weight(1f))
+                    Switch(checked = bochaSummaryDraft, enabled = interactionEnabled, onCheckedChange = { value ->
+                        bochaSummaryDraft = value
+                        searchPreferenceStore.putString(BOCHA_SUMMARY_KEY, value.toString())
+                        onSearchCredentialChanged()
+                    })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && bochaApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(BOCHA_CREDENTIAL_ID, BOCHA_API_KEY_CREDENTIAL, bochaApiKey.trim())) {
+                            bochaApiKey = ""
+                            bochaKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (bochaKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(BOCHA_CREDENTIAL_ID, BOCHA_API_KEY_CREDENTIAL)) {
+                            bochaApiKey = ""
+                            bochaKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (bochaKeyConfigured) "Bocha 已配置" else "未配置 Bocha 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("Firecrawl Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Firecrawl API Key 仅保存在 Apple Keychain。search_web 的来源和分类参数由工具调用提供。")
+                OutlinedTextField(
+                    value = firecrawlApiKey,
+                    onValueChange = { firecrawlApiKey = it },
+                    label = { Text("Firecrawl API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && firecrawlApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(FIRECRAWL_CREDENTIAL_ID, FIRECRAWL_API_KEY_CREDENTIAL, firecrawlApiKey.trim())) {
+                            firecrawlApiKey = ""
+                            firecrawlKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (firecrawlKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(FIRECRAWL_CREDENTIAL_ID, FIRECRAWL_API_KEY_CREDENTIAL)) {
+                            firecrawlApiKey = ""
+                            firecrawlKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (firecrawlKeyConfigured) "Firecrawl 已配置" else "未配置 Firecrawl 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("LinkUp Search API Key 和深度") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("LinkUp API Key 仅保存在 Apple Keychain；搜索深度作为普通设置保存在本机偏好中。")
+                OutlinedTextField(
+                    value = linkUpApiKey,
+                    onValueChange = { linkUpApiKey = it },
+                    label = { Text("LinkUp API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("standard" to "Standard", "deep" to "Deep").forEach { (value, label) ->
+                        FilterChip(
+                            selected = linkUpDepthDraft == value,
+                            enabled = interactionEnabled,
+                            onClick = {
+                                linkUpDepthDraft = value
+                                searchPreferenceStore.putString(LINKUP_DEPTH_KEY, value)
+                                onSearchCredentialChanged()
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && linkUpApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(LINKUP_CREDENTIAL_ID, LINKUP_API_KEY_CREDENTIAL, linkUpApiKey.trim())) {
+                            linkUpApiKey = ""
+                            linkUpKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (linkUpKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(LINKUP_CREDENTIAL_ID, LINKUP_API_KEY_CREDENTIAL)) {
+                            linkUpApiKey = ""
+                            linkUpKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (linkUpKeyConfigured) "LinkUp 已配置" else "未配置 LinkUp 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("Perplexity Search API Key 和结果 Token 限制") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Perplexity API Key 仅保存在 Apple Keychain；Token 限制作为普通设置保存在本机偏好。留空时使用服务默认值。")
+                OutlinedTextField(
+                    value = perplexityApiKey,
+                    onValueChange = { perplexityApiKey = it },
+                    label = { Text("Perplexity API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = perplexityMaxTokensDraft,
+                    onValueChange = { perplexityMaxTokensDraft = it.filter(Char::isDigit) },
+                    label = { Text("最大 Token 数（可选）") },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = perplexityMaxTokensPerPageDraft,
+                    onValueChange = { perplexityMaxTokensPerPageDraft = it.filter(Char::isDigit) },
+                    label = { Text("每页最大 Token 数（可选）") },
+                    singleLine = true,
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    enabled = interactionEnabled && isValidOptionalPositiveInt(perplexityMaxTokensDraft) && isValidOptionalPositiveInt(perplexityMaxTokensPerPageDraft),
+                    onClick = {
+                        searchPreferenceStore.putString(PERPLEXITY_MAX_TOKENS_KEY, perplexityMaxTokensDraft.trim())
+                        searchPreferenceStore.putString(PERPLEXITY_MAX_TOKENS_PER_PAGE_KEY, perplexityMaxTokensPerPageDraft.trim())
+                        onSearchCredentialChanged()
+                    },
+                ) { Text("保存 Token 限制") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && perplexityApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(PERPLEXITY_CREDENTIAL_ID, PERPLEXITY_API_KEY_CREDENTIAL, perplexityApiKey.trim())) {
+                            perplexityApiKey = ""
+                            perplexityKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (perplexityKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(PERPLEXITY_CREDENTIAL_ID, PERPLEXITY_API_KEY_CREDENTIAL)) {
+                            perplexityApiKey = ""
+                            perplexityKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (perplexityKeyConfigured) "Perplexity 已配置" else "未配置 Perplexity 密钥")
+            }
+        }
         formItem(headlineContent = { Text("Kimi Search API Key") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("未配置 Exa、Brave 或 Tavily 密钥时，助手的 search_web 和 scrape_web 工具可使用 Kimi Search。密钥仅保存在 Apple Keychain。")
@@ -1874,6 +2414,37 @@ private fun ProviderPanel(
                     }) { Text("删除密钥") }
                 }
                 Text(if (serperKeyConfigured) "Serper 已配置" else "未配置 Serper 密钥")
+            }
+        }
+        formItem(headlineContent = { Text("RikkaHub Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("RikkaHub 联网搜索通过官方 sourced-answer API 提供答案和来源链接；密钥仅保存在 Apple Keychain。该服务不提供网页抓取。")
+                OutlinedTextField(
+                    value = rikkaHubApiKey,
+                    onValueChange = { rikkaHubApiKey = it },
+                    label = { Text("RikkaHub Search API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && rikkaHubApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL, rikkaHubApiKey.trim())) {
+                            rikkaHubApiKey = ""
+                            rikkaHubKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (rikkaHubKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL)) {
+                            rikkaHubApiKey = ""
+                            rikkaHubKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (rikkaHubKeyConfigured) "RikkaHub Search 已配置" else "未配置 RikkaHub Search 密钥")
             }
         }
         formItem(headlineContent = { Text("SearXNG 搜索服务") }) {
@@ -2029,8 +2600,51 @@ private const val KIMI_CREDENTIAL_ID = "kimi-search"
 private const val KIMI_API_KEY_CREDENTIAL = "apiKey"
 private const val SERPER_CREDENTIAL_ID = "serper-search"
 private const val SERPER_API_KEY_CREDENTIAL = "apiKey"
+private const val RIKKAHUB_SEARCH_CREDENTIAL_ID = "rikkahub-search"
+private const val RIKKAHUB_SEARCH_API_KEY_CREDENTIAL = "apiKey"
 private const val ZHIPU_CREDENTIAL_ID = "zhipu-search"
 private const val ZHIPU_API_KEY_CREDENTIAL = "apiKey"
+private const val DEEPSEEK_CREDENTIAL_ID = "deepseek-search"
+private const val DEEPSEEK_API_KEY_CREDENTIAL = "apiKey"
+private const val JINA_CREDENTIAL_ID = "jina-search"
+private const val JINA_API_KEY_CREDENTIAL = "apiKey"
+private const val METASO_CREDENTIAL_ID = "metaso-search"
+private const val METASO_API_KEY_CREDENTIAL = "apiKey"
+private const val JINA_SEARCH_URL_KEY = "search.jina.searchUrl"
+private const val JINA_SCRAPE_URL_KEY = "search.jina.scrapeUrl"
+private const val JINA_DEFAULT_SEARCH_URL = "https://s.jina.ai/"
+private const val JINA_DEFAULT_SCRAPE_URL = "https://r.jina.ai/"
+private const val DOUBAO_CREDENTIAL_ID = "doubao-search"
+private const val DOUBAO_API_KEY_CREDENTIAL = "apiKey"
+private const val BOCHA_CREDENTIAL_ID = "bocha-search"
+private const val BOCHA_API_KEY_CREDENTIAL = "apiKey"
+private const val FIRECRAWL_CREDENTIAL_ID = "firecrawl-search"
+private const val FIRECRAWL_API_KEY_CREDENTIAL = "apiKey"
+private const val LINKUP_CREDENTIAL_ID = "linkup-search"
+private const val LINKUP_API_KEY_CREDENTIAL = "apiKey"
+private const val PERPLEXITY_CREDENTIAL_ID = "perplexity-search"
+private const val PERPLEXITY_API_KEY_CREDENTIAL = "apiKey"
+private const val DOUBAO_MODE_KEY = "search.doubao.mode"
+private const val DEFAULT_DOUBAO_MODE = "custom"
+private const val BOCHA_SUMMARY_KEY = "search.bocha.summary"
+private const val LINKUP_DEPTH_KEY = "search.linkup.depth"
+private const val DEFAULT_LINKUP_DEPTH = "standard"
+private const val PERPLEXITY_MAX_TOKENS_KEY = "search.perplexity.maxTokens"
+private const val PERPLEXITY_MAX_TOKENS_PER_PAGE_KEY = "search.perplexity.maxTokensPerPage"
+
+private fun isValidOptionalJinaEndpoint(value: String): Boolean =
+    value.isBlank() || validatedJinaEndpoint(value, "") != null
+
+private fun validatedJinaEndpoint(value: String, defaultValue: String): String? {
+    val normalized = value.trim().ifEmpty { return defaultValue }
+    val parsed = runCatching { URLBuilder(normalized).build() }.getOrNull() ?: return null
+    if (parsed.protocol.name != "https" || parsed.host.isBlank()) return null
+    if (!parsed.user.isNullOrEmpty() || !parsed.password.isNullOrEmpty() || parsed.fragment.isNotEmpty()) return null
+    return normalized
+}
+
+private fun isValidOptionalPositiveInt(value: String): Boolean =
+    value.isBlank() || value.toIntOrNull()?.let { it > 0 } == true
 
 private fun assistantStringSet(assistant: JsonObject, key: String): Set<String> =
     (assistant[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()

@@ -2,10 +2,9 @@
 
 ## 最新集成状态（2027-01-01）
 
-- 当前稳定远端提交为 `790aa69dcfaf83b4faa5eca4425a054edb232689`；当前工作区包含待集成批次：多会话最后有效快照恢复、Android 3.4.1 设置/MCP 导入、Gemini OAuth Bearer 与 401 单次刷新、Provider 未保存 API Key 草稿模型发现、聊天历史创建时间排序、MCP SSE 地址同源校验，以及 Swift App target 编译修复。
-- 本地 `:shared-core:testAndroidHostTest` **374/374** 通过；MCP 定向测试通过（MCP server/client 共 30 项，Android backup adapter 的 MCP 导入用例也包含在全套中）；`:shared-ui:compileAndroidMain` 成功。工作区尚未提交。
-- #66 (`2cebec0`) 失败终态。#68 的 xcode-27 ARM64 Runner 已通过 `shared-core` 和 `shared-ui` iOS Simulator tests、Release Framework 构建；Xcode App Swift compile 因未 import `RikkaHubSharedUI` 导致 OAuth registry 不可见，并且 SwiftUI `onChange` 回调签名不匹配。两处已在工作区修复，待新 SHA 验证。#70 正在 xcode-27 ARM64 Runner 执行，目标 `790aa69`；不重复触发该 SHA。
-- GitHub HTTPS/DNS 已恢复并通过 `git ls-remote` 验证；推送本批时先确认远端仍是 `790aa69`。本阶段不生成 IPA。
+- 稳定远端基线为 `8c4c93dea4605e5c879ef894738e12cc76202821`。当前未提交批次加入 RikkaHub sourced-answer 搜索，并完成 19 项搜索 provider 的 CMP 路由/Keychain 配置；Lorebook 多条目 CRUD/绑定/请求注入和前批技能/MCP 增量也在此批。
+- 本机 JDK 21 下 `:shared-core:testAndroidHostTest :shared-ui:compileAndroidMain --offline --no-configuration-cache` **458/458** 通过。#77 (`53126280431`) 对 8c4c93d 的五个独立 Apple 验证 Job 中，Simulator、ARM64 Framework、Xcode Release、Apple API interop 均因共同源码 Kotlin/Native 编译失败而失败；实际错误是 `toSortedMap` 和 `putIfAbsent` 不属于该 common 编译目标支持 API。共享源码修复已完成，定向回归 9/9 通过，修复后 Apple CI 尚待新 SHA。
+- 本机 Maven DNS 和 GitHub DNS 当前都无法解析；推送受网络解析阻塞。当前工作区修改已保存；不重写历史、不生成 IPA。待恢复 push 后核对远端 main 并对最新 SHA 启动一次 Apple workflow。
 
 ## 当前冲刺交接（2026-12-31）
 

@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +48,8 @@ fun PromptInjectionProfilesPanel(
     var status by remember(repository) { mutableStateOf<String?>(null) }
     var createMode by remember { mutableStateOf(false) }
     var createLorebook by remember { mutableStateOf(false) }
+    var editingMode by remember { mutableStateOf<PromptInjection.Mode?>(null) }
+    var editingLorebook by remember { mutableStateOf<PromptLorebook?>(null) }
     var loading by remember(repository) { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
@@ -95,7 +99,11 @@ fun PromptInjectionProfilesPanel(
                         selectedLorebookIds,
                     ) },
                     onEnabled = { enabled -> save({ repository.upsertModeInjection(mode.copy(enabled = enabled)) }, "模式注入已保存。") },
-                    onDelete = { save({ repository.deleteModeInjection(mode.id) }, "模式注入已删除。") },
+                    onEdit = { editingMode = mode },
+                    onDelete = {
+                        if (mode.id in selectedModeInjectionIds) onSelectionChanged(selectedModeInjectionIds - mode.id, selectedLorebookIds)
+                        save({ repository.deleteModeInjection(mode.id) }, "模式注入已删除。")
+                    },
                 )
             }
             if (catalog.lorebooks.isNotEmpty()) item { Text("Lorebooks", style = MaterialTheme.typography.titleSmall) }
@@ -110,7 +118,11 @@ fun PromptInjectionProfilesPanel(
                         if (selected) selectedLorebookIds + book.id else selectedLorebookIds - book.id,
                     ) },
                     onEnabled = { enabled -> save({ repository.upsertLorebook(book.copy(enabled = enabled)) }, "Lorebook 已保存。") },
-                    onDelete = { save({ repository.deleteLorebook(book.id) }, "Lorebook 已删除。") },
+                    onEdit = { editingLorebook = book },
+                    onDelete = {
+                        if (book.id in selectedLorebookIds) onSelectionChanged(selectedModeInjectionIds, selectedLorebookIds - book.id)
+                        save({ repository.deleteLorebook(book.id) }, "Lorebook 已删除。")
+                    },
                 )
             }
         }
@@ -124,19 +136,53 @@ fun PromptInjectionProfilesPanel(
             save({ repository.upsertModeInjection(PromptInjection.Mode(id = newPromptInjectionId(), name = name, content = content)) }, "模式注入已创建。")
         },
     )
+    editingMode?.let { mode -> CreateModeDialog(
+        initialName = mode.name,
+        initialContent = mode.content,
+        title = "编辑模式注入",
+        onDismiss = { editingMode = null },
+        onCreate = { name, content ->
+            editingMode = null
+            save({ repository.upsertModeInjection(mode.copy(name = name, content = content)) }, "模式注入已更新。")
+        },
+    ) }
     if (createLorebook) CreateLorebookDialog(
         onDismiss = { createLorebook = false },
-        onCreate = { name, keyword, content ->
+        onCreate = { name, drafts ->
             createLorebook = false
             save({
                 repository.upsertLorebook(PromptLorebook(
                     id = newPromptInjectionId(),
                     name = name,
-                    entries = listOf(PromptInjection.Keyword(id = newPromptInjectionId(), name = name, keywords = listOf(keyword), content = content)),
+                    entries = drafts.map { draft ->
+                        PromptInjection.Keyword(
+                            id = newPromptInjectionId(),
+                            name = name,
+                            keywords = parsePromptKeywords(draft.keywords),
+                            content = draft.content.trim(),
+                        )
+                    },
                 ))
             }, "Lorebook 已创建。")
         },
     )
+    editingLorebook?.let { book -> CreateLorebookDialog(
+        initial = book,
+        onDismiss = { editingLorebook = null },
+        onCreate = { name, drafts ->
+            editingLorebook = null
+            val nextBook = book.copy(
+                name = name,
+                entries = drafts.map { draft ->
+                    val keywords = parsePromptKeywords(draft.keywords)
+                    val content = draft.content.trim()
+                    draft.original?.copy(name = name, keywords = keywords, content = content)
+                        ?: PromptInjection.Keyword(id = newPromptInjectionId(), name = name, keywords = keywords, content = content)
+                },
+            )
+            save({ repository.upsertLorebook(nextBook) }, "Lorebook 已更新。")
+        },
+    ) }
 }
 
 @Composable
@@ -147,6 +193,7 @@ private fun InjectionRow(
     enabled: Boolean,
     onSelected: (Boolean) -> Unit,
     onEnabled: (Boolean) -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -154,6 +201,7 @@ private fun InjectionRow(
             Checkbox(checked = selected, onCheckedChange = onSelected, enabled = enabled)
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { onEnabled(!enabled) }) { Text(if (enabled) "停用" else "启用") }
+            TextButton(onClick = onEdit) { Text("编辑") }
             TextButton(onClick = onDelete) { Text("删除") }
         }
         if (subtitle.isNotBlank()) Text(subtitle, modifier = Modifier.padding(start = 48.dp), maxLines = 3, style = MaterialTheme.typography.bodySmall)
@@ -161,12 +209,18 @@ private fun InjectionRow(
 }
 
 @Composable
-private fun CreateModeDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
+private fun CreateModeDialog(
+    initialName: String = "",
+    initialContent: String = "",
+    title: String = "新增模式注入",
+    onDismiss: () -> Unit,
+    onCreate: (String, String) -> Unit,
+) {
+    var name by remember(title, initialName) { mutableStateOf(initialName) }
+    var content by remember(title, initialContent) { mutableStateOf(initialContent) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新增模式注入") },
+        title = { Text(title) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true)
             OutlinedTextField(content, { content = it }, label = { Text("注入内容") }, minLines = 3)
@@ -177,22 +231,71 @@ private fun CreateModeDialog(onDismiss: () -> Unit, onCreate: (String, String) -
 }
 
 @Composable
-private fun CreateLorebookDialog(onDismiss: () -> Unit, onCreate: (String, String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var keyword by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
+private fun CreateLorebookDialog(
+    initial: PromptLorebook? = null,
+    onDismiss: () -> Unit,
+    onCreate: (String, List<LorebookEntryDraft>) -> Unit,
+) {
+    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var entries by remember(initial) {
+        val existingEntries = initial?.entries.orEmpty()
+        mutableStateOf(
+            if (existingEntries.isEmpty()) listOf(LorebookEntryDraft(null, "", ""))
+            else existingEntries.map { LorebookEntryDraft(it, it.keywords.joinToString(", "), it.content) },
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新增 Lorebook") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true)
-            OutlinedTextField(keyword, { keyword = it }, label = { Text("触发关键词") }, singleLine = true)
-            OutlinedTextField(content, { content = it }, label = { Text("注入内容") }, minLines = 3)
-        } },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim(), keyword.trim(), content.trim()) }, enabled = name.isNotBlank() && keyword.isNotBlank() && content.isNotBlank()) { Text("保存") } },
+        title = { Text(if (initial == null) "新增 Lorebook" else "编辑 Lorebook") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(name, { name = it }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                entries.forEachIndexed { index, entry ->
+                    Text("条目 ${index + 1}", style = MaterialTheme.typography.labelLarge)
+                    OutlinedTextField(
+                        entry.keywords,
+                        { value -> entries = entries.mapIndexed { i, old -> if (i == index) old.copy(keywords = value) else old } },
+                        label = { Text("触发关键词（逗号分隔）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        entry.content,
+                        { value -> entries = entries.mapIndexed { i, old -> if (i == index) old.copy(content = value) else old } },
+                        label = { Text("注入内容") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (entries.size > 1) TextButton(onClick = { entries = entries.filterIndexed { i, _ -> i != index } }) { Text("删除此条目") }
+                }
+                OutlinedButton(
+                    onClick = { entries = entries + LorebookEntryDraft(null, "", "") },
+                    enabled = entries.size < 64,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("添加条目") }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onCreate(name.trim(), entries) },
+                enabled = name.isNotBlank() && entries.all { parsePromptKeywords(it.keywords).isNotEmpty() && it.content.isNotBlank() },
+            ) { Text("保存") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
 
+private data class LorebookEntryDraft(
+    val original: PromptInjection.Keyword?,
+    val keywords: String,
+    val content: String,
+)
+
 @OptIn(ExperimentalUuidApi::class)
 private fun newPromptInjectionId(): String = Uuid.random().toString()
+
+private fun parsePromptKeywords(value: String): List<String> =
+    value.split(',').map(String::trim).filter(String::isNotEmpty).distinct().take(64)

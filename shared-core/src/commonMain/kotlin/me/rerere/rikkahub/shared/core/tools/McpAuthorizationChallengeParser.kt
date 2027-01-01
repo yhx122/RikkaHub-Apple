@@ -95,7 +95,7 @@ private fun parseChallengeParameters(raw: String): Map<String, String>? {
         val value = if (rawValue.startsWith('"') && rawValue.endsWith('"') && rawValue.length >= 2) {
             unescapeQuoted(rawValue.substring(1, rawValue.length - 1)) ?: continue
         } else rawValue.takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) } ?: continue
-        if (value.length <= MAX_HINT_VALUE_LENGTH) result.putIfAbsent(name, value)
+        if (value.length <= MAX_HINT_VALUE_LENGTH && name !in result) result[name] = value
     }
     return result
 }

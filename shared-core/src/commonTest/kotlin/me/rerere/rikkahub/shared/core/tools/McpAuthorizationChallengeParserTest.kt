@@ -37,6 +37,16 @@ class McpAuthorizationChallengeParserTest {
     }
 
     @Test
+    fun duplicateAuthorizationHintsKeepTheFirstValue() {
+        val hints = parseMcpAuthorizationChallenge(
+            "Bearer resource_metadata=\"https://first.example.test/metadata\", " +
+                "resource_metadata=\"https://second.example.test/metadata\"",
+        )
+
+        assertEquals("https://first.example.test/metadata", hints?.resourceMetadataUrl)
+    }
+
+    @Test
     fun registryKeepsHintsScopedByServerAndClearsInvalidOrReplacedChallenges() {
         McpAuthorizationChallengeRegistry.record(
             "mcp-one",

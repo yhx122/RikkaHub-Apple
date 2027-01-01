@@ -2,7 +2,7 @@
 
 ## 最新功能批次（2027-01-01）
 
-- **本轮功能集成：** Serper、Bing 与智谱搜索通过真实 Ktor provider 接入工具路由，API key 经 CredentialVault 保存；Assistant mode injection/Lorebook 现在支持持久化、按助手选择并进入实际聊天请求，带 Android 设置 JSON 兼容与有界校验；Skills 可从文件/完整目录导入；MCP 可复制限长文本资源，并从 401 的 `WWW-Authenticate` 安全提取授权提示（不会自动访问提示地址或传递 MCP 凭据）。新增 MCP 401 集成测试及 OpenAI-compatible `/models` fragment 回归。共享 JVM **414/414**、`:shared-ui:compileAndroidMain` 通过；本批 Apple ARM64 尚待 CI。
+- **本轮功能集成：** 搜索工具目前接入 Exa、Brave、Tavily、Kimi、SearXNG、Serper、Bing、智谱、DeepSeek、Doubao、Bocha、Firecrawl、Jina、LinkUp、Metaso、Ollama、Perplexity、Tinyfish 与 RikkaHub；搜索与可读网页抓取按服务能力提供，密钥经 CredentialVault 管理，Jina endpoint 与服务选项使用平台字符串偏好存储。助手 Mode Injection/Lorebook 支持多条目 CRUD、助手绑定并进入真实请求；Skills 支持文件/目录导入；MCP 支持限长文本资源复制和安全展示 401 授权提示。当前共享回归 **458/458**，`:shared-ui:compileAndroidMain` 通过；最新 Apple #77 暴露 Kotlin/Native common-source API 兼容错误，已在工作区修复，修复后 Apple 验证待新 SHA。
 
 - **聊天/恢复：** 会话库保存 last-known-good 多会话快照；损坏快照恢复优先用完整备份，旧 `primary` 作为兼容后备，并保留损坏原件。历史列表可以按更新时间或创建时间排序，置顶仍优先。
 - **Provider：** Gemini chat 和模型发现优先使用 OAuth Bearer，401 时刷新并仅重试一次；Provider 编辑页未保存的 API Key 草稿可直接用于模型发现，空草稿回退到已存凭据。
@@ -33,7 +33,7 @@
 | 多助手、提示词、记忆、注入和配置快照 | 保留 | `app/`；`Assistant.kt`、`ConversationConfig.kt` | 已有保留完整 envelope/nested unknown fields 的 JSON snapshot、类型化部分更新、助手 catalog CRUD/active selection repository 和 Android assistant→新会话默认配置映射；Root 已接入 CMP assistant editor 与持久化。Mode injection/Lorebook 已支持 Android wire JSON 往返、CRUD、助手绑定、触发与安全注入真实 Provider 请求；memory 与 Android 后台记忆整理仍未完整移植。 |
 | Markdown、LaTeX、代码高亮、推理和选择能力 | 保留，BetterText 核心能力不可降级 | `app/`；BetterText Gradle catalog entries | 聊天正文接入 CMP Markdown 0.43.0 的 GFM、语法高亮和选择容器；消息文本复制保留 Markdown 原文和原版分隔语义，代码块复制控件无障碍名称带 fenced language，inline code 合法 HEX/RGB/RGBA 颜色展示随字体缩放且可读的色块。GFM inline `$…$`/block `$$…$$` 使用 Orcex 0.5.0 parser/layout/render API，并通过共享适配器覆盖行内与块级布局及解析失败源码回退；Android citation 格式支持可信 HTTPS 来源点击，旧 citation ID 显示来源域名但不虚构跳转目标；无效 citation 会被抑制。LaTeX 持久化开关默认开启。新增 common tests 尚待运行，Compose/Kotlin Native 实际编译仍待 ARM64 CI。 |
 | 图片、文档、OCR、附件和文件处理 | 保留 | `document/`、`app/`、`mediagen/` | 已有 Android conversation capsule ZIP 导入审核 UI、批量导入与附件 staged commit/rollback；冲突会话默认取消并禁用选择，可全选可导入项；所选 capsule 显示分支文本有界预览，缺失引用附件和归档失败有 Android 重新导出/本地空间恢复提示。聊天附件可多选并在发送前移除；文档消息可经 Android FileProvider/iOS share sheet 打开或分享，URI 限定在 app-private attachment roots。Android full-backup ZIP 有界读取，可展示只读摘要并明确 SQLite/Room 仍未恢复。Native 编译、OCR 和 media generation 尚缺。 |
-| 联网搜索、网页读取 | 保留 | `search/`、`web/` | shared-core 已有 Exa、Brave、Tavily、Kimi、SearXNG，以及本批 Serper、Bing、智谱 Ktor 搜索适配器；可按已配置项选择优先 provider，密钥保存在 CredentialVault，均接入聊天工具路由并有 MockEngine tests。完整原版搜索服务目录、网页读取/抓取能力映射及真实服务账户验收仍未完成。 |
+| 联网搜索、网页读取 | 保留 | `search/`、`web/` | shared-core 已有 Exa、Brave、Tavily、Kimi、SearXNG、Serper、Bing、智谱、DeepSeek、Doubao、Bocha、Firecrawl、Jina、LinkUp、Metaso、Ollama、Perplexity、Tinyfish、RikkaHub Ktor 适配器；已接入 Root 工具路由和对应设置，凭据进入 CredentialVault，适配器有 MockEngine tests。原版剩余服务与 Custom JS 能力、真实服务账户验收仍未完成。 |
 | 语音输入、TTS | 保留 | `speech/` | 已有 common composer 语音草稿状态模型和 partial/final/取消/权限失败测试；iOS Speech、Android RecognizerIntent 和 composer 按钮未接入，尚不可用。TTS 尚未移植。 |
 | 图片/视频生成及其他媒体功能 | 保留 | `mediagen/`、`app/` | 尚未移植 |
 | Function Calling | 保留 | `ai/`、`app/`；需按实际调用链逐项映射 | OpenAI-compatible 工具协议已有基础；Anthropic/Gemini 原生 tool schema、历史 tool call/result 编码与流式调用事件有 JVM 覆盖。FunctionToolRegistry 支持每个工具按参数选择 AUTO/显式审批；StreamingChatSession 暂停 pending 调用，Root 中 `FunctionToolApprovalCard` 提供参数预览及批准/拒绝并续跑。Android built-in search 已映射到 Anthropic `web_search_20250305` 和 Gemini `googleSearch` 请求；Agent 多步骤执行仍未完成。 |

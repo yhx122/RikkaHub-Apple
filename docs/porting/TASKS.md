@@ -2,9 +2,9 @@
 
 ## 最新验证增量（2027-01-01）
 
-- 待集成批次已实现聊天多会话 last-known-good 恢复、Android full-backup 设置/MCP 导入防冲突与回滚、Gemini OAuth Bearer/401 刷新、未保存 Provider API Key 草稿发现、创建时间排序和 MCP SSE 同源地址保护。
-- `:shared-core:testAndroidHostTest` **374/374** 通过；MCP 定向类 **30/30** 通过；`:shared-ui:compileAndroidMain` 通过。Apple Simulator tests/Framework 在 #68 通过，Xcode Swift App 编译错误已修复但尚待 ARM64 Runner 验证。
-- #66 失败终态；#70 正在 xcode-27 ARM64 Runner 上验证 `790aa69`。对同一 SHA 不重跑，待本批正常提交推送后再为新 SHA 安排一次验证；不生成 IPA。
+- 搜索 provider 已扩展到 19 项并接入 CMP 工具路由/Keychain 设置；Lorebook/Mode Injection 已支持多条目管理、持久化、助手绑定和请求注入，Skills 文件/目录导入及 MCP 安全授权提示/资源复制同步集成。
+- 最近完整共享 JVM 回归 **458/458**，`:shared-ui:compileAndroidMain` 通过。#77 对 `8c4c93d` 的 Apple 五路实际编译发现 `PromptInjectionTransformer` 的 JVM-only `toSortedMap` 和 MCP challenge parser 的 `MutableMap.putIfAbsent` 不兼容 Kotlin/Native；当前工作区已改成 common Kotlin 排序/首次赋值并新增重复 challenge 首值回归。Apple 修复后需对新 SHA 重新验证。
+- 本机 Gradle 需 JDK 21；测试用全局 Gradle cache 已授权使用。Maven DNS 当前失败，本轮全套测试可用缓存完成；GitHub DNS 仍待恢复，当前批尚未推送。不生成 IPA。
 
 ## 最新验证增量（2026-12-31）
 
