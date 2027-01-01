@@ -262,3 +262,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - Run #58 ([Actions](https://github.com/yhx122/RikkaHub-Apple/actions/runs/52974213676)) used `macos-26` ARM64 on SHA `686ec94`. Shared-core iOS Simulator tests passed. `:shared-ui:compileKotlinIosSimulatorArm64` then failed before UI tests, Framework, and Xcode Release.
 - First source errors: `MediaAttachmentAction.ios.kt` interpolated `$label附件` as an unresolved `label附件`; `AssistantMessageSpeechAction.ios.kt` used an unqualified AVSpeechBoundary value. Both fixes are in the current unpushed batch. This was a code failure, not runner capacity.
 - Current local validation is shared JVM **471/471**, Android shared UI `:shared-ui:compileAndroidMain` **BUILD SUCCESSFUL**. It does not establish Apple Native or simulator success. Schedule one workflow for the latest pushed SHA after integration; no IPA is produced.
+
+### Apple workflow #60/#61 and queue limit — 2027-01-01
+
+- #60 (`52984329588`, SHA `878057893b2fc27bb628bb2781884e4288ae15d0`, `macos-26`) completed without a runner or build steps. One alternate attempt, #61 (`53094888815`, same SHA, `xcode-27`), acquired ARM64/Xcode 27 and passed shared-core iOS Simulator tests. Shared UI compilation then failed in `PlatformMemoryFileStore.ios.kt`; Framework and Xcode Release did not run.
+- The UI call now uses `NSFileManager.createFileAtPath` followed by same-directory POSIX `rename`; this is not Apple-verified yet. #61 ended 4m15s after acquiring a runner, so this failure was code, not capacity.
+- New policy: check GitHub REST once, stop actively waiting after 120 seconds, and resume feature work. Keep an unassigned run in the background. Do not cancel a runner that started real work. For each new stable SHA, use at most one compatible free ARM64 workflow attempt; no IPA in this phase.
+- Windows verification at current local source: shared JVM **514/514** and `:shared-ui:compileAndroidMain` succeeded. Apple framework/Xcode checks still require a new pushed SHA and ARM64 workflow.

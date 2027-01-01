@@ -5,6 +5,9 @@ package me.rerere.rikkahub.ui.components.memory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.getPointer
+import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +22,11 @@ import me.rerere.rikkahub.shared.core.memory.StoredMemoryFile
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSUUID
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.dataWithBytes
+import platform.posix.rename
 
 @Composable
 actual fun rememberPlatformMemoryFileStore(): MemoryFileStore = remember {
@@ -56,7 +61,7 @@ private class AppleMemoryFileStore(private val path: String) : MemoryFileStore {
     override suspend fun writeAll(files: List<StoredMemoryFile>): Boolean = mutex.withLock {
         val snapshot = files.toList()
         val serialized = runCatching { MemoryFileStoreJsonCodec.encode(snapshot) }.getOrNull() ?: return@withLock false
-        val written = withContext(Dispatchers.Default) {
+        val written: Boolean = withContext(Dispatchers.Default) {
             runCatching {
                 val manager = NSFileManager.defaultManager
                 val directory = path.substringBeforeLast('/')
@@ -67,7 +72,17 @@ private class AppleMemoryFileStore(private val path: String) : MemoryFileStore {
                 val data = bytes.usePinned { pinned ->
                     NSData.dataWithBytes(bytes = pinned.addressOf(0), length = bytes.size.toULong())
                 }
-                data.writeToFile(path, atomically = true)
+                val temporaryPath = "$directory/.memory-files-${NSUUID().UUIDString}.tmp"
+                try {
+                    check(manager.createFileAtPath(temporaryPath, contents = data, attributes = null)) {
+                        "Temporary memory snapshot could not be created"
+                    }
+                    memScoped {
+                        rename(temporaryPath.cstr.getPointer(this), path.cstr.getPointer(this)) == 0
+                    }
+                } finally {
+                    manager.removeItemAtPath(temporaryPath, error = null)
+                }
             }.getOrDefault(false)
         }
         if (written) {

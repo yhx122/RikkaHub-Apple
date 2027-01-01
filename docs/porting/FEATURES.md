@@ -122,3 +122,11 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **Function calling:** disabled web search is enforced both when tools are listed and when returned calls are handled; missing executors return safe correlated denial results.
 - **Attachments:** image preview retry and differentiated document open/share failures improve recovery; capsule import/export budget parity remains covered.
 - **Verification:** 317/317 shared JVM tests passed. Apple Native/device verification is pending.
+
+## Current integration — 2027-01-01
+
+- **Memory:** common consolidation collects completed turns after a checkpoint, applies bounded context, and advances the checkpoint only after successful memory writes. iOS persistence writes a same-directory temporary snapshot and atomically renames it; the API correction awaits Apple CI.
+- **Chat:** Command-N creates a conversation, Command-F opens history, and Command-L focuses the composer. Existing send shortcut remains on the composer.
+- **MCP / documents:** responses validate JSON-RPC version, matching ID, and exclusive result/error envelope; EPUB content follows spine order and retains headings, lists, emphasis, and image alt text.
+- **Backup import:** Android 3.4.1 Room-row adapter has shared tests. iOS SQLite/WAL decode and user-facing import flow are still in progress; this is not yet a complete Android backup restore.
+- **Verification:** shared JVM **514/514 passed** and `:shared-ui:compileAndroidMain` passed. #61 got an ARM64 runner and core iOS Simulator tests passed, but shared UI failed on an Apple `NSData` call; current correction has not run on Apple yet. No current-tip Framework/Xcode/device validation; no IPA.

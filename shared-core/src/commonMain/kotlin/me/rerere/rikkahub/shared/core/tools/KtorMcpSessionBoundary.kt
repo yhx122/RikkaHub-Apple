@@ -342,7 +342,23 @@ class KtorMcpSessionBoundary(
             body.lineSequence().filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.firstOrNull { it.isNotEmpty() }
                 ?: throw McpProtocolException("MCP server returned an empty event stream")
         } else body
-        return try { json.parseToJsonElement(payload).jsonObject } catch (_: Exception) { throw McpProtocolException("MCP server returned invalid JSON") }
+        val envelope = try {
+            json.parseToJsonElement(payload).jsonObject
+        } catch (_: Exception) {
+            throw McpProtocolException("MCP server returned invalid JSON")
+        }
+        if (envelope["jsonrpc"] != JsonPrimitive("2.0")) {
+            throw McpProtocolException("MCP server returned an invalid JSON-RPC version")
+        }
+        if (envelope["id"] != request["id"]) {
+            throw McpProtocolException("MCP response ID does not match request")
+        }
+        val hasResult = envelope.containsKey("result")
+        val hasError = envelope.containsKey("error")
+        if (hasResult == hasError || (hasError && envelope["error"] !is JsonObject)) {
+            throw McpProtocolException("MCP server returned an invalid JSON-RPC response")
+        }
+        return envelope
     }
 
     private suspend fun post(session: Session, request: JsonObject): HttpResponse {

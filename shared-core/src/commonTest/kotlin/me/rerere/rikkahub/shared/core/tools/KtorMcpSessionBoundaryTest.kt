@@ -185,7 +185,8 @@ class KtorMcpSessionBoundaryTest {
                 body.contains("notifications/initialized") -> respond("")
                 else -> {
                     listRequests++
-                    respond("""{"jsonrpc":"2.0","id":$listRequests,"result":{"tools":[],"nextCursor":"repeat-cursor"}}""")
+                    val requestId = Json.parseToJsonElement(body).jsonObject.getValue("id").jsonPrimitive.content
+                    respond("""{"jsonrpc":"2.0","id":$requestId,"result":{"tools":[],"nextCursor":"repeat-cursor"}}""")
                 }
             }
         })
@@ -300,6 +301,48 @@ class KtorMcpSessionBoundaryTest {
         assertTrue(requests[1].contains("notifications/initialized"))
         assertTrue(requests[2].contains("tools/list"))
         assertTrue(requests[3].contains("tools/call"))
+        client.close()
+    }
+
+    @Test
+    fun rejectsJsonRpcResponsesWithMismatchedIdsOrInvalidEnvelopes() = runTest {
+        var initialize = true
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("notifications/initialized") -> respond("")
+                initialize -> {
+                    initialize = false
+                    respond("""{"jsonrpc":"2.0","id":99,"result":{"protocolVersion":"2025-03-26"}}""")
+                }
+                else -> respond("""{"jsonrpc":"2.0","id":2,"result":{},"error":{}}""")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val mismatched = assertFailsWith<McpProtocolException> { boundary.listTools("wrong-id-server") }
+
+        assertEquals("MCP response ID does not match request", mismatched.message)
+        client.close()
+    }
+
+    @Test
+    fun rejectsJsonRpcEnvelopeContainingBothResultAndError() = runTest {
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("\"method\":\"initialize\"") -> respond(
+                    """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}""",
+                )
+                else -> respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[]},"error":{}}""")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val invalid = assertFailsWith<McpProtocolException> { boundary.listTools("invalid-envelope-server") }
+
+        assertEquals("MCP server returned an invalid JSON-RPC response", invalid.message)
         client.close()
     }
 

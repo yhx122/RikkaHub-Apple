@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -78,6 +80,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.ui.components.speech.AssistantMessageSpeechAction
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
+import me.rerere.rikkahub.ui.components.chat.chatKeyboardShortcuts
 import me.rerere.rikkahub.ui.components.chat.messageNodeIndex
 import me.rerere.rikkahub.ui.components.chat.FavoriteMessagesPanel
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
@@ -146,8 +149,6 @@ import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformCapsuleAttachmentByteReader
 import me.rerere.rikkahub.ui.components.richtext.messageRoleLabel
 import me.rerere.rikkahub.ui.components.chat.MessageBranchControls
-import me.rerere.rikkahub.ui.components.chat.isComposerHistoryShortcut
-import me.rerere.rikkahub.ui.components.chat.isComposerNewConversationShortcut
 import me.rerere.rikkahub.ui.components.chat.isComposerSendShortcut
 import me.rerere.rikkahub.ui.components.chat.latestEditableUserMessageId
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
@@ -1836,13 +1837,25 @@ private fun ChatPanel(
     }
     var speechError by remember(chatId) { mutableStateOf<SpeechCaptureError?>(null) }
     val chatListState = rememberLazyListState()
+    val composerFocusRequester = remember(chatId) { FocusRequester() }
     LaunchedEffect(pendingScrollTarget, chatId, snapshot.conversation.nodes) {
         val target = pendingScrollTarget ?: return@LaunchedEffect
         val index = snapshot.conversation.messageNodeIndex(target) ?: return@LaunchedEffect
         chatListState.animateScrollToItem(index)
         onScrollTargetConsumed(target)
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = modifier.chatKeyboardShortcuts(
+            onNewConversation = {
+                if (!saving && !snapshot.isGenerating && !conversationLoadFailed) onNewConversation()
+            },
+            onOpenHistory = {
+                if (!snapshot.isGenerating && !conversationLoadFailed) onHistory()
+            },
+            onFocusComposer = { composerFocusRequester.requestFocus() },
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(snapshot.conversation.title.ifBlank { "新对话" }, style = MaterialTheme.typography.titleLarge)
@@ -1979,7 +1992,6 @@ private fun ChatPanel(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val canSend = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&
                 (draft.isNotBlank() || pendingAttachments.isNotEmpty())
-            val canCreateConversation = !saving && !snapshot.isGenerating && !conversationLoadFailed
             val sendDraft = {
                 val parts = buildUserMessageParts(draft, pendingAttachments)
                 if (session.send(parts) != null) {
@@ -1989,26 +2001,7 @@ private fun ChatPanel(
             }
             OutlinedTextField(
                 value = draft, onValueChange = { onDraftChange(chatId, it) }, label = { Text("消息") },
-                modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
-                    val historyShortcut = isComposerHistoryShortcut(
-                        keyPressed = event.key == Key.F,
-                        controlPressed = event.isCtrlPressed,
-                        metaPressed = event.isMetaPressed,
-                        keyDown = event.type == KeyEventType.KeyDown,
-                    )
-                    if (historyShortcut) {
-                        onHistory()
-                        return@onPreviewKeyEvent true
-                    }
-                    val newConversationShortcut = isComposerNewConversationShortcut(
-                        keyPressed = event.key == Key.N,
-                        controlPressed = event.isCtrlPressed,
-                        metaPressed = event.isMetaPressed,
-                    )
-                    if (newConversationShortcut) {
-                        if (event.type == KeyEventType.KeyDown && canCreateConversation) onNewConversation()
-                        return@onPreviewKeyEvent true
-                    }
+                modifier = Modifier.weight(1f).focusRequester(composerFocusRequester).onPreviewKeyEvent { event ->
                     val shortcut = isComposerSendShortcut(
                         enterPressed = event.key == Key.Enter,
                         controlPressed = event.isCtrlPressed,

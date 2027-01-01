@@ -43,6 +43,18 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun rejectsNamesThatCouldEscapeOrHideTheInstalledSkillDirectory() = runTest {
+        val repo = SkillsRepository(MemoryStore())
+        listOf("../escape", "nested/name", "nested\\name", ".hidden", "bad\u0000name").forEach { name ->
+            assertEquals(
+                SkillRepositoryResult.Reason.INVALID_SKILL,
+                assertIs<SkillRepositoryResult.Failure>(repo.install(skill(name))).reason,
+            )
+        }
+        assertEquals(emptyList(), assertIs<SkillRepositoryResult.Success>(repo.load()).skills)
+    }
+
+    @Test
     fun replacementUpdatesDocumentAndPreservesEnablement() = runTest {
         val store = MemoryStore()
         val repo = SkillsRepository(store)
@@ -89,6 +101,25 @@ class SkillsRepositoryTest {
         assertEquals(SkillRepositoryResult.Reason.PERSISTENCE_FAILED, failed.reason)
         assertEquals(false, assertIs<SkillRepositoryResult.Success>(repo.load()).skills.single().enabled)
         assertEquals(false, store.documents.single().enabled)
+    }
+
+    @Test
+    fun invalidOrDuplicatePersistedCatalogIsRejectedAsAWhole() = runTest {
+        val invalidStore = MemoryStore().apply { documents = listOf(StoredSkill("not a skill")) }
+        assertEquals(
+            SkillRepositoryResult.Reason.INVALID_SKILL,
+            assertIs<SkillRepositoryResult.Failure>(SkillsRepository(invalidStore).load()).reason,
+        )
+
+        val duplicate = skill("duplicate")
+        val duplicateStore = MemoryStore().apply {
+            documents = listOf(StoredSkill(duplicate, enabled = true), StoredSkill(duplicate))
+        }
+        assertEquals(
+            SkillRepositoryResult.Reason.INVALID_SKILL,
+            assertIs<SkillRepositoryResult.Failure>(SkillsRepository(duplicateStore).load()).reason,
+        )
+        assertEquals(2, duplicateStore.documents.size)
     }
 
     private fun skill(name: String, body: String = "Instructions for $name.") = "---\nname: $name\ndescription: Skill $name\n---\n$body\n"

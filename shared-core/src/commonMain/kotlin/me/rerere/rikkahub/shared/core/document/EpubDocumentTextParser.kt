@@ -61,11 +61,11 @@ object EpubDocumentTextParser : StructuredDocumentParser {
             require(spineIds.isNotEmpty()) { "EPUB has no readable spine content" }
             val paths = spineIds.map { id -> manifest[id] ?: error("EPUB spine references a missing item") }
             require(paths.distinct().size == paths.size) { "EPUB spine contains duplicate content" }
-            return paths.joinToString(" ") { path ->
+            return paths.map { path ->
                 val document = read(path)
                 validateXml(document)
                 extractMarkupText(document)
-            }.trim()
+            }.filter(String::isNotBlank).joinToString("\n\n")
         } finally {
             reader.close()
         }
@@ -81,22 +81,25 @@ object EpubDocumentTextParser : StructuredDocumentParser {
 
     private fun decodePathReference(value: String): String {
         require(value.isNotBlank() && !value.startsWith('/') && !value.contains('\\') && !value.contains(':'))
-        val bytes = ArrayList<Byte>(value.length)
+        val decoded = StringBuilder(value.length)
         var index = 0
         while (index < value.length) {
-            val ch = value[index]
-            if (ch == '%') {
-                require(index + 2 < value.length) { "Malformed EPUB path escape" }
-                val code = value.substring(index + 1, index + 3).toIntOrNull(16)
-                    ?: error("Malformed EPUB path escape")
-                bytes += code.toByte()
-                index += 3
+            if (value[index] == '%') {
+                val bytes = ArrayList<Byte>()
+                while (index < value.length && value[index] == '%') {
+                    require(index + 2 < value.length) { "Malformed EPUB path escape" }
+                    val code = value.substring(index + 1, index + 3).toIntOrNull(16)
+                        ?: error("Malformed EPUB path escape")
+                    bytes += code.toByte()
+                    index += 3
+                }
+                decoded.append(bytes.toByteArray().decodeToString(throwOnInvalidSequence = true))
             } else {
-                bytes += ch.toString().encodeToByteArray().toList()
+                decoded.append(value[index])
                 index++
             }
         }
-        return bytes.toByteArray().decodeToString(throwOnInvalidSequence = true).also {
+        return decoded.toString().also {
             require(!it.startsWith('/') && !it.contains('\\') && !it.contains(':') && !it.contains('?') && !it.contains('#')) {
                 "EPUB content reference is invalid"
             }
@@ -136,12 +139,96 @@ object EpubDocumentTextParser : StructuredDocumentParser {
     }
 
     private fun extractMarkupText(source: String): String {
-        val withoutUnsafeBlocks = source.replace(
+        val body = tagBody(source, "body") ?: return ""
+        val withoutUnsafeBlocks = body.replace(
             Regex("<(script|style|noscript)\\b[^>]*>[\\s\\S]*?</\\1\\s*>", RegexOption.IGNORE_CASE),
             " ",
         ).replace(Regex("<!--[\\s\\S]*?-->"), " ")
-        val plain = Regex("<[^>]*>").replace(withoutUnsafeBlocks, " ")
-        return decodeXmlEntities(plain).replace(Regex("\\s+"), " ").trim()
+        val result = StringBuilder()
+        val listCounters = mutableListOf<Int?>()
+        val tokens = Regex("<!\\[CDATA\\[([\\s\\S]*?)]]>|</?[^>]+>|[^<]+")
+        tokens.findAll(withoutUnsafeBlocks).forEach { match ->
+            val token = match.value
+            when {
+                token.startsWith("<![CDATA[", ignoreCase = true) -> {
+                    appendInlineText(result, token.removePrefix("<![CDATA[").removeSuffix("]]>") )
+                }
+                token.startsWith("<") -> {
+                    val closing = token.startsWith("</")
+                    val tagName = Regex("^</?([A-Za-z0-9:_-]+)").find(token)?.groupValues?.getOrNull(1)
+                        ?.substringAfter(':')?.lowercase() ?: return@forEach
+                    if (closing) {
+                        when (tagName) {
+                            "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote" -> appendParagraphBreak(result)
+                            "li" -> appendLineBreak(result)
+                            "strong", "b" -> result.append("**")
+                            "em", "i" -> result.append('*')
+                            "ol", "ul" -> if (listCounters.isNotEmpty()) listCounters.removeAt(listCounters.lastIndex)
+                        }
+                    } else {
+                        when (tagName) {
+                            "p", "div" -> appendParagraphBreak(result)
+                            "br" -> appendLineBreak(result)
+                            "hr" -> {
+                                appendParagraphBreak(result)
+                                result.append("---")
+                                appendParagraphBreak(result)
+                            }
+                            "h1", "h2", "h3", "h4", "h5", "h6" -> {
+                                appendParagraphBreak(result)
+                                result.append("#".repeat(tagName.last().digitToInt())).append(' ')
+                            }
+                            "strong", "b" -> result.append("**")
+                            "em", "i" -> result.append('*')
+                            "blockquote" -> {
+                                appendParagraphBreak(result)
+                                result.append("> ")
+                            }
+                            "ol" -> {
+                                appendParagraphBreak(result)
+                                listCounters.add(attribute(token, "start")?.toIntOrNull()?.minus(1) ?: 0)
+                            }
+                            "ul" -> {
+                                appendParagraphBreak(result)
+                                listCounters.add(null)
+                            }
+                            "li" -> {
+                                appendLineBreak(result)
+                                val parentCounter = listCounters.lastOrNull()
+                                if (parentCounter == null) {
+                                    result.append("- ")
+                                } else {
+                                    val next = parentCounter + 1
+                                    listCounters[listCounters.lastIndex] = next
+                                    result.append(next).append(". ")
+                                }
+                            }
+                            "img" -> attribute(token, "alt")?.takeIf(String::isNotBlank)?.let { alt ->
+                                result.append("[image: ").append(alt).append(']')
+                            }
+                        }
+                    }
+                }
+                else -> appendInlineText(result, token)
+            }
+        }
+        return result.toString().replace(Regex("[ \\t]+\\n"), "\n")
+            .replace(Regex("\\n{3,}"), "\n\n").trim()
+    }
+
+    private fun appendInlineText(result: StringBuilder, value: String) {
+        val text = decodeXmlEntities(value).replace(Regex("\\s+"), " ")
+        if (text.isNotBlank()) result.append(text)
+    }
+
+    private fun appendLineBreak(result: StringBuilder) {
+        while (result.isNotEmpty() && result.last() == ' ') result.setLength(result.length - 1)
+        if (result.isNotEmpty() && result.last() != '\n') result.append('\n')
+    }
+
+    private fun appendParagraphBreak(result: StringBuilder) {
+        appendLineBreak(result)
+        if (result.isNotEmpty() && result.last() == '\n') result.append('\n')
     }
 
     private fun decodeXmlEntities(value: String): String = value.replace(Regex("&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);", RegexOption.IGNORE_CASE)) { match ->

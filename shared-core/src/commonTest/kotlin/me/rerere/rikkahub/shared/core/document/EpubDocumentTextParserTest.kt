@@ -19,7 +19,7 @@ class EpubDocumentTextParserTest {
             .importDocument("book.epub", StructuredDocumentFormat.EPUB.mediaType, epub())
 
         val document = assertIs<DocumentTextParseResult.Parsed>(result).document
-        assertEquals("First & foremost Second chapter", document.text)
+        assertEquals("First & foremost\n\n# Second chapter", document.text)
         assertEquals(StructuredDocumentFormat.EPUB, document.format)
         assertTrue("<p>" !in document.text)
     }
@@ -54,19 +54,50 @@ class EpubDocumentTextParserTest {
             },
         )
 
-        assertTrue("First & foremost Second chapter" in prompt)
+        assertTrue("First & foremost\n\n# Second chapter" in prompt)
         assertTrue("<script>" !in prompt)
         assertTrue("secret code" !in prompt)
     }
 
-    private fun epub(href: String = "Text/one.xhtml"): ByteArray {
+    @Test
+    fun preservesOriginalHeadingEmphasisListsAndImageAltText() {
+        val content = """<html><body><h1>Chapter</h1><p>A <strong>bold</strong> and <em>slanted</em> line.</p><ol><li>First</li><li>Second</li></ol><ul><li>Bullet</li></ul><img alt="Cover art"/><script>ignore this</script></body></html>"""
+
+        val text = EpubDocumentTextParser.extractText(epub(firstChapter = content))
+
+        assertTrue("# Chapter" in text)
+        assertTrue("A **bold** and *slanted* line." in text)
+        assertTrue("1. First\n2. Second" in text)
+        assertTrue("- Bullet" in text)
+        assertTrue("[image: Cover art]" in text)
+        assertTrue("ignore this" !in text)
+    }
+
+    @Test
+    fun decodesUtf8PercentEscapesInSpineHref() {
+        val text = EpubDocumentTextParser.extractText(
+            epub(
+                href = "Text/%E7%AB%A0.xhtml",
+                firstChapterPath = "OPS/Text/章.xhtml",
+                firstChapter = "<html><body><p>章节正文</p></body></html>",
+            ),
+        )
+
+        assertTrue("章节正文" in text)
+    }
+
+    private fun epub(
+        href: String = "Text/one.xhtml",
+        firstChapterPath: String = "OPS/Text/one.xhtml",
+        firstChapter: String = "<html><body><p>First &amp; foremost</p><script>secret code</script></body></html>",
+    ): ByteArray {
         val container = """<?xml version="1.0"?><container><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
         val packageXml = """<?xml version="1.0"?><package><manifest><item id="two" href="Text/two.xhtml" media-type="application/xhtml+xml"/><item id="one" href="$href" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>"""
         return ZipWriter.write(
             listOf(
                 "META-INF/container.xml" to container,
                 "OPS/book.opf" to packageXml,
-                "OPS/Text/one.xhtml" to "<html><body><p>First &amp; foremost</p><script>secret code</script></body></html>",
+                firstChapterPath to firstChapter,
                 "OPS/Text/two.xhtml" to "<html><body><h1>Second chapter</h1></body></html>",
             ).map { (path, text) -> ZipWriter.FileSpec(path, text.encodeToByteArray(), ZipMethod.STORED) },
         )

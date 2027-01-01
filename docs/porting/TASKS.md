@@ -146,3 +146,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] Document and image attachment failure paths now offer specific feedback/retry.
 - [ ] Check #47 (`9279d38`); push current tip and run one ARM64 workflow after capacity releases.
 - [ ] Validate current Native UI, framework/Xcode/IPA, Android host rollback and real device behavior.
+
+### Runner policy and current integrated work — 2027-01-01
+
+- #60 (`52984329588`, `8780578`, `macos-26`) ended without obtaining a runner. The single alternate #61 (`53094888815`, same SHA, `xcode-27`) acquired an ARM64 runner; core iOS Simulator tests passed, then shared UI compilation failed on the Apple memory store `NSData.writeToFile` call. A same-directory temporary-file + POSIX atomic rename fix is in the working tree and has not yet been Apple-verified.
+- JDK 21 shared JVM suite: **514/514 passed**. `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**. An initial Android compile attempt hit a Kotlin incremental classpath snapshot error; one non-incremental retry passed. These do not verify iOS/Native.
+- Current code adds bounded memory consolidation, stricter MCP JSON-RPC response checks, EPUB spine text extraction, and Command-key chat shortcuts. Android full-backup row mapping is tested; the iOS SQLite/WAL decoder and import UI remain in progress and unverified on Apple.
+- Runner policy: at most 120 seconds of active queue waiting. Use one compatible `xcode-27` attempt for a new stable SHA; if it remains queued after the limit, leave it in the background and resume development. Do not cancel an acquired runner or produce an IPA.

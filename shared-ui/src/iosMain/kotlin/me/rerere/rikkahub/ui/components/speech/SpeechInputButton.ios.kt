@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,10 @@ actual fun SpeechInputButton(
     val cancelledCallback by rememberUpdatedState(onCancelled)
     val errorCallback by rememberUpdatedState(onError)
     var capture by remember { mutableStateOf<IosSpeechCapture?>(null) }
+    DisposableEffect(capture) {
+        val activeCapture = capture
+        onDispose { activeCapture?.cancel() }
+    }
     Row {
     TextButton(enabled = enabled, onClick = {
         val current = capture

@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.test.runTest
@@ -175,5 +176,56 @@ class SearchFunctionToolsTest {
             registry.execute(ChatPart.Tool("bad", SearchFunctionTools.SEARCH_WEB, "[]")),
         )
         assertEquals(0, calls)
+    }
+
+    @Test
+    fun exaValidationProviderErrorsAndOversizedResultsStayBoundedThroughRegistry() = runTest {
+        var requests = 0
+        val largeText = "x".repeat(130 * 1024)
+        val client = HttpClient(MockEngine { request ->
+            requests++
+            val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            when (body["query"]?.jsonPrimitive?.content) {
+                "upstream-failure" -> respond(
+                    "private upstream response body",
+                    status = HttpStatusCode.ServiceUnavailable,
+                    headers = headersOf(HttpHeaders.ContentType, "text/plain"),
+                )
+                "large-result" -> respond(
+                    """{"results":[{"title":"Large","url":"https://example.test/large","text":"$largeText"}]}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+                else -> error("Unexpected query")
+            }
+        })
+        try {
+            val registry = FunctionToolRegistry(
+                SearchFunctionTools.create(ExaSearchProvider(client, SearchCredentialProvider { "exa-key" })),
+            )
+
+            val invalid = assertIs<ToolExecutionResult.Success>(
+                registry.execute(ChatPart.Tool("invalid-query", SearchFunctionTools.SEARCH_WEB, "{}")),
+            )
+            assertEquals("{\"error\":\"Search provider request failed\"}", invalid.outputJson)
+            assertEquals(0, requests)
+
+            val failed = assertIs<ToolExecutionResult.Success>(
+                registry.execute(
+                    ChatPart.Tool("failed-query", SearchFunctionTools.SEARCH_WEB, """{"query":"upstream-failure"}"""),
+                ),
+            )
+            assertEquals("{\"error\":\"Search provider request failed\"}", failed.outputJson)
+            kotlin.test.assertFalse(failed.outputJson.contains("private upstream response body"))
+
+            val oversized = assertIs<ToolExecutionResult.Success>(
+                registry.execute(
+                    ChatPart.Tool("large-query", SearchFunctionTools.SEARCH_WEB, """{"query":"large-result"}"""),
+                ),
+            )
+            assertEquals("{\"error\":\"tool_result_too_large\"}", oversized.outputJson)
+            assertEquals(2, requests)
+        } finally {
+            client.close()
+        }
     }
 }

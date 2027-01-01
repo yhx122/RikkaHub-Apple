@@ -294,3 +294,11 @@
 - Function policy now blocks both advertisement and execution of `search_web`/`scrape_web` when the conversation disables web search. If no tool registry exists, calls receive correlated denial results and the model can continue. Document open failures have platform-specific recovery text; failed image previews can retry.
 - #47 (`52119616595`) is building at `9279d38`; `d6533b7` is newer. Its Native result does not cover the current history/provider/attachment batch.
 - After #47 releases the ARM64 runner, push this batch and run one current-tip `macos-26` workflow. Native / Xcode / IPA and Android host rollback validation remain open.
+
+## Current handoff — 2027-01-01
+
+- Last pushed `main` / local HEAD at start of this batch: `878057893b2fc27bb628bb2781884e4288ae15d0`. This working tree has a newer uncommitted batch; do not treat it as pushed or Apple-verified.
+- Shared JVM: **514/514 passed**. `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL** with Kotlin incremental compilation disabled after the incremental snapshot path failed.
+- Apple #60 had no runner. #61 on `xcode-27` acquired ARM64, passed shared-core Simulator tests, and exposed a shared-ui compile error in the iOS memory store. The local atomic file-write fix and iOS SQLite/WAL decoder need a new macOS ARM64 run.
+- Current batch includes memory consolidation, EPUB extraction, MCP envelope validation, chat keyboard shortcuts, Android backup row mapping, and iOS speech-capture disposal cleanup. Backup SQLite/WAL decoder and its UI integration are still being developed. No IPA has been generated.
+- Next: finish scoped integration, rerun shared JVM after any common changes, commit/push one stable batch, verify `origin/main` SHA, then dispatch one `xcode-27` run. Check queue only through the API; stop actively waiting at 120 seconds and continue coding.
