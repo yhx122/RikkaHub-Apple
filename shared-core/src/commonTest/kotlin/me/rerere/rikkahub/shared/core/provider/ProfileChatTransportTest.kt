@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.toList
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.Json
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
@@ -23,6 +26,7 @@ import me.rerere.rikkahub.shared.core.assistant.PromptLorebook
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
 import me.rerere.rikkahub.shared.core.skills.SkillStore
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 import me.rerere.rikkahub.shared.core.skills.StoredSkill
@@ -327,6 +331,8 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output
             }
         })
         assertTrue(repository.install(source, enabled = true) is SkillRepositoryResult.Success)
+        val selectedSkillTools = AgentSkillTools.create(repository.enabledSkills(setOf("selected")))
+        val unselectedSkillTools = AgentSkillTools.create(repository.enabledSkills(setOf("other")))
         val profile = OpenAiCompatibleProfile(
             id = "skills-provider",
             name = "Skills Provider",
@@ -342,6 +348,14 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output
             val transport = ProfileChatTransport(
                 client,
                 RecordingVault(emptyMap()),
+                toolDefinitions = { conversation, _ ->
+                    val config = conversation.config
+                    if (config?.agentModeEnabled == true && "selected" in config.enabledSkills) {
+                        selectedSkillTools.map { it.definition }
+                    } else {
+                        unselectedSkillTools.map { it.definition }
+                    }
+                },
                 loadAgentSkills = { selectedNames -> repository.enabledSkills(selectedNames) },
             ) { ProviderProfileCatalog(listOf(profile), profile.id) }
             val base = ChatConversation(
@@ -355,6 +369,13 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":3,"output
             assertFalse(requestBodies.first().contains("unique full instructions"))
             assertTrue(requestBodies.last().contains("use_skill"))
             assertFalse(requestBodies.last().contains("Use only the selected skill's unique full instructions."))
+            val requestBodiesJson = requestBodies.map { Json.parseToJsonElement(it).jsonObject }
+            assertFalse("tools" in requestBodiesJson.first())
+            assertEquals(
+                AgentSkillTools.USE_SKILL,
+                requestBodiesJson.last().getValue("tools").jsonArray.single()
+                    .jsonObject.getValue("function").jsonObject.getValue("name").jsonPrimitive.content,
+            )
         } finally {
             client.close()
         }

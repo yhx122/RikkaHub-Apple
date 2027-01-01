@@ -170,7 +170,9 @@ object OriginalConversationCapsuleImporter {
             }
         }
         val replacementUris = stagedFiles?.replacementUris.orEmpty()
-        if (replacementUris.keys != sourceUrls || replacementUris.values.any(String::isBlank)) {
+        if (replacementUris.keys != sourceUrls || replacementUris.values.any(String::isBlank) ||
+            replacementUris.values.toSet().size != replacementUris.size
+        ) {
             try {
                 stagedFiles?.rollback()
             } catch (cancelled: CancellationException) {
@@ -178,7 +180,9 @@ object OriginalConversationCapsuleImporter {
             } catch (_: Exception) {
                 // The storage implementation owns cleanup/recovery if rollback itself fails.
             }
-            return OriginalConversationCapsuleImportResult.Invalid(listOf("attachment store returned an incomplete URI mapping"))
+            return OriginalConversationCapsuleImportResult.Invalid(
+                listOf("attachment store returned an incomplete URI mapping or reused a destination URI"),
+            )
         }
 
         val rewrittenNodes = validatedConversation.nodes.map { node ->

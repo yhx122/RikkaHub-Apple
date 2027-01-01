@@ -144,6 +144,35 @@ class OriginalConversationCapsuleImporterTest {
         assertEquals(true, rolledBack)
     }
 
+    @Test
+    fun rejectsStoreMappingThatAliasesDifferentAttachmentsAndRollsBack() = runTest {
+        val firstUrl = "file:///app/first.png"
+        val secondUrl = "file:///app/second.png"
+        val messageJson = """[{"id":"$userId","role":"user","parts":[{"type":"image","url":"$firstUrl"},{"type":"image","url":"$secondUrl"}]}]"""
+        var rolledBack = false
+        val result = OriginalConversationCapsuleImporter.importCapsule(
+            manifest(
+                messageJson,
+                attachments = "${attachment(firstUrl, "attachments/first.png")},${attachment(secondUrl, "attachments/second.png")}",
+            ),
+            mapOf("attachments/first.png" to byteArrayOf(1), "attachments/second.png" to byteArrayOf(2)),
+            ConversationCapsuleFileStore {
+                object : ConversationCapsuleStagedFiles {
+                    override val replacementUris = mapOf(
+                        firstUrl to "rikka-file://conversation/shared.png",
+                        secondUrl to "rikka-file://conversation/shared.png",
+                    )
+                    override suspend fun commit() = Unit
+                    override suspend fun rollback() { rolledBack = true }
+                }
+            },
+        )
+
+        assertIs<OriginalConversationCapsuleImportResult.Invalid>(result)
+        assertTrue(result.issues.any { it.contains("reused a destination URI") })
+        assertEquals(true, rolledBack)
+    }
+
     private fun staged(mapping: Map<String, String>) = object : ConversationCapsuleStagedFiles {
         override val replacementUris = mapping
         override suspend fun commit() = Unit

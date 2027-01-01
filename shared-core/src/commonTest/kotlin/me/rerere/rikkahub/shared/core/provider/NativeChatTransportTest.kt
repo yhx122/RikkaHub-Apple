@@ -280,8 +280,42 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
             ).stream(conversation(), messages()).toList().filterIsInstance<ChatStreamEvent.ToolCallDelta>()
 
             assertEquals(2, calls.size)
-            assertEquals(listOf("resp-1:tool-1", "resp-1:tool-2"), calls.map { it.callId })
+            assertEquals(listOf("resp-1:tool-0", "resp-1:tool-1"), calls.map { it.callId })
             assertTrue(calls.all { it.name == "lookup" })
+        } finally { client.close() }
+    }
+
+    @Test
+    fun geminiKeepsSynthesizedIdStableAcrossChunksAndScopesFallbackToRequest() = runTest {
+        val sse = listOf(
+            """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"q":"par"}}}]}}]}""",
+            """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"q":"Paris"}}}]},"finishReason":"STOP"}]}""",
+        ).joinToString("\n\n") { "data: $it" } + "\n\n"
+        val client = HttpClient(MockEngine {
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = NativeChatTransport(
+                client,
+                Vault,
+                profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com"),
+            )
+            fun userMessage(id: String) = ChatMessage(
+                id = id,
+                role = ChatRole.USER,
+                parts = listOf(ChatPart.Text("Look up Paris")),
+                createdAtEpochMillis = 0,
+            )
+
+            val first = transport.stream(conversation(), listOf(userMessage("user-1")))
+                .toList().filterIsInstance<ChatStreamEvent.ToolCallDelta>()
+            val second = transport.stream(conversation(), listOf(userMessage("user-2")))
+                .toList().filterIsInstance<ChatStreamEvent.ToolCallDelta>()
+
+            assertEquals(2, first.size)
+            assertEquals(listOf("conversation:c:after:user-1:tool-0", "conversation:c:after:user-1:tool-0"), first.map { it.callId })
+            assertEquals(listOf("conversation:c:after:user-2:tool-0", "conversation:c:after:user-2:tool-0"), second.map { it.callId })
+            assertTrue(first.map { it.callId }.toSet().intersect(second.map { it.callId }.toSet()).isEmpty())
         } finally { client.close() }
     }
 
