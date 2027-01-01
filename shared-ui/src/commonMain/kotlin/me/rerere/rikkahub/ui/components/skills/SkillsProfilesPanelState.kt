@@ -12,3 +12,7 @@ internal fun skillRepositoryFailureMessage(result: SkillRepositoryResult): Strin
             SkillRepositoryResult.Reason.PERSISTENCE_FAILED -> "技能设置未保存，请检查设备存储后重试。"
         }
     }
+
+/** Do not tell users the catalog is empty when loading it actually failed. */
+internal fun skillCatalogEmptyMessage(loadFailed: Boolean): String =
+    if (loadFailed) "无法确认已安装的技能，请检查存储后重试。" else "尚未安装技能。"

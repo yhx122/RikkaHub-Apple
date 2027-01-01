@@ -30,11 +30,14 @@ object SkillPackageValidator {
         if (packageContent.resources.size + 1 > MAX_FILE_COUNT) {
             return SkillPackageValidationResult.Invalid(SkillPackageValidationError.TooManyFiles)
         }
+        val normalizedPaths = mutableSetOf<String>()
         var totalBytes = packageContent.skillMarkdown.encodeToByteArray().size
         if (totalBytes > MAX_FILE_BYTES) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.FileTooLarge)
         for ((path, content) in packageContent.resources) {
             if (!isSafeRelativePath(path)) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
             if (path.equals("SKILL.md", ignoreCase = true)) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
+            // Keep packages portable to the case-insensitive Apple filesystems used by iOS.
+            if (!normalizedPaths.add(path.lowercase())) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
             val size = content.encodeToByteArray().size
             if (size > MAX_FILE_BYTES) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.FileTooLarge)
             totalBytes += size

@@ -105,7 +105,16 @@ object AndroidFullBackupConversationImportAdapter {
         fileStore: ConversationCapsuleFileStore,
         persist: suspend (ConversationLibrary) -> Boolean,
     ): AndroidFullBackupConversationImportResult {
-        val preparation = prepare(rows, backupFiles, filesDirFileUriPrefix, archiveRootPrefix, fileStore)
+        // Room IDs are UUID text and therefore case-insensitive. Match an existing library ID's
+        // spelling before handing the batch to the generic coordinator, whose IDs are opaque.
+        val existingIdsByCanonicalText = current.conversations.associateBy { it.id.lowercase() }
+        val rowsWithCanonicalConflicts = rows.map { source ->
+            val sourceId = source.conversation.id
+            val existingId = existingIdsByCanonicalText[sourceId.lowercase()]?.id
+            if (existingId == null || existingId == sourceId) source
+            else source.copy(conversation = source.conversation.copy(id = existingId))
+        }
+        val preparation = prepare(rowsWithCanonicalConflicts, backupFiles, filesDirFileUriPrefix, archiveRootPrefix, fileStore)
         return when (preparation) {
             is AndroidFullBackupConversationPrepareResult.Invalid ->
                 AndroidFullBackupConversationImportResult.Invalid(preparation.issues, preparation.rollbackFailed)

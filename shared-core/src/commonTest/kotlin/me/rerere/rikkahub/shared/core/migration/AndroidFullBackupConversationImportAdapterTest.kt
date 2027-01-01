@@ -38,6 +38,29 @@ class AndroidFullBackupConversationImportAdapterTest {
     }
 
     @Test
+    fun caseOnlyConflictWithExistingLibraryConversationIsSkippedWithoutWriting() = runTest {
+        val existing = ChatConversation(conversationId, assistantId, "Existing", createdAtEpochMillis = 1)
+        val current = ConversationLibrary(listOf(existing), conversationId)
+        var persistCalled = false
+        val result = AndroidFullBackupConversationImportAdapter.import(
+            current = current,
+            rows = listOf(AndroidFullBackupConversationRows(row().copy(id = conversationId.uppercase()), emptyList())),
+            backupFiles = emptyMap(),
+            filesDirFileUriPrefix = "file:///device/files/",
+            archiveRootPrefix = "",
+            fileStore = ConversationCapsuleFileStore { error("no attachments should be staged") },
+        ) {
+            persistCalled = true
+            true
+        }
+
+        val libraryImport = assertIs<AndroidFullBackupConversationImportResult.LibraryImport>(result).result
+        val noChanges = assertIs<ConversationLibraryImportResult.NoChanges>(libraryImport)
+        assertEquals(listOf(conversationId), noChanges.skippedConflictingIds)
+        assertFalse(persistCalled)
+    }
+
+    @Test
     fun projectsDecodedBackupRowsAndPreservesRawBranchesAndUnknownFields() = runTest {
         val row = row().copy(unknownFields = JsonObject(mapOf("futureColumn" to kotlinx.serialization.json.JsonPrimitive("kept"))))
         val nodes = listOf(

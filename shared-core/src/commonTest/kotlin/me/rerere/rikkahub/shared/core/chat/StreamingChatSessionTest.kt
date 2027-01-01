@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.provider.ChatStreamEvent
 import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
 import me.rerere.rikkahub.shared.core.provider.OpenAiToolDefinition
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryUnavailableException
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.tools.RegisteredFunctionTool
 import kotlin.test.Test
@@ -20,6 +22,25 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
+    @Test
+    fun selectedSkillStorageFailureIsActionableAndDoesNotExposeRepositoryDetails() = runTest {
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("skill-storage-failure", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                throw SkillRepositoryUnavailableException(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+            },
+        )
+
+        session.send(listOf(ChatPart.Text("Use the selected skill")))!!.join()
+
+        assertEquals(
+            "Selected Skills are unavailable. Check Skill storage and try again.",
+            session.snapshot.value.errorMessage,
+        )
+        assertFalse(session.snapshot.value.errorMessage.orEmpty().contains("persistence_failed"))
+    }
+
     @Test
     fun persistedApprovedToolCallResumesAfterSessionRestore() = runTest {
         var executions = 0
@@ -1069,6 +1090,44 @@ class StreamingChatSessionTest {
         assertEquals(listOf("lookup", "choose"), handlerCalls)
         assertEquals(3, turns)
         assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("Wear a coat in Paris."))
+    }
+
+    @Test
+    fun failedToolReturnsSafeFailureResultAndAllowsModelRecovery() = runTest {
+        var handlerCalls = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("lookup", "Look up a value", "{\"type\":\"object\"}")) {
+                    handlerCalls++
+                    error("private backend detail")
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("tool-failure-recovery", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                turns++
+                flow {
+                    if (turns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "lookup-call", "lookup", "{}"))
+                    } else {
+                        val result = messages.single { it.role == ChatRole.TOOL && it.toolCallId == "lookup-call" }
+                        assertEquals("{\"error\":\"tool_execution_failed\"}", result.textContent())
+                        assertFalse(result.textContent().contains("private backend detail"))
+                        emit(ChatStreamEvent.TextDelta("The lookup failed, so I could not confirm the value."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("Look this up")))!!.join()
+
+        assertEquals(1, handlerCalls)
+        assertEquals(2, turns)
+        assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("could not confirm"))
     }
 
     @Test

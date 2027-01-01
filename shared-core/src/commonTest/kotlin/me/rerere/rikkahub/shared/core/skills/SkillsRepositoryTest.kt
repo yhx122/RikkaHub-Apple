@@ -109,6 +109,18 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun rejectsResourcePathsThatCollideOnCaseInsensitiveAppleFilesystems() {
+        val result = SkillPackageValidator.validate(
+            SkillPackage(skill("portable"), mapOf("References/Guide.md" to "one", "references/guide.md" to "two")),
+        )
+
+        assertEquals(
+            SkillPackageValidationError.InvalidPath,
+            assertIs<SkillPackageValidationResult.Invalid>(result).error,
+        )
+    }
+
+    @Test
     fun validatesSkillBundleFileCountAndAggregateByteBoundaries() {
         val allowedResources = (1 until SkillPackageValidator.MAX_FILE_COUNT)
             .associate { "references/$it.md" to "x" }

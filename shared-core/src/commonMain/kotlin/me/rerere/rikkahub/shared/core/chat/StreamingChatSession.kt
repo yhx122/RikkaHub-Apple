@@ -17,6 +17,7 @@ import me.rerere.rikkahub.shared.core.provider.ChatStreamTransport
 import me.rerere.rikkahub.shared.core.provider.ProviderHttpException
 import me.rerere.rikkahub.shared.core.provider.ProviderRequestException
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryUnavailableException
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionPlan
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionProblem
@@ -612,6 +613,8 @@ class StreamingChatSession(
             errorMessage = "Provider request failed (HTTP ${failure.statusCode})."
         } catch (failure: ProviderRequestException) {
             errorMessage = failure.message ?: "Provider request could not be prepared."
+        } catch (_: SkillRepositoryUnavailableException) {
+            errorMessage = "Selected Skills are unavailable. Check Skill storage and try again."
         } catch (_: Exception) {
             // Keep network/library exception text out of persisted UI state; it may contain request data.
             errorMessage = "Provider request failed. Check the connection and provider settings."
@@ -696,7 +699,11 @@ class StreamingChatSession(
         )
         is ToolExecutionResult.AwaitingApproval -> plan.call.copy(approval = ToolApproval.PENDING)
         is ToolExecutionResult.Rejected -> plan.call.copy(
-            output = TOOL_NOT_EXECUTED_JSON,
+            output = if (execution.problem == ToolExecutionProblem.HANDLER_FAILED) {
+                TOOL_EXECUTION_FAILED_JSON
+            } else {
+                TOOL_NOT_EXECUTED_JSON
+            },
             approval = ToolApproval.DENIED,
         )
     }
@@ -765,5 +772,6 @@ class StreamingChatSession(
         const val MAX_TOOL_CALLS_PER_ROUND = 32
         const val MAX_TOOL_ARGUMENT_CHARS = 128 * 1024
         const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
+        const val TOOL_EXECUTION_FAILED_JSON = "{\"error\":\"tool_execution_failed\"}"
     }
 }

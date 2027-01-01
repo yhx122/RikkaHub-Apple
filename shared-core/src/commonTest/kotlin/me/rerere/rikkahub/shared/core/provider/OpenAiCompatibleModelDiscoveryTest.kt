@@ -130,11 +130,19 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
-    fun openAiDiscoveryTreatsMissingDataAsEmptyLikeAndroid() = runTest {
+    fun openAiDiscoveryRejectsMissingDataAsInvalidResponse() = runTest {
         val client = HttpClient(MockEngine { respond("{}") })
         try {
-            assertTrue(OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(profile()).isEmpty())
-        } finally { client.close() }
+            for (protocol in listOf(ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES)) {
+                val failure = assertFailsWith<ModelDiscoveryException> {
+                    OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap()))
+                        .discover(profile().copy(protocol = protocol))
+                }
+                assertEquals(ModelDiscoveryProblem.INVALID_RESPONSE, failure.problem)
+            }
+        } finally {
+            client.close()
+        }
     }
 
     @Test
@@ -417,6 +425,22 @@ class OpenAiCompatibleModelDiscoveryTest {
         assertEquals(ModelDiscoveryProblem.INVALID_RESPONSE, error.problem)
         assertFalse(error.message.orEmpty().contains(secret))
         client.close()
+    }
+
+    @Test
+    fun openAiDiscoveryRejectsSuccessfulResponsesWithoutModelList() = runTest {
+        val client = HttpClient(MockEngine { respond("""{"object":"list"}""") })
+        try {
+            for (protocol in listOf(ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES)) {
+                val failure = assertFailsWith<ModelDiscoveryException> {
+                    OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap()))
+                        .discover(profile().copy(protocol = protocol))
+                }
+                assertEquals(ModelDiscoveryProblem.INVALID_RESPONSE, failure.problem)
+            }
+        } finally {
+            client.close()
+        }
     }
 
     @Test

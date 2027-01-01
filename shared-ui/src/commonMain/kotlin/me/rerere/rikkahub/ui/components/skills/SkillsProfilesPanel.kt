@@ -47,6 +47,7 @@ fun SkillsProfilesPanel(
     var skills by remember(repository) { mutableStateOf<List<IndexedSkill>>(emptyList()) }
     var status by remember(repository) { mutableStateOf<String?>(null) }
     var loading by remember(repository) { mutableStateOf(true) }
+    var catalogLoadFailed by remember(repository) { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var previewTarget by remember { mutableStateOf<IndexedSkill?>(null) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
@@ -58,8 +59,12 @@ fun SkillsProfilesPanel(
             is SkillRepositoryResult.Success -> {
                 skills = result.skills
                 status = showSuccess
+                catalogLoadFailed = false
             }
-            is SkillRepositoryResult.Failure -> status = skillRepositoryFailureMessage(result)
+            is SkillRepositoryResult.Failure -> {
+                status = skillRepositoryFailureMessage(result)
+                catalogLoadFailed = true
+            }
         }
         loading = false
     }
@@ -123,7 +128,7 @@ fun SkillsProfilesPanel(
         )
 
         if (loading) Text("正在读取已安装技能…", style = MaterialTheme.typography.bodyMedium)
-        else if (skills.isEmpty()) Text("尚未安装技能。", style = MaterialTheme.typography.bodyMedium)
+        else if (skills.isEmpty()) Text(skillCatalogEmptyMessage(catalogLoadFailed), style = MaterialTheme.typography.bodyMedium)
         else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(skills, key = { it.metadata.name }) { skill ->
                 SkillCard(
@@ -139,7 +144,7 @@ fun SkillsProfilesPanel(
         status?.let { message ->
             Text(
                 message,
-                color = if (message.contains("失败") || message.contains("无效") || message.contains("未保存")) {
+                color = if (message.contains("失败") || message.contains("无效") || message.contains("未保存") || message.contains("无法")) {
                     MaterialTheme.colorScheme.error
                 } else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,

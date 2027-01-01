@@ -30,6 +30,12 @@ class SkillsProfilesPanelStateTest {
     }
 
     @Test
+    fun distinguishesAnEmptyCatalogFromACatalogThatCouldNotBeLoaded() {
+        assertEquals("尚未安装技能。", skillCatalogEmptyMessage(loadFailed = false))
+        assertEquals("无法确认已安装的技能，请检查存储后重试。", skillCatalogEmptyMessage(loadFailed = true))
+    }
+
+    @Test
     fun platformStoreJsonPreservesSkillTextAndEnablement() {
         val stored = listOf(StoredSkill(
             "---\nname: demo\ndescription: test\n---\nbody",
