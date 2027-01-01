@@ -23,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +87,8 @@ fun McpServerProfilesPanel(
     var testingServerId by remember { mutableStateOf<String?>(null) }
     var connectionResults by remember { mutableStateOf<Map<String, McpProfileConnectionTestResult>>(emptyMap()) }
     val authorizationChallenges by McpAuthorizationChallengeRegistry.challenges.collectAsState()
+    val latestCatalog by rememberUpdatedState(catalog)
+    val latestCredentialsRevision by rememberUpdatedState(credentialsRevision)
     var promptServer by remember { mutableStateOf<AndroidMcpServerConfigRecord?>(null) }
     var resourceServer by remember { mutableStateOf<AndroidMcpServerConfigRecord?>(null) }
     val scope = rememberCoroutineScope()
@@ -160,6 +163,7 @@ fun McpServerProfilesPanel(
                     }
                     TextButton(enabled = !saving && testingServerId == null, onClick = {
                         testingServerId = server.id
+                        val testedCredentialsRevision = credentialsRevision
                         McpAuthorizationChallengeRegistry.clear(server.id)
                         connectionResults = connectionResults - server.id
                         scope.launch {
@@ -171,7 +175,16 @@ fun McpServerProfilesPanel(
                                 } catch (_: Exception) {
                                     McpProfileConnectionTestResult.Failed
                                 }
-                                connectionResults = connectionResults + (server.id to result)
+                                val current = latestCatalog.servers.firstOrNull { it.id == server.id }
+                                if (isCurrentMcpConnectionTestResult(
+                                        tested = server,
+                                        current = current,
+                                        testedCredentialsRevision = testedCredentialsRevision,
+                                        currentCredentialsRevision = latestCredentialsRevision,
+                                    )
+                                ) {
+                                    connectionResults = connectionResults + (server.id to result)
+                                }
                             } finally {
                                 testingServerId = null
                             }

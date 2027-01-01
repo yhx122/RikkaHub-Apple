@@ -76,6 +76,17 @@ fun invalidateMcpConnectionResultAfterProfileSave(
     return if (changed) results - updated.id else results
 }
 
+/** Drops an in-flight result if profile metadata or stored header credentials changed meanwhile. */
+fun isCurrentMcpConnectionTestResult(
+    tested: AndroidMcpServerConfigRecord,
+    current: AndroidMcpServerConfigRecord?,
+    testedCredentialsRevision: Int,
+    currentCredentialsRevision: Int,
+): Boolean = current != null && tested.id == current.id && tested.url == current.url &&
+    tested.transport == current.transport && tested.enabled == current.enabled &&
+    tested.headerNames == current.headerNames && tested.requiresAuthorization == current.requiresAuthorization &&
+    testedCredentialsRevision == currentCredentialsRevision
+
 /** A failed initial listing can be retried; loaded empty results are final and need no retry affordance. */
 fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error: String?): Boolean =
     !loading && !hasLoadedResult && !error.isNullOrBlank()

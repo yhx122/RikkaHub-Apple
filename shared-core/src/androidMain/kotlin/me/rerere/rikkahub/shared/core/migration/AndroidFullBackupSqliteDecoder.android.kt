@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.util.UUID
+import me.rerere.rikkahub.shared.core.memory.MemoryFile
 
 /** Decodes a private temporary copy of the supplied backup, never the installed Room database. */
 actual object AndroidFullBackupSqliteDecoder {
@@ -37,12 +38,18 @@ actual object AndroidFullBackupSqliteDecoder {
             } else {
                 emptyList()
             }
+            val memoryRows = if (tableExists(database, "memory_file")) {
+                readRows(database, "SELECT * FROM memory_file ORDER BY assistant_id, path", budget).map { it.toMemoryRow() }
+            } else emptyList()
+            if (memoryRows.any { MemoryFile.normalizePath(it.path) == null || it.assistantId.isBlank() || it.content.encodeToByteArray().size > MemoryFile.MAX_BYTES } ||
+                memoryRows.map { it.assistantId to it.path }.distinct().size != memoryRows.size
+            ) return invalid("backup database contains invalid memory file rows")
             val mapped = AndroidFullBackupRoomRowsMapper.map(
                 conversations = conversations.map { it.toConversation() },
                 messageNodes = nodes.map { it.toMessageNode() },
                 folders = folders.map { it.toFolder() },
             ) ?: return invalid("backup database contains orphaned nodes or duplicate conversation IDs")
-            AndroidFullBackupSqliteDecodeResult.Valid(mapped)
+            AndroidFullBackupSqliteDecodeResult.Valid(mapped, memoryRows)
         } catch (_: Exception) {
             invalid("backup SQLite database is invalid or exceeds supported limits")
         } finally {
@@ -113,6 +120,13 @@ actual object AndroidFullBackupSqliteDecoder {
         name = requiredString("name"),
         sortIndex = optionalLong("sort_index", 0L)!!.toIntChecked(),
         createAt = requiredLong("create_at"),
+    )
+
+    private fun SqlRow.toMemoryRow(): AndroidFullBackupMemoryRow = AndroidFullBackupMemoryRow(
+        assistantId = requiredString("assistant_id"),
+        path = requiredString("path"),
+        content = requiredString("content"),
+        updatedAt = requiredLong("updated_at"),
     )
 
     private data class SqlRow(val values: Map<String, JsonElement>) {

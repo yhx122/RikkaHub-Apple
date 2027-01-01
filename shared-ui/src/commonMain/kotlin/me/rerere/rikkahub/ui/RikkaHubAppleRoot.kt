@@ -94,6 +94,7 @@ import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
 import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportAdapter
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportPlan
+import me.rerere.rikkahub.shared.core.migration.AndroidBackupMemoryImportCoordinator
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsApplyResult
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalog
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalogRepository
@@ -110,6 +111,7 @@ import me.rerere.rikkahub.shared.core.assistant.PatchField
 import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalogRepository
 import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalogResult
 import me.rerere.rikkahub.shared.core.memory.MemoryRepository
+import me.rerere.rikkahub.shared.core.memory.StoredMemoryFile
 import me.rerere.rikkahub.shared.core.memory.buildMemoryFunctionTools
 import me.rerere.rikkahub.shared.core.memory.buildMemoryPrompt
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
@@ -837,19 +839,22 @@ fun RikkaHubAppleRoot(
             saving = false
         }
     }
-    val applyAndroidBackupSettings: suspend (AndroidBackupSettingsImportPlan) -> AndroidBackupSettingsApplyResult = { plan ->
+    val applyAndroidBackupSettings: suspend (AndroidBackupSettingsImportPlan?, List<StoredMemoryFile>) -> AndroidBackupSettingsApplyResult = { plan, memoryFiles ->
         val result = withContext(Dispatchers.Default) {
-            AndroidBackupSettingsImportAdapter.apply(
-                plan = plan,
-                assistantStore = assistantStore,
-                providerStore = providerProfileStore,
-                providerRepository = profileRepository,
-                vault = credentialVault,
-                mcpServerRepository = mcpCatalogRepository,
-            )
+            AndroidBackupMemoryImportCoordinator.apply(memoryFiles, memoryFileStore) {
+                if (plan == null) AndroidBackupSettingsApplyResult.Applied(0, 0, 0)
+                else AndroidBackupSettingsImportAdapter.apply(
+                    plan = plan,
+                    assistantStore = assistantStore,
+                    providerStore = providerProfileStore,
+                    providerRepository = profileRepository,
+                    vault = credentialVault,
+                    mcpServerRepository = mcpCatalogRepository,
+                )
+            }
         }
         var mcpRefreshWarning: String? = null
-        if (result is AndroidBackupSettingsApplyResult.Applied) {
+        if (result is AndroidBackupSettingsApplyResult.Applied && plan != null) {
             assistantCatalog = runCatching(assistantRepository::load).getOrElse { AssistantProfileCatalog.empty() }
             val updatedProviderCatalog = runCatching(profileRepository::load).getOrElse { catalog }
             catalog = updatedProviderCatalog

@@ -10,6 +10,18 @@ import kotlinx.serialization.json.jsonArray
 
 class AndroidFullBackupRoomRowsMapperTest {
     @Test
+    fun absentOptionalMemoryTableProducesAnEmptyTypedPayload() {
+        val decoded = AndroidFullBackupSqliteDecodeResult.Valid(emptyList())
+        assertEquals(emptyList(), decoded.memoryFiles)
+    }
+
+    @Test
+    fun memoryRowsPreserveRoomAssistantPathContentAndTimestamp() {
+        val row = AndroidFullBackupMemoryRow(assistantId, "/profile.md", "# Profile\n", 123L)
+        assertEquals("$assistantId|/profile.md|# Profile\n|123", "${row.assistantId}|${row.path}|${row.content}|${row.updatedAt}")
+    }
+
+    @Test
     fun joinsUuidIdsWithoutDependingOnLetterCase() {
         val conversation = row(conversationId)
         val node = OriginalMessageNodeRow(

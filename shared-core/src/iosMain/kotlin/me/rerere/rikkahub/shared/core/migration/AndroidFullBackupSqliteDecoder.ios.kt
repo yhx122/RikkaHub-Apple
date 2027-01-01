@@ -29,6 +29,7 @@ import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_OPEN_READONLY
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_OPEN_URI
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_ROW
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_TEXT
+import me.rerere.rikkahub.shared.core.memory.MemoryFile
 import me.rerere.rikkahub.shared.core.migration.sqlite.SQLITE_BLOB
 import cnames.structs.sqlite3
 import cnames.structs.sqlite3_stmt
@@ -135,12 +136,23 @@ actual object AndroidFullBackupSqliteDecoder {
             } else {
                 emptyList()
             }
+            val hasMemoryTable = readRows(
+                database!!,
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'memory_file'",
+                budget,
+            ).isNotEmpty()
+            val memoryRows = if (hasMemoryTable) {
+                readRows(database!!, "SELECT * FROM memory_file ORDER BY assistant_id, path", budget).map { it.toMemoryRow() }
+            } else emptyList()
+            if (memoryRows.any { MemoryFile.normalizePath(it.path) == null || it.assistantId.isBlank() || it.content.encodeToByteArray().size > MemoryFile.MAX_BYTES } ||
+                memoryRows.map { it.assistantId to it.path }.distinct().size != memoryRows.size
+            ) throw BackupSqliteDecodeFailure("backup database contains invalid memory file rows")
             val mapped = AndroidFullBackupRoomRowsMapper.map(
                 conversations = conversationRows.map { it.toConversationEntityRow() },
                 messageNodes = nodeRows.map { it.toMessageNodeRow() },
                 folders = folderRows.map { it.toFolderRow() },
             ) ?: throw BackupSqliteDecodeFailure("backup database contains orphaned nodes or duplicate conversation IDs")
-            result = AndroidFullBackupSqliteDecodeResult.Valid(mapped)
+            result = AndroidFullBackupSqliteDecodeResult.Valid(mapped, memoryRows)
         } catch (failure: BackupSqliteDecodeFailure) {
             result = invalid(failure.message ?: "backup SQLite database is invalid")
         } catch (_: Exception) {
@@ -262,6 +274,13 @@ actual object AndroidFullBackupSqliteDecoder {
         name = requiredString("name"),
         sortIndex = optionalLong("sort_index", 0L)!!.toIntChecked("sort_index"),
         createAt = requiredLong("create_at"),
+    )
+
+    private fun SqlRow.toMemoryRow(): AndroidFullBackupMemoryRow = AndroidFullBackupMemoryRow(
+        assistantId = requiredString("assistant_id"),
+        path = requiredString("path"),
+        content = requiredString("content"),
+        updatedAt = requiredLong("updated_at"),
     )
 
     private data class SqlRow(val values: Map<String, JsonElement>) {

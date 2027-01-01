@@ -42,6 +42,7 @@ import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsJsonDecoder
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupZipReadResult
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupZipReader
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupSqliteDecoder
+import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupMemoryRow
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationImportAdapter
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationPrepareResult
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportAdapter
@@ -74,6 +75,7 @@ import me.rerere.rikkahub.ui.components.migration.capsuleImportIssueMessage
 import me.rerere.rikkahub.ui.components.migration.capsuleArchiveImportFailure
 import me.rerere.rikkahub.ui.components.migration.rollbackCapsuleReviewFiles
 import me.rerere.rikkahub.ui.components.migration.rememberPlatformConversationCapsuleFileStore
+import me.rerere.rikkahub.shared.core.memory.StoredMemoryFile
 
 private data class CapsuleReviewItem(
     val key: Int,
@@ -83,6 +85,12 @@ private data class CapsuleReviewItem(
     val issue: String? = null,
     val androidBackupPreview: AndroidBackupPreviewSummary? = null,
     val androidSettingsPlan: AndroidBackupSettingsImportPlan? = null,
+    val androidMemoryFiles: List<StoredMemoryFile> = emptyList(),
+)
+
+private data class AndroidBackupApplyRequest(
+    val settingsPlan: AndroidBackupSettingsImportPlan?,
+    val memoryFiles: List<StoredMemoryFile>,
 )
 
 @Composable
@@ -94,7 +102,7 @@ internal fun ConversationCapsuleImportDialog(
     mcpServerRepository: AndroidMcpServerCatalogRepository? = null,
     onDismiss: () -> Unit,
     onImport: suspend (List<PreparedConversationLibraryImport>) -> ConversationLibraryImportResult,
-    onApplyAndroidSettings: suspend (AndroidBackupSettingsImportPlan) -> AndroidBackupSettingsApplyResult,
+    onApplyAndroidSettings: suspend (AndroidBackupSettingsImportPlan?, List<StoredMemoryFile>) -> AndroidBackupSettingsApplyResult,
 ) {
     val fileStore = rememberPlatformConversationCapsuleFileStore()
     val scope = rememberCoroutineScope()
@@ -106,7 +114,7 @@ internal fun ConversationCapsuleImportDialog(
     var importing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(false) }
-    var settingsPlanToConfirm by remember { mutableStateOf<AndroidBackupSettingsImportPlan?>(null) }
+    var settingsPlanToConfirm by remember { mutableStateOf<AndroidBackupApplyRequest?>(null) }
 
     LaunchedEffect(pickedArchives) {
         if (pickedArchives.isEmpty()) return@LaunchedEffect
@@ -162,11 +170,15 @@ internal fun ConversationCapsuleImportDialog(
                                                     ),
                                                 )
                                                 is me.rerere.rikkahub.shared.core.migration.AndroidFullBackupSqliteDecodeResult.Valid -> {
+                                                    val memoryFiles = decoded.memoryFiles.map { row ->
+                                                        StoredMemoryFile(row.assistantId, row.path, row.content, row.updatedAt)
+                                                    }
                                                     if (decoded.conversations.isEmpty()) listOf(CapsuleReviewItem(
                                                         key = nextReviewKey++, archiveName = archive.displayName,
                                                         conversation = null, stagedFiles = null, androidBackupPreview = preview,
                                                         issue = "备份数据库中没有可导入会话。",
                                                         androidSettingsPlan = settingsPlan,
+                                                        androidMemoryFiles = memoryFiles,
                                                     )) else {
                                                         when (val prepared = withContext(NonCancellable + Dispatchers.Default) {
                                                             AndroidFullBackupConversationImportAdapter.prepare(
@@ -184,6 +196,7 @@ internal fun ConversationCapsuleImportDialog(
                                                                 issue = "备份会话无法安全暂存：${prepared.issues.joinToString("；")}" +
                                                                     if (prepared.rollbackFailed) "（部分附件清理失败）" else "",
                                                                 androidSettingsPlan = settingsPlan,
+                                                                androidMemoryFiles = memoryFiles,
                                                             ))
                                                             is AndroidFullBackupConversationPrepareResult.Prepared -> prepared.conversations.map { item ->
                                                                 CapsuleReviewItem(
@@ -195,6 +208,7 @@ internal fun ConversationCapsuleImportDialog(
                                                                     key = nextReviewKey++, archiveName = archive.displayName,
                                                                     conversation = null, stagedFiles = null, androidBackupPreview = preview,
                                                                     androidSettingsPlan = settingsPlan,
+                                                                    androidMemoryFiles = memoryFiles,
                                                                 )) + imports
                                                             }
                                                         }
@@ -419,12 +433,23 @@ internal fun ConversationCapsuleImportDialog(
                                                 Text(preference, style = MaterialTheme.typography.bodySmall)
                                             }
                                             plan.issues.forEach { issue -> Text("提示：$issue", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        }
+                                        if (item.androidMemoryFiles.isNotEmpty()) {
+                                            Text("可导入 ${item.androidMemoryFiles.size} 个助手记忆 Markdown 文件。")
+                                        }
+                                        val plan = item.androidSettingsPlan?.takeIf { it.applicable }
+                                        val hasSettings = plan != null &&
+                                            (plan.importedAssistantCount > 0 || plan.importedProviderProfileCount > 0 ||
+                                                plan.importedMcpServerCount > 0 || plan.credentials.isNotEmpty())
+                                        if (hasSettings || item.androidMemoryFiles.isNotEmpty()) {
                                             TextButton(
-                                                enabled = !loading && !importing && plan.applicable &&
-                                                    (plan.importedAssistantCount > 0 || plan.importedProviderProfileCount > 0 ||
-                                                        plan.importedMcpServerCount > 0 || plan.credentials.isNotEmpty()),
-                                                onClick = { settingsPlanToConfirm = plan },
-                                            ) { Text("导入助手 / Provider / MCP…") }
+                                                enabled = !loading && !importing,
+                                                onClick = {
+                                                    settingsPlanToConfirm = AndroidBackupApplyRequest(plan, item.androidMemoryFiles)
+                                                },
+                                            ) {
+                                                Text(if (item.androidMemoryFiles.isNotEmpty()) "导入备份设置与记忆…" else "导入助手 / Provider / MCP…")
+                                            }
                                         }
                                         item.issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                     } else {
@@ -493,31 +518,35 @@ internal fun ConversationCapsuleImportDialog(
         },
     )
 
-    settingsPlanToConfirm?.let { plan ->
+    settingsPlanToConfirm?.let { request ->
+        val plan = request.settingsPlan
         AlertDialog(
             onDismissRequest = { if (!importing) settingsPlanToConfirm = null },
-            title = { Text("导入助手、Provider 与 MCP") },
+            title = { Text(if (plan == null) "导入助手记忆" else "导入助手、Provider、MCP 与记忆") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("将新增 ${plan.importedAssistantCount} 个助手、${plan.importedProviderProfileCount} 个 Provider 模型、${plan.importedMcpServerCount} 个 MCP 服务器，并把 ${plan.credentials.size} 项凭据写入 Apple 安全凭据库。")
-                    Text("白名单偏好 ${plan.preferences.values.size} 项目前只生成映射结果，不会持久化。")
-                    androidBackupModelPreferencePreview(plan.preferences.values).forEach { preference ->
-                        Text(preference, style = MaterialTheme.typography.bodySmall)
+                    if (plan != null) {
+                        Text("将新增 ${plan.importedAssistantCount} 个助手、${plan.importedProviderProfileCount} 个 Provider 模型、${plan.importedMcpServerCount} 个 MCP 服务器，并把 ${plan.credentials.size} 项凭据写入 Apple 安全凭据库。")
+                        Text("白名单偏好 ${plan.preferences.values.size} 项目前只生成映射结果，不会持久化。")
+                        androidBackupModelPreferencePreview(plan.preferences.values).forEach { preference ->
+                            Text(preference, style = MaterialTheme.typography.bodySmall)
+                        }
+                        plan.issues.take(12).forEach { Text("• $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (plan.issues.size > 12) Text("另有 ${plan.issues.size - 12} 条提示。")
                     }
-                    plan.issues.take(12).forEach { Text("• $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    if (plan.issues.size > 12) Text("另有 ${plan.issues.size - 12} 条提示。")
+                    if (request.memoryFiles.isNotEmpty()) Text("将合并 ${request.memoryFiles.size} 个记忆文件；相同助手与路径会采用备份内容，其他本地记忆会保留。")
                     status?.let { Text(it, color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = enabled && !loading && !importing && plan.applicable,
+                    enabled = enabled && !loading && !importing && plan?.applicable != false,
                     onClick = {
                         importing = true
                         status = null
                         scope.launch {
                             val result = try {
-                                onApplyAndroidSettings(plan)
+                                onApplyAndroidSettings(plan, request.memoryFiles)
                             } catch (_: Exception) {
                                 AndroidBackupSettingsApplyResult.Failed("设置导入失败。", rollbackFailed = false)
                             }

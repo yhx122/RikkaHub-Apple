@@ -113,6 +113,18 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun inFlightConnectionResultIsDiscardedAfterProfileOrCredentialChanges() {
+        val tested = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc"}]""",
+        ).records.single()
+
+        assertEquals(true, isCurrentMcpConnectionTestResult(tested, tested, 3, 3))
+        assertEquals(false, isCurrentMcpConnectionTestResult(tested, tested.copy(url = "https://new.example/rpc"), 3, 3))
+        assertEquals(false, isCurrentMcpConnectionTestResult(tested, null, 3, 3))
+        assertEquals(false, isCurrentMcpConnectionTestResult(tested, tested, 3, 4))
+    }
+
+    @Test
     fun authenticationFailureCanCarrySafeDiscoveryHintsWithoutStartingAuthorization() {
         val result = McpProfileConnectionTestResult.AuthenticationChallenge(
             McpAuthorizationChallengeHints(
