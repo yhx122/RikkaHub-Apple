@@ -103,6 +103,16 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun stalePromptPreviewCannotApplyAfterSelectionArgumentsOrRequestChange() {
+        val request = McpPromptPreviewRequest("summarize", mapOf("format" to "brief"), revision = 4)
+
+        assertEquals(true, isCurrentMcpPromptPreviewRequest(request, "summarize", mapOf("format" to "brief"), currentRevision = 4))
+        assertEquals(false, isCurrentMcpPromptPreviewRequest(request, "translate", mapOf("format" to "brief"), currentRevision = 4))
+        assertEquals(false, isCurrentMcpPromptPreviewRequest(request, "summarize", mapOf("format" to "detailed"), currentRevision = 4))
+        assertEquals(false, isCurrentMcpPromptPreviewRequest(request, "summarize", mapOf("format" to "brief"), currentRevision = 5))
+    }
+
+    @Test
     fun failedProfileSaveRestoresHeaderCredential() {
         val server = AndroidMcpServerConfigJsonDecoder.decode(
             """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization"],"authorizationRequired":true}]""",
@@ -185,9 +195,62 @@ class McpServerProfilesPanelStateTest {
         assertEquals(McpHeaderCredentialSaveResult.ROLLBACK_FAILED, result)
     }
 
+    @Test
+    fun serverRemovalDeletesAllHeaderSecretsAndDoesNotRemoveWhenCatalogSaveFails() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization","X-Tenant"]}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf("server" to mutableMapOf(
+            "header:authorization" to "Bearer secret",
+            "header:x-tenant" to "acme",
+        )))
+
+        val result = removeMcpServerWithCredentials(server, vault) { false }
+
+        assertEquals(McpServerRemovalResult.CATALOG_REMOVE_FAILED, result)
+        assertEquals("Bearer secret", vault.getSecret("server", "header:authorization"))
+        assertEquals("acme", vault.getSecret("server", "header:x-tenant"))
+    }
+
+    @Test
+    fun successfulServerRemovalDeletesAssociatedHeaderSecrets() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization","X-Tenant"]}]""",
+        ).records.single()
+        val vault = TestCredentialVault(mutableMapOf("server" to mutableMapOf(
+            "header:authorization" to "Bearer secret",
+            "header:x-tenant" to "acme",
+        )))
+
+        val result = removeMcpServerWithCredentials(server, vault) { true }
+
+        assertEquals(McpServerRemovalResult.REMOVED, result)
+        assertEquals(null, vault.getSecret("server", "header:authorization"))
+        assertEquals(null, vault.getSecret("server", "header:x-tenant"))
+    }
+
+    @Test
+    fun serverRemovalReportsRollbackFailureWhenSecretCannotBeRestored() {
+        val server = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization","X-Tenant"]}]""",
+        ).records.single()
+        val vault = TestCredentialVault(
+            mutableMapOf("server" to mutableMapOf(
+                "header:authorization" to "Bearer secret",
+                "header:x-tenant" to "acme",
+            )),
+            setResults = mutableListOf(false),
+        )
+
+        val result = removeMcpServerWithCredentials(server, vault) { false }
+
+        assertEquals(McpServerRemovalResult.ROLLBACK_FAILED, result)
+    }
+
     private class TestCredentialVault(
         private val values: MutableMap<String, MutableMap<String, String>>,
         private val setResults: MutableList<Boolean> = mutableListOf(),
+        private val removeResults: MutableList<Boolean> = mutableListOf(),
     ) : CredentialVault {
         override fun getSecret(providerId: String, credentialName: String): String? = values[providerId]?.get(credentialName)
 
@@ -198,7 +261,10 @@ class McpServerProfilesPanelStateTest {
             return true
         }
 
-        override fun removeSecret(providerId: String, credentialName: String): Boolean =
-            values[providerId]?.remove(credentialName) != null
+        override fun removeSecret(providerId: String, credentialName: String): Boolean {
+            val result = if (removeResults.isEmpty()) true else removeResults.removeAt(0)
+            if (!result) return false
+            return values[providerId]?.remove(credentialName) != null
+        }
     }
 }

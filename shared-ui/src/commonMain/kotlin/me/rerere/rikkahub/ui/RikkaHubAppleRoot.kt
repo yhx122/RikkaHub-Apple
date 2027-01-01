@@ -85,6 +85,7 @@ import me.rerere.rikkahub.ui.components.chat.messageNodeIndex
 import me.rerere.rikkahub.ui.components.chat.FavoriteMessagesPanel
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
+import me.rerere.rikkahub.shared.core.chat.mergeOutgoingSessionBeforeSwitch
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
 import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
@@ -108,6 +109,7 @@ import me.rerere.rikkahub.shared.core.memory.buildMemoryPrompt
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
+import me.rerere.rikkahub.shared.core.provider.withProviderProfile
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileDeleteCoordinator
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileDeleteResult
@@ -365,10 +367,11 @@ fun RikkaHubAppleRoot(
         )
     }
     LaunchedEffect(session, profile) {
-        val currentLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel
-            ?: initialConversation.config?.effectiveReasoningLevel
-            ?: ReasoningLevel.AUTO
-        session.updateConfig(profile?.toConversationConfig(currentLevel) ?: initialConversation.config)
+        val currentConfig = session.snapshot.value.conversation.config ?: initialConversation.config ?: ConversationConfig()
+        val currentLevel = currentConfig.effectiveReasoningLevel
+        if (profile != null) {
+            session.updateConfig(currentConfig.withProviderProfile(profile).copy(reasoningLevel = currentLevel, reasoningEnabled = null))
+        }
     }
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
     LaunchedEffect(
@@ -419,8 +422,12 @@ fun RikkaHubAppleRoot(
             if (profileRepository.save(next)) {
                 catalog = next
                 activeProfileId = id
-                val reasoningLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO
-                session.updateConfig(next.profiles.firstOrNull { it.id == id }?.toConversationConfig(reasoningLevel) ?: initialConversation.config)
+                val currentConfig = session.snapshot.value.conversation.config ?: initialConversation.config ?: ConversationConfig()
+                val reasoningLevel = currentConfig.effectiveReasoningLevel
+                session.updateConfig(
+                    currentConfig.withProviderProfile(next.profiles.firstOrNull { it.id == id })
+                        .copy(reasoningLevel = reasoningLevel, reasoningEnabled = null),
+                )
                 true
             } else false
         } else false
@@ -428,8 +435,12 @@ fun RikkaHubAppleRoot(
     val saveCatalog: (ProviderProfileCatalog) -> Unit = { next ->
         catalog = next
         activeProfileId = next.activeProfileId
-        val reasoningLevel = session.snapshot.value.conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO
-        session.updateConfig(next.profiles.firstOrNull { it.id == next.activeProfileId }?.toConversationConfig(reasoningLevel) ?: initialConversation.config)
+        val currentConfig = session.snapshot.value.conversation.config ?: initialConversation.config ?: ConversationConfig()
+        val reasoningLevel = currentConfig.effectiveReasoningLevel
+        session.updateConfig(
+            currentConfig.withProviderProfile(next.profiles.firstOrNull { it.id == next.activeProfileId })
+                .copy(reasoningLevel = reasoningLevel, reasoningEnabled = null),
+        )
     }
     val updateReasoningLevel: (ReasoningLevel) -> Unit = { level ->
         val state = session.snapshot.value
@@ -485,9 +496,13 @@ fun RikkaHubAppleRoot(
             scope.launch {
                 try {
                     writer.withLock {
-                        persistenceFailed = !persist(next)
+                        val committed = next.mergeOutgoingSessionBeforeSwitch(
+                            previousActiveId = base.activeId,
+                            sessionSnapshot = session.snapshot.value.conversation,
+                        )
+                        persistenceFailed = !persist(committed)
                         if (!persistenceFailed) {
-                            library = next
+                            library = committed
                             historyOpen = false
                         }
                     }
@@ -603,9 +618,13 @@ fun RikkaHubAppleRoot(
                     current = current,
                     prepared = prepared,
                     persist = { next ->
-                        val saved = persist(next)
+                        val committed = next.mergeOutgoingSessionBeforeSwitch(
+                            previousActiveId = current.activeId,
+                            sessionSnapshot = session.snapshot.value.conversation,
+                        )
+                        val saved = persist(committed)
                         persistenceFailed = !saved
-                        if (saved) library = next
+                        if (saved) library = committed
                         saved
                     },
                 )

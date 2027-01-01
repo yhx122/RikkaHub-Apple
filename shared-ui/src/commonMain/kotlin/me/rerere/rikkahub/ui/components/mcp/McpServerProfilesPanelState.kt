@@ -56,6 +56,20 @@ fun McpProfileConnectionTestResult.label(): String = when (this) {
 fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error: String?): Boolean =
     !loading && !hasLoadedResult && !error.isNullOrBlank()
 
+data class McpPromptPreviewRequest(
+    val promptName: String,
+    val arguments: Map<String, String>,
+    val revision: Int,
+)
+
+/** Prevents a slow preview response from replacing the preview for a newer prompt or argument set. */
+fun isCurrentMcpPromptPreviewRequest(
+    request: McpPromptPreviewRequest,
+    selectedPromptName: String?,
+    currentArguments: Map<String, String>,
+    currentRevision: Int,
+): Boolean = request.revision == currentRevision && request.promptName == selectedPromptName && request.arguments == currentArguments
+
 /** A failed resource read can be retried in place without reloading the resource catalog. */
 fun shouldOfferMcpResourceReadRetry(
     loading: Boolean,
@@ -100,6 +114,48 @@ enum class McpHeaderCredentialSaveResult {
     VAULT_SAVE_FAILED,
     PROFILE_SAVE_FAILED,
     ROLLBACK_FAILED,
+}
+
+enum class McpServerRemovalResult {
+    REMOVED,
+    CREDENTIAL_REMOVAL_FAILED,
+    CATALOG_REMOVE_FAILED,
+    ROLLBACK_FAILED,
+}
+
+/** Removes all known header secrets with the server record and restores them if any step fails. */
+fun removeMcpServerWithCredentials(
+    server: AndroidMcpServerConfigRecord,
+    credentialVault: CredentialVault,
+    onRemove: (String) -> Boolean,
+): McpServerRemovalResult {
+    val credentials = server.headerNames.distinctBy { it.lowercase() }.mapNotNull { headerName ->
+        val credentialName = McpServerCredentialNames.header(headerName)
+        credentialVault.getSecret(server.id, credentialName)?.let { credentialName to it }
+    }
+    val removed = mutableListOf<Pair<String, String>>()
+
+    fun restoreRemoved(): Boolean {
+        var restored = true
+        removed.asReversed().forEach { (credentialName, value) ->
+            if (!credentialVault.setSecret(server.id, credentialName, value)) restored = false
+        }
+        return restored
+    }
+
+    for ((credentialName, value) in credentials) {
+        val removalSucceeded = credentialVault.removeSecret(server.id, credentialName)
+        val stillPresent = credentialVault.getSecret(server.id, credentialName) != null
+        if (!removalSucceeded && stillPresent) {
+            return if (restoreRemoved()) McpServerRemovalResult.CREDENTIAL_REMOVAL_FAILED
+            else McpServerRemovalResult.ROLLBACK_FAILED
+        }
+        if (!stillPresent) removed += credentialName to value
+    }
+
+    if (onRemove(server.id)) return McpServerRemovalResult.REMOVED
+    return if (restoreRemoved()) McpServerRemovalResult.CATALOG_REMOVE_FAILED
+    else McpServerRemovalResult.ROLLBACK_FAILED
 }
 
 /** Saves a vault secret and its visible profile name as one recoverable operation. */

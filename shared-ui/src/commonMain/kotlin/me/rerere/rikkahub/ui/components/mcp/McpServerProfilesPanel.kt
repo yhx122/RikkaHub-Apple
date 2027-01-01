@@ -341,7 +341,20 @@ fun McpServerProfilesPanel(
             },
             confirmButton = {
                 TextButton(enabled = !saving, onClick = {
-                    if (onRemove(server.id)) { deleting = null; deleteError = null } else deleteError = "删除失败，请重试。"
+                    when (removeMcpServerWithCredentials(server, credentialVault, onRemove)) {
+                        McpServerRemovalResult.REMOVED -> {
+                            deleting = null
+                            deleteError = null
+                            credentialActionError = null
+                            credentialsRevision++
+                        }
+                        McpServerRemovalResult.CREDENTIAL_REMOVAL_FAILED ->
+                            deleteError = "请求头密钥移除失败，服务器未删除；请重试。"
+                        McpServerRemovalResult.CATALOG_REMOVE_FAILED ->
+                            deleteError = "服务器配置删除失败，关联密钥已恢复。"
+                        McpServerRemovalResult.ROLLBACK_FAILED ->
+                            deleteError = "服务器配置删除失败，且部分密钥恢复失败；请重新配置认证。"
+                    }
                 }) { Text("删除") }
             },
             dismissButton = { TextButton(enabled = !saving, onClick = { deleting = null }) { Text("取消") } },

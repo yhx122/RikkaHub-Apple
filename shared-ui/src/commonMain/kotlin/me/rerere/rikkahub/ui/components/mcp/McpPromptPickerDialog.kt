@@ -51,9 +51,11 @@ internal fun McpPromptPickerDialog(
     var error by remember(server.id) { mutableStateOf<String?>(null) }
     var loading by remember(server.id) { mutableStateOf(false) }
     var reloadAttempt by remember(server.id) { mutableStateOf(0) }
+    var previewRequestRevision by remember(server.id) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(server.id, reloadAttempt) {
+        previewRequestRevision++
         prompts = null
         selected = null
         arguments = emptyMap()
@@ -95,6 +97,8 @@ internal fun McpPromptPickerDialog(
                 prompts?.forEach { prompt ->
                     Card(
                         onClick = {
+                            previewRequestRevision++
+                            loading = false
                             selected = prompt
                             arguments = emptyMap()
                             draft = null
@@ -117,6 +121,8 @@ internal fun McpPromptPickerDialog(
                     if (prompt.arguments.isNotEmpty()) {
                         Text("参数", style = MaterialTheme.typography.titleSmall)
                         prompt.arguments.forEach { argument -> PromptArgumentField(argument, arguments) { value ->
+                            previewRequestRevision++
+                            loading = false
                             arguments = arguments + (argument.name to value)
                             draft = null
                             error = null
@@ -124,26 +130,34 @@ internal fun McpPromptPickerDialog(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !loading && missingRequiredArgument == null, onClick = {
+                            previewRequestRevision++
+                            val request = McpPromptPreviewRequest(prompt.name, arguments.toMap(), previewRequestRevision)
                             loading = true
                             draft = null
                             error = null
                             scope.launch {
                                 try {
-                                    val requestArguments = JsonObject(arguments.filterValues(String::isNotBlank).mapValues { JsonPrimitive(it.value) })
+                                    val requestArguments = JsonObject(request.arguments.filterValues(String::isNotBlank).mapValues { JsonPrimitive(it.value) })
                                     val result = onGetPrompt(server, prompt.name, requestArguments)
-                                    draft = try {
-                                        mcpPromptDraftText(result)
-                                    } catch (failure: IllegalArgumentException) {
-                                        error = failure.message ?: "Prompt 内容超出可插入范围。"
-                                        null
+                                    if (isCurrentMcpPromptPreviewRequest(request, selected?.name, arguments, previewRequestRevision)) {
+                                        draft = try {
+                                            mcpPromptDraftText(result)
+                                        } catch (failure: IllegalArgumentException) {
+                                            error = failure.message ?: "Prompt 内容超出可插入范围。"
+                                            null
+                                        }
+                                        if (draft == null && error == null) error = "Prompt 没有可插入的文本内容。"
                                     }
-                                    if (draft == null && error == null) error = "Prompt 没有可插入的文本内容。"
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
                                 } catch (failure: Exception) {
-                                    error = failure.message?.take(180)?.let { "获取 prompt 失败：$it" } ?: "获取 prompt 失败，请检查服务器连接。"
+                                    if (isCurrentMcpPromptPreviewRequest(request, selected?.name, arguments, previewRequestRevision)) {
+                                        error = failure.message?.take(180)?.let { "获取 prompt 失败：$it" } ?: "获取 prompt 失败，请检查服务器连接。"
+                                    }
                                 } finally {
-                                    loading = false
+                                    if (isCurrentMcpPromptPreviewRequest(request, selected?.name, arguments, previewRequestRevision)) {
+                                        loading = false
+                                    }
                                 }
                             }
                         }) { Text(if (loading) "正在获取…" else "预览") }

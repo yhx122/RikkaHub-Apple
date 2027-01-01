@@ -182,3 +182,7 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - [x] OAuth callback redirect query bindings and reserved authorization/token parameters are validated; MCP prompt insertion rejects empty or oversized drafts.
 - [x] MCP resource-content failures expose in-place retry. Latest complete shared JVM suite: **546/546**; latest `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**.
 - [ ] Apple ARM64 validation for current source. #68 is testing SHA `0772076e7d14820526212bdee37ffc1cfa9fec04`; newer local changes need a separate stable SHA/run after #68 is terminal.
+- [x] Chat history/session switch merges the final outgoing snapshot while preserving its draft.
+- [x] Provider selection updates only provider/model fields and retains assistant-level generation, Agent, search, MCP, and Skills settings.
+- [x] MCP Prompt previews reject stale async responses; MCP server deletion transactionally cleans up header secrets and reports rollback failure.
+- [x] Latest shared JVM suite **554/554 passed** and Android shared UI compile succeeded. New local batch awaits push and one Apple validation after current runner work.
