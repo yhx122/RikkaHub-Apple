@@ -40,11 +40,12 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
-    fun expiredListSessionIsRecreatedOnceAndToolCallsRemainNonRetryable() = runTest {
+    fun expiredListSessionRetriesReadOnceAndFailedToolCallReconnectsOnlyOnNextInvocation() = runTest {
         val sessionsSeen = mutableListOf<String?>()
         var toolListRequests = 0
         var toolCallRequests = 0
         var initializations = 0
+        var successfulToolExecutions = 0
         val client = HttpClient(MockEngine { request ->
             val body = (request.body as TextContent).text
             when {
@@ -61,7 +62,11 @@ class KtorMcpSessionBoundaryTest {
                 }
                 body.contains("tools/call") -> {
                     toolCallRequests++
-                    respond("expired", HttpStatusCode.NotFound)
+                    if (toolCallRequests == 1) respond("expired", HttpStatusCode.NotFound)
+                    else {
+                        successfulToolExecutions++
+                        respond("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"ok"}]}}""")
+                    }
                 }
                 else -> error("Unexpected MCP request")
             }
@@ -76,6 +81,11 @@ class KtorMcpSessionBoundaryTest {
         }
         assertEquals(1, toolCallRequests)
         assertEquals(2, initializations)
+        val recovered = boundary.callTool("expired-server", "lookup", Json.parseToJsonElement("{}").jsonObject)
+        assertEquals(2, toolCallRequests)
+        assertEquals(3, initializations)
+        assertEquals(1, successfulToolExecutions)
+        assertEquals("ok", recovered.content.single()["text"]?.jsonPrimitive?.content)
         client.close()
     }
 
