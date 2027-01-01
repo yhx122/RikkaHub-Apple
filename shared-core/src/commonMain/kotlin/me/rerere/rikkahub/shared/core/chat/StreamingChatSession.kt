@@ -57,6 +57,10 @@ class StreamingChatSession(
     private var pendingToolBatch: PendingToolBatch? = null
     private var toolRegistry: FunctionToolRegistry? = toolRegistry
 
+    init {
+        this.toolRegistry?.let(::restorePendingToolBatch)
+    }
+
     /** Rebinds tools when assistant settings or service credentials change between turns. */
     fun updateToolRegistry(registry: FunctionToolRegistry?): Boolean {
         if (mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false

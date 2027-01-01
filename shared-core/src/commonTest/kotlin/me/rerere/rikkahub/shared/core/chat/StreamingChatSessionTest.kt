@@ -165,7 +165,6 @@ class StreamingChatSessionTest {
             toolRegistry = registry,
         )
 
-        assertTrue(session.updateToolRegistry(registry))
         runCurrent()
 
         assertEquals(0, firstExecutions)
@@ -197,9 +196,8 @@ class StreamingChatSessionTest {
             initialConversation = conversation,
             scope = backgroundScope,
             transport = ChatStreamTransport { _, _ -> flow { emit(ChatStreamEvent.TextDelta("done")) } },
+            toolRegistry = registry,
         )
-
-        session.updateToolRegistry(registry)
 
         assertEquals(setOf("pending-call"), session.snapshot.value.pendingToolCallIds)
         assertTrue(session.isAwaitingToolApproval)
