@@ -5,6 +5,9 @@ import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupArchive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 class AndroidBackupPreviewSummaryTest {
     @Test
@@ -33,5 +36,19 @@ class AndroidBackupPreviewSummaryTest {
             ),
             summarizeAndroidFullBackup(backup, settings),
         )
+    }
+
+    @Test
+    fun previewsRestoredModelIdsAndBoundsLongFavoritesWithoutExposingOtherPreferences() {
+        val preferences = Json.parseToJsonElement(
+            """{"chatModelId":"chat-id","favoriteModels":["one","two","three","four","five","six","seven","eight","nine"],"titlePrompt":"private text"}""",
+        ).jsonObject
+
+        val lines = androidBackupModelPreferencePreview(preferences)
+
+        assertEquals("聊天模型：chat-id", lines.first())
+        assertTrue(lines.last().contains("收藏模型：one, two, three, four, five, six, seven, eight 等 9 项"))
+        assertTrue(lines.none { it.contains("private text") })
+        assertTrue(lines.all { it.length <= 180 })
     }
 }

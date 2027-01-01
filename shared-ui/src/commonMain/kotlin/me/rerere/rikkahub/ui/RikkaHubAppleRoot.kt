@@ -204,6 +204,7 @@ import me.rerere.rikkahub.ui.components.memory.MemoryFilesPanel
 import me.rerere.rikkahub.ui.components.memory.rememberPlatformMemoryFileStore
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
+import me.rerere.rikkahub.shared.core.skills.SkillRepositoryUnavailableException
 import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
@@ -586,7 +587,13 @@ fun RikkaHubAppleRoot(
             val baseTools = buildList {
                 if (config?.webSearchEnabled == true) addAll(activeSearchTools)
                 if (config?.agentModeEnabled == true) {
-                    val selectedSkills = skillsRepository.enabledSkills(config.enabledSkills)
+                    // The request path reports this failure through the chat session. Keep the
+                    // background registry refresh alive so a damaged catalog cannot crash UI.
+                    val selectedSkills = try {
+                        skillsRepository.enabledSkills(config.enabledSkills)
+                    } catch (_: SkillRepositoryUnavailableException) {
+                        emptyList()
+                    }
                     addAll(AgentSkillTools.create(selectedSkills))
                 }
                 val assistant = assistantCatalog.entries[snapshot.conversation.assistantId]?.assistant

@@ -267,6 +267,40 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun anthropicMarksRejectedToolResultAsError() = runTest {
+        var capturedBody = ""
+        val client = HttpClient(MockEngine { request ->
+            capturedBody = (request.body as TextContent).text
+            respond(ByteReadChannel("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val rejectedHistory = listOf(
+                ChatMessage(
+                    role = ChatRole.ASSISTANT,
+                    parts = listOf(ChatPart.Tool("call-denied", "lookup", "{}", output = "{\"error\":\"tool_not_executed\"}")),
+                    createdAtEpochMillis = 1,
+                ),
+                ChatMessage(
+                    role = ChatRole.TOOL,
+                    parts = listOf(ChatPart.Text("{\"error\":\"tool_not_executed\"}")),
+                    createdAtEpochMillis = 2,
+                    toolCallId = "call-denied",
+                ),
+            )
+            NativeChatTransport(client, Vault, profile(ProviderProtocol.ANTHROPIC, "https://api.anthropic.test"))
+                .stream(conversation(), rejectedHistory).toList()
+
+            val result = Json.parseToJsonElement(capturedBody).jsonObject["messages"]!!.jsonArray[1]
+                .jsonObject["content"]!!.jsonArray.single().jsonObject
+            assertEquals("tool_result", result["type"]!!.jsonPrimitive.content)
+            assertEquals("call-denied", result["tool_use_id"]!!.jsonPrimitive.content)
+            assertEquals("true", result["is_error"]!!.jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun geminiSynthesizesDistinctIdsWhenFunctionCallIdsAreOmitted() = runTest {
         val sse = "data: {\"responseId\":\"resp-1\",\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"lookup\",\"args\":{}}},{\"functionCall\":{\"name\":\"lookup\",\"args\":{}}}]},\"finishReason\":\"STOP\"}]}\n\n"
         val client = HttpClient(MockEngine {

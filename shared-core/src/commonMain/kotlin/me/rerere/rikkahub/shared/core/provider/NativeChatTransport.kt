@@ -412,9 +412,14 @@ class NativeChatTransport(
     private fun anthropicToolResult(message: ChatMessage) = buildJsonObject {
         val callId = message.toolCallId?.takeIf(String::isNotBlank)
             ?: throw ProviderRequestException(ProviderRequestProblem.MISSING_TOOL_CALL_ID)
+        val output = message.toolResultText()
         put("type", "tool_result")
         put("tool_use_id", callId)
-        put("content", message.toolResultText())
+        put("content", output)
+        // Preserve the explicit error marker used by tool rejection results in Anthropic's API.
+        if (runCatching { json.parseToJsonElement(output).jsonObject["error"] != null }.getOrDefault(false)) {
+            put("is_error", true)
+        }
     }
 
     private fun geminiToolUse(tool: ChatPart.Tool) = buildJsonObject {

@@ -256,10 +256,18 @@ class OpenAiCompatibleStreamingProvider(
             })
             request.toolChoice?.let { put("tool_choice", it) }
         }
+        // Apple sessions keep the tool output on the assistant part for UI/history and also
+        // append a ChatRole.TOOL message for providers that require an explicit result turn.
+        // Prefer that explicit turn when present; only synthesize results for imported histories
+        // that contain the embedded assistant part alone.
+        val explicitToolResultIds = request.messages.asSequence()
+            .filter { it.role == ChatRole.TOOL }
+            .mapNotNull { it.toolCallId?.takeIf(String::isNotBlank) }
+            .toSet()
         put("messages", buildJsonArray {
             request.messages.forEach { message ->
                 if (message.role == ChatRole.ASSISTANT) {
-                    addAssistantMessages(message, request.includeHistoryReasoning)
+                    addAssistantMessages(message, request.includeHistoryReasoning, explicitToolResultIds)
                 } else {
                     addNonAssistantMessage(message)
                 }
@@ -302,6 +310,7 @@ class OpenAiCompatibleStreamingProvider(
     private fun kotlinx.serialization.json.JsonArrayBuilder.addAssistantMessages(
         message: ChatMessage,
         includeReasoning: Boolean,
+        explicitToolResultIds: Set<String>,
     ) {
         val contentParts = mutableListOf<kotlinx.serialization.json.JsonObject>()
         var reasoning: String? = null
@@ -345,11 +354,13 @@ class OpenAiCompatibleStreamingProvider(
                 }
             })
             tools.forEach { tool ->
-                add(buildJsonObject {
-                    put("role", "tool")
-                    put("tool_call_id", tool.callId)
-                    put("content", tool.output.orEmpty())
-                })
+                if (tool.callId !in explicitToolResultIds) {
+                    add(buildJsonObject {
+                        put("role", "tool")
+                        put("tool_call_id", tool.callId)
+                        put("content", tool.output.orEmpty())
+                    })
+                }
             }
             contentParts.clear()
             tools.clear()

@@ -61,6 +61,59 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun restoredApprovedBatchSkipsPersistedSuccessAndExecutesRemainingTool() = runTest {
+        var firstExecutions = 0
+        var secondExecutions = 0
+        var sentResults: Set<String> = emptySet()
+        val conversation = ChatConversation(
+            id = "restored-partial-batch",
+            assistantId = "assistant",
+            nodes = listOf(
+                MessageNode("user-node", listOf(ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("finish steps")), 1))),
+                MessageNode("assistant-node", listOf(ChatMessage(
+                    "assistant",
+                    ChatRole.ASSISTANT,
+                    listOf(
+                        ChatPart.Tool("first-call", "first", "{}", output = "{\"step\":\"already-done\"}", approval = ToolApproval.APPROVED),
+                        ChatPart.Tool("second-call", "second", "{}", approval = ToolApproval.APPROVED),
+                    ),
+                    2,
+                ))),
+            ),
+            createdAtEpochMillis = 1,
+        )
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("first", "First step", "{}"), requiresApproval = { true }) {
+                    firstExecutions++
+                    JsonObject(emptyMap())
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("second", "Second step", "{}"), requiresApproval = { true }) {
+                    secondExecutions++
+                    JsonObject(mapOf("step" to kotlinx.serialization.json.JsonPrimitive("finished")))
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                sentResults = messages.filter { it.role == ChatRole.TOOL }.mapNotNull { it.toolCallId }.toSet()
+                flow { emit(ChatStreamEvent.TextDelta("recovered")) }
+            },
+            toolRegistry = registry,
+        )
+
+        assertTrue(session.updateToolRegistry(registry))
+        runCurrent()
+
+        assertEquals(0, firstExecutions)
+        assertEquals(1, secondExecutions)
+        assertEquals(setOf("first-call", "second-call"), sentResults)
+        assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("recovered"))
+    }
+
+    @Test
     fun persistedPendingToolCallRestoresApprovalPromptWithoutExecuting() = runTest {
         var executions = 0
         val conversation = ChatConversation(
@@ -967,6 +1020,55 @@ class StreamingChatSessionTest {
         assertEquals(1, executions)
         assertEquals(2, turns)
         assertEquals("The tool execution limit was reached.", session.snapshot.value.errorMessage)
+    }
+
+    @Test
+    fun sequentialToolRoundsReturnEachResultBeforeTheNextProviderTurn() = runTest {
+        val handlerCalls = mutableListOf<String>()
+        var turns = 0
+        var id = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("lookup", "Look up a city", "{\"type\":\"object\"}")) {
+                    handlerCalls += "lookup"
+                    JsonObject(mapOf("city" to kotlinx.serialization.json.JsonPrimitive("Paris")))
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("choose", "Choose an outfit", "{\"type\":\"object\"}")) {
+                    handlerCalls += "choose"
+                    JsonObject(mapOf("outfit" to kotlinx.serialization.json.JsonPrimitive("coat")))
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("sequential-tools", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                turns++
+                flow {
+                    when (turns) {
+                        1 -> emit(ChatStreamEvent.ToolCallDelta(0, "lookup-call", "lookup", "{\"city\":\"Paris\"}"))
+                        2 -> {
+                            assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "lookup-call" && it.textContent().contains("Paris") })
+                            emit(ChatStreamEvent.ToolCallDelta(0, "choose-call", "choose", "{\"weather\":\"cold\"}"))
+                        }
+                        3 -> {
+                            assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "lookup-call" && it.textContent().contains("Paris") })
+                            assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "choose-call" && it.textContent().contains("coat") })
+                            emit(ChatStreamEvent.TextDelta("Wear a coat in Paris."))
+                        }
+                    }
+                }
+            },
+            newId = { "sequential-tool-${id++}" },
+            toolRegistry = registry,
+            maxToolRounds = 2,
+        )
+
+        session.send(listOf(ChatPart.Text("What should I wear in Paris?")))!!.join()
+
+        assertEquals(listOf("lookup", "choose"), handlerCalls)
+        assertEquals(3, turns)
+        assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("Wear a coat in Paris."))
     }
 
     @Test

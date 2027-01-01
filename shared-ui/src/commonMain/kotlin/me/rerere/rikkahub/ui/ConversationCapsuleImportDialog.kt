@@ -66,6 +66,7 @@ import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectabl
 import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
 import me.rerere.rikkahub.ui.components.migration.capsuleReviewSelectionSummary
 import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFullBackup
+import me.rerere.rikkahub.ui.components.migration.androidBackupModelPreferencePreview
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationContentPreview
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationAttachmentPreview
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationReviewCounts
@@ -414,6 +415,9 @@ internal fun ConversationCapsuleImportDialog(
                                         item.androidSettingsPlan?.let { plan ->
                                             Text("可导入助手 ${plan.importedAssistantCount} 个 · Provider 模型 ${plan.importedProviderProfileCount} 个 · MCP 服务器 ${plan.importedMcpServerCount} 个 · 安全凭据 ${plan.credentials.size} 项")
                                             Text("${plan.preferences.values.size} 项白名单偏好仅生成映射结果，尚未写入系统偏好。")
+                                            androidBackupModelPreferencePreview(plan.preferences.values).forEach { preference ->
+                                                Text(preference, style = MaterialTheme.typography.bodySmall)
+                                            }
                                             plan.issues.forEach { issue -> Text("提示：$issue", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                             TextButton(
                                                 enabled = !loading && !importing && plan.applicable &&
@@ -497,6 +501,9 @@ internal fun ConversationCapsuleImportDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("将新增 ${plan.importedAssistantCount} 个助手、${plan.importedProviderProfileCount} 个 Provider 模型、${plan.importedMcpServerCount} 个 MCP 服务器，并把 ${plan.credentials.size} 项凭据写入 Apple 安全凭据库。")
                     Text("白名单偏好 ${plan.preferences.values.size} 项目前只生成映射结果，不会持久化。")
+                    androidBackupModelPreferencePreview(plan.preferences.values).forEach { preference ->
+                        Text(preference, style = MaterialTheme.typography.bodySmall)
+                    }
                     plan.issues.take(12).forEach { Text("• $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (plan.issues.size > 12) Text("另有 ${plan.issues.size - 12} 条提示。")
                     status?.let { Text(it, color = if (statusIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }

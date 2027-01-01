@@ -159,6 +159,22 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun selectedSkillCatalogReadFailureIsSurfacedInsteadOfSilentlySkippingInstructions() = runTest {
+        val store = MemoryStore().apply { failReads = true }
+        val repo = SkillsRepository(store)
+
+        val failure = kotlin.runCatching { repo.enabledSkills(setOf("research")) }.exceptionOrNull()
+
+        val unavailable = assertIs<SkillRepositoryUnavailableException>(failure)
+        assertEquals(SkillRepositoryResult.Reason.PERSISTENCE_FAILED, unavailable.reason)
+        assertEquals(
+            emptyList(),
+            repo.enabledSkills(emptySet()),
+            "An assistant with no selected Skills should not need to read the catalog",
+        )
+    }
+
+    @Test
     fun failedWriteDoesNotChangeRepositorySnapshot() = runTest {
         val store = MemoryStore()
         val repo = SkillsRepository(store)
@@ -195,7 +211,11 @@ class SkillsRepositoryTest {
     private class MemoryStore : SkillStore {
         var documents: List<StoredSkill> = emptyList()
         var failWrites = false
-        override suspend fun read(): List<StoredSkill> = documents
+        var failReads = false
+        override suspend fun read(): List<StoredSkill> {
+            if (failReads) error("simulated storage failure")
+            return documents
+        }
         override suspend fun write(skills: List<StoredSkill>): Boolean {
             if (failWrites) return false
             documents = skills.toList()

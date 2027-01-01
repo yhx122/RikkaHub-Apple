@@ -11,7 +11,7 @@ class AndroidMcpServerConfigJsonDecoderTest {
     fun decodesCurrentAndLegacyTransportsPreservingSafeUnknownFields() {
         val result = AndroidMcpServerConfigJsonDecoder.decode(
             """[
-                {"type":"sse","id":"server-sse","url":"https://mcp.example/sse","commonOptions":{"name":"Legacy SSE","enable":false,"headers":[["Authorization","Bearer secret-value"],["X-Team","alpha"]],"oauth":{"enabled":true,"accessToken":"oauth-secret"},"futureFlag":true,"tools":[{"name":"lookup","needsApproval":true,"futureToolOption":"kept"}],"apiKey":"drop-me"},"futureServerOption":"kept-too"},
+                {"type":"sse","id":"server-sse","url":"https://mcp.example/sse","commonOptions":{"name":"Legacy SSE","enable":false,"headers":[["Authorization","Bearer secret-value"],["X-Team","alpha"]],"oauth":{"enabled":true,"accessToken":"oauth-secret"},"futureFlag":true,"tools":[{"name":"lookup","needsApproval":true,"futureToolOption":"kept","token":"tool-secret","nested":{"apiKey":"nested-tool-secret"}}],"apiKey":"drop-me"},"futureServerOption":"kept-too"},
                 {"type":"me.rerere.rikkahub.data.mcp.McpServerConfig.StreamableHTTPServer","id":"server-http","url":"http://localhost:8080/mcp","commonOptions":{"name":"HTTP"}}
             ]""".trimIndent(),
         )
@@ -31,6 +31,8 @@ class AndroidMcpServerConfigJsonDecoderTest {
         assertFalse(safeSerialized.contains("secret-value"))
         assertFalse(safeSerialized.contains("oauth-secret"))
         assertFalse(safeSerialized.contains("drop-me"))
+        assertFalse(safeSerialized.contains("tool-secret"))
+        assertFalse(safeSerialized.contains("nested-tool-secret"))
         assertEquals(McpHttpTransport.STREAMABLE_HTTP, result.records[1].transport)
     }
 

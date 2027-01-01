@@ -269,6 +269,45 @@ class OpenAiCompatibleStreamingProviderTest {
     }
 
     @Test
+    fun explicitToolResultMessageReplacesEmbeddedAssistantResult() {
+        val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
+        try {
+            val provider = OpenAiCompatibleStreamingProvider(client)
+            val body = provider.encodeRequestBody(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1",
+                    apiKey = null,
+                    model = "test-model",
+                    messages = listOf(
+                        ChatMessage(
+                            id = "assistant",
+                            role = ChatRole.ASSISTANT,
+                            parts = listOf(ChatPart.Tool("call-1", "lookup", "{}", output = "embedded result")),
+                            createdAtEpochMillis = 1,
+                        ),
+                        ChatMessage(
+                            id = "tool-result",
+                            role = ChatRole.TOOL,
+                            parts = listOf(ChatPart.Text("authoritative result")),
+                            toolCallId = "call-1",
+                            createdAtEpochMillis = 2,
+                        ),
+                    ),
+                ),
+            )
+
+            val messages = body.getValue("messages").jsonArray
+            assertEquals(listOf("assistant", "tool"), messages.map {
+                it.jsonObject.getValue("role").jsonPrimitive.content
+            })
+            assertEquals("call-1", messages[1].jsonObject.getValue("tool_call_id").jsonPrimitive.content)
+            assertEquals("authoritative result", messages[1].jsonObject.getValue("content").jsonPrimitive.content)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun requestEncodingRejectsParallelToolCallsWithoutIds() {
         val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
         try {

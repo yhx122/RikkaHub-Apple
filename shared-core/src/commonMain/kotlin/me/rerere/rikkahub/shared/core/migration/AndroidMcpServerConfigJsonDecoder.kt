@@ -63,7 +63,9 @@ object AndroidMcpServerConfigJsonDecoder {
         } + (server[REDACTED_HEADER_NAMES] as? JsonArray).orEmpty().mapNotNull {
             it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank)
         }).distinct()
-        val tools = (options["tools"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val tools = (options["tools"] as? JsonArray).orEmpty()
+            .mapNotNull { it as? JsonObject }
+            .map { removeSensitiveFields(it).jsonObject }
         val oauth = options["oauth"] as? JsonObject
         val oauthEnabled = oauth?.get("enabled")?.jsonPrimitive?.booleanOrNull == true
         val hasAuthHeader = headerNames.any(::isSensitiveField)

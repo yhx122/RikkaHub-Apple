@@ -175,10 +175,21 @@ fun SkillsProfilesPanel(
                     skill.metadata.compatibility?.takeIf { it.isNotBlank() }?.let { compatibility ->
                         Text("兼容性：$compatibility", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (skill.resources.isNotEmpty()) {
-                        Text("引用文件（${skill.resources.size}）", style = MaterialTheme.typography.labelMedium)
-                        skill.resources.keys.sorted().forEach { path ->
-                            Text(path, style = MaterialTheme.typography.bodySmall)
+                    val resourcePreview = skillResourcePreviews(skill.resources)
+                    if (resourcePreview.items.isNotEmpty()) {
+                        Text("引用文件内容", style = MaterialTheme.typography.labelMedium)
+                        resourcePreview.items.forEach { resource ->
+                            Text(resource.path, style = MaterialTheme.typography.bodySmall)
+                            Text(resource.content, style = MaterialTheme.typography.bodySmall)
+                            if (resource.isTruncated) {
+                                Text("内容较长，预览已截断。", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if (resourcePreview.omittedResourceCount > 0) {
+                            Text(
+                                "另有 ${resourcePreview.omittedResourceCount} 个引用文件未显示。",
+                                style = MaterialTheme.typography.labelSmall,
+                            )
                         }
                     }
                     Text("SKILL.md 原文", style = MaterialTheme.typography.labelMedium)

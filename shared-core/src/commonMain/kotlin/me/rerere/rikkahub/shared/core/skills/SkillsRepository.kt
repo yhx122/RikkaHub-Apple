@@ -35,6 +35,11 @@ sealed interface SkillRepositoryResult {
     }
 }
 
+/** A chat cannot safely apply an assistant's selected Skills when their catalog is unavailable. */
+class SkillRepositoryUnavailableException(
+    val reason: SkillRepositoryResult.Reason,
+) : IllegalStateException("Installed Skills are unavailable: ${reason.name.lowercase()}")
+
 /** Validates actual SKILL.md files and commits catalog changes only after the store accepts them. */
 class SkillsRepository(private val store: SkillStore) {
     private val mutex = Mutex()
@@ -60,9 +65,11 @@ class SkillsRepository(private val store: SkillStore) {
     /** Returns enabled skills, optionally restricted to the names selected by one assistant. */
     suspend fun enabledSkills(names: Set<String>? = null): List<IndexedSkill> {
         if (names != null && names.isEmpty()) return emptyList()
-        return (load() as? SkillRepositoryResult.Success)?.skills
-            ?.filter { it.enabled && (names == null || it.metadata.name in names) }
-            .orEmpty()
+        return when (val result = load()) {
+            is SkillRepositoryResult.Success -> result.skills
+                .filter { it.enabled && (names == null || it.metadata.name in names) }
+            is SkillRepositoryResult.Failure -> throw SkillRepositoryUnavailableException(result.reason)
+        }
     }
 
     suspend fun install(content: String, enabled: Boolean = false): SkillRepositoryResult = mutex.withLock {

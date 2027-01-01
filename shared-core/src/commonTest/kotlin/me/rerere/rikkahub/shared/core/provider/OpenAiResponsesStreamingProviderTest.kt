@@ -142,7 +142,9 @@ class OpenAiResponsesStreamingProviderTest {
             assertEquals("function_call", input[0].jsonObject["type"]!!.jsonPrimitive.content)
             assertEquals("call-1", input[0].jsonObject["call_id"]!!.jsonPrimitive.content)
             assertEquals("function_call_output", input[1].jsonObject["type"]!!.jsonPrimitive.content)
-            assertEquals("ok", input[1].jsonObject["output"]!!.jsonPrimitive.content)
+            // The explicit ChatRole.TOOL turn is canonical when it coexists with an
+            // embedded assistant snapshot of the same call result.
+            assertEquals("result", input[1].jsonObject["output"]!!.jsonPrimitive.content)
         } finally { client.close() }
     }
 }
