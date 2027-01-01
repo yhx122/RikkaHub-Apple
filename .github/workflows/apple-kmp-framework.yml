@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: apple-kmp-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   ios-arm64-framework:

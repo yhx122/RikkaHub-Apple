@@ -19,8 +19,12 @@ kotlin {
         withHostTestBuilder {}.configure {}
     }
 
-    iosArm64()
-    iosSimulatorArm64()
+    val iosTargets = listOf(iosArm64(), iosSimulatorArm64())
+    iosTargets.forEach { target ->
+        target.compilations.getByName("main").cinterops.create("sqlite3") {
+            definitionFile.set(project.file("src/nativeInterop/cinterop/sqlite3.def"))
+        }
+    }
 
     sourceSets {
         getByName("androidHostTest").dependencies {

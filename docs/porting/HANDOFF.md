@@ -302,3 +302,10 @@
 - Apple #60 had no runner. #61 on `xcode-27` acquired ARM64, passed shared-core Simulator tests, and exposed a shared-ui compile error in the iOS memory store. The local atomic file-write fix and iOS SQLite/WAL decoder need a new macOS ARM64 run.
 - Current batch includes memory consolidation, EPUB extraction, MCP envelope validation, chat keyboard shortcuts, Android backup row mapping, and iOS speech-capture disposal cleanup. Backup SQLite/WAL decoder and its UI integration are still being developed. No IPA has been generated.
 - Next: finish scoped integration, rerun shared JVM after any common changes, commit/push one stable batch, verify `origin/main` SHA, then dispatch one `xcode-27` run. Check queue only through the API; stop actively waiting at 120 seconds and continue coding.
+
+## Follow-up handoff — 2027-01-01
+
+- #62 on `xcode-27` acquired ARM64 at SHA `e59a9924150da69f94c498509baccd55cdf45179`; shared-core Simulator passed; shared-ui failed on unresolved `kotlinx.cinterop.getPointer` in iOS memory persistence. The local `.cstr.ptr` fix is not yet Apple-verified.
+- New uncommitted batch adds iOS + Android SQLite/WAL reading for Android full backup, per-conversation import review with attachment staging, LaTeX streaming-source alignment, and `cancel-in-progress: false` workflow protection. Settings restore is not implemented; current Android backup UI previews settings only.
+- Shared JVM is **514/514** and Android shared UI compile passed at current local source. Native C interop, iOS Simulator, Framework, and Xcode checks need the next stable SHA.
+- Keep #62 terminal and unmodified. After this batch is stable, commit and push normally; verify remote main. Dispatch one `xcode-27` validation for that new SHA, and stop active queue waiting at 120 seconds.

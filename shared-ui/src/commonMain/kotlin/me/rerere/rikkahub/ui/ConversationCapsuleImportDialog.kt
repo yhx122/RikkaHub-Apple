@@ -41,11 +41,18 @@ import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsDecodeResul
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsJsonDecoder
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupZipReadResult
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupZipReader
+import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupSqliteDecoder
+import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationImportAdapter
+import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationPrepareResult
 import me.rerere.rikkahub.shared.core.migration.ImportedOriginalConversationCapsule
 import me.rerere.rikkahub.shared.core.migration.OriginalConversationCapsuleImportResult
 import me.rerere.rikkahub.shared.core.migration.OriginalConversationCapsuleZipImporter
 import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImport
 import me.rerere.rikkahub.shared.core.migration.toChatConversation
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.rikkahub.ui.components.migration.CapsuleArchivePickerButton
 import me.rerere.rikkahub.ui.components.migration.AndroidBackupPreviewSummary
 import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
@@ -94,40 +101,93 @@ internal fun ConversationCapsuleImportDialog(
         status = null
         statusIsError = false
         val parsed = mutableListOf<CapsuleReviewItem>()
+        var nextReviewKey = 0
         try {
-            pickedArchives.forEachIndexed { index, archive ->
+            pickedArchives.forEach { archive ->
                 // Keep the result delivery atomic with registering its staged files below. If the
                 // caller is cancelled while switching dispatchers, a completed import result can
                 // otherwise be dropped before `parsed` owns the rollback handle.
                 val result = withContext(NonCancellable + Dispatchers.Default) {
                     OriginalConversationCapsuleZipImporter.importZip(archive.bytes, fileStore)
                 }
-                parsed += when (result) {
-                    is OriginalConversationCapsuleImportResult.Valid -> result.capsule.toReviewItem(index, archive.displayName)
+                parsed.addAll(when (result) {
+                    is OriginalConversationCapsuleImportResult.Valid -> listOf(result.capsule.toReviewItem(nextReviewKey++, archive.displayName))
                     is OriginalConversationCapsuleImportResult.Invalid -> {
                         when (val backup = withContext(Dispatchers.Default) {
                             AndroidFullBackupZipReader.read(archive.bytes)
                         }) {
                             is AndroidFullBackupZipReadResult.Valid -> {
                                 when (val settings = AndroidBackupSettingsJsonDecoder.decode(backup.backup.settingsJson)) {
-                                    is AndroidBackupSettingsDecodeResult.Valid -> CapsuleReviewItem(
-                                        key = index,
-                                        archiveName = archive.displayName,
-                                        conversation = null,
-                                        stagedFiles = null,
-                                        androidBackupPreview = summarizeAndroidFullBackup(backup.backup, settings.document),
-                                    )
-                                    is AndroidBackupSettingsDecodeResult.Invalid -> CapsuleReviewItem(
-                                        key = index,
+                                    is AndroidBackupSettingsDecodeResult.Valid -> {
+                                        val preview = summarizeAndroidFullBackup(backup.backup, settings.document)
+                                        val databaseBytes = backup.backup.databaseBytes
+                                        if (databaseBytes == null) {
+                                            listOf(CapsuleReviewItem(
+                                                key = nextReviewKey++, archiveName = archive.displayName,
+                                                conversation = null, stagedFiles = null, androidBackupPreview = preview,
+                                                issue = "备份未包含会话数据库；仅显示结构预览。",
+                                            ))
+                                        } else {
+                                            when (val decoded = withContext(Dispatchers.Default) {
+                                                AndroidFullBackupSqliteDecoder.decode(databaseBytes, backup.backup.walBytes)
+                                            }) {
+                                                is me.rerere.rikkahub.shared.core.migration.AndroidFullBackupSqliteDecodeResult.Invalid -> listOf(
+                                                    CapsuleReviewItem(
+                                                        key = nextReviewKey++, archiveName = archive.displayName,
+                                                        conversation = null, stagedFiles = null, androidBackupPreview = preview,
+                                                        issue = "Android 会话数据库无法读取：${decoded.issues.joinToString("；")}",
+                                                    ),
+                                                )
+                                                is me.rerere.rikkahub.shared.core.migration.AndroidFullBackupSqliteDecodeResult.Valid -> {
+                                                    if (decoded.conversations.isEmpty()) listOf(CapsuleReviewItem(
+                                                        key = nextReviewKey++, archiveName = archive.displayName,
+                                                        conversation = null, stagedFiles = null, androidBackupPreview = preview,
+                                                        issue = "备份数据库中没有可导入会话。",
+                                                    )) else {
+                                                        when (val prepared = withContext(NonCancellable + Dispatchers.Default) {
+                                                            AndroidFullBackupConversationImportAdapter.prepare(
+                                                                rows = decoded.conversations,
+                                                                backupFiles = backup.backup.files,
+                                                                filesDirFileUriPrefix = decoded.conversations.attachmentFileUriPrefix()
+                                                                    ?: "file:///android/files/",
+                                                                archiveRootPrefix = "",
+                                                                fileStore = fileStore,
+                                                            )
+                                                        }) {
+                                                            is AndroidFullBackupConversationPrepareResult.Invalid -> listOf(CapsuleReviewItem(
+                                                                key = nextReviewKey++, archiveName = archive.displayName,
+                                                                conversation = null, stagedFiles = null, androidBackupPreview = preview,
+                                                                issue = "备份会话无法安全暂存：${prepared.issues.joinToString("；")}" +
+                                                                    if (prepared.rollbackFailed) "（部分附件清理失败）" else "",
+                                                            ))
+                                                            is AndroidFullBackupConversationPrepareResult.Prepared -> prepared.conversations.map { item ->
+                                                                CapsuleReviewItem(
+                                                                    key = nextReviewKey++, archiveName = archive.displayName,
+                                                                    conversation = item.conversation, stagedFiles = item.stagedFiles,
+                                                                )
+                                                            }.let { imports ->
+                                                                listOf(CapsuleReviewItem(
+                                                                    key = nextReviewKey++, archiveName = archive.displayName,
+                                                                    conversation = null, stagedFiles = null, androidBackupPreview = preview,
+                                                                )) + imports
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    is AndroidBackupSettingsDecodeResult.Invalid -> listOf(CapsuleReviewItem(
+                                        key = nextReviewKey++,
                                         archiveName = archive.displayName,
                                         conversation = null,
                                         stagedFiles = null,
                                         issue = "Android 备份 settings.json 无效：${settings.issues.joinToString("；")}",
-                                    )
+                                    ))
                                 }
                             }
-                            is AndroidFullBackupZipReadResult.Invalid -> CapsuleReviewItem(
-                                key = index,
+                            is AndroidFullBackupZipReadResult.Invalid -> listOf(CapsuleReviewItem(
+                                key = nextReviewKey++,
                                 archiveName = archive.displayName,
                                 conversation = null,
                                 stagedFiles = null,
@@ -135,10 +195,10 @@ internal fun ConversationCapsuleImportDialog(
                                     capsuleIssues = listOf(capsuleImportIssueMessage(result.issues)),
                                     androidBackupIssues = backup.issues,
                                 ),
-                            )
+                            ))
                         }
                     }
-                }
+                })
                 coroutineContext.ensureActive()
             }
             reviewItems.clear()
@@ -321,9 +381,10 @@ internal fun ConversationCapsuleImportDialog(
                                         Text("数据库 ${preview.databaseSizeBytes?.let { "$it bytes" } ?: "未包含"} · WAL ${if (preview.hasWal) "已包含" else "未包含"}")
                                         Text("应用文件 ${preview.attachmentFileCount} 个 · 忽略条目 ${preview.ignoredEntryCount} 个")
                                         Text(
-                                            "可预览备份结构；Android Room 数据库和 WAL 尚不能在 iOS 上恢复。此预览不会修改会话库。",
+                                            "数据库以只读方式解析；选中的会话及引用附件会在确认后导入。设置项仅供预览。",
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                        item.issue?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                     } else {
                                         Text(item.archiveName, style = MaterialTheme.typography.titleSmall)
                                         Text(item.issue.orEmpty(), color = MaterialTheme.colorScheme.error)
@@ -397,6 +458,33 @@ private fun ImportedOriginalConversationCapsule.toReviewItem(key: Int, archiveNa
     conversation = toChatConversation(),
     stagedFiles = stagedFiles,
 )
+
+private fun List<me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationRows>.attachmentFileUriPrefix(): String? {
+    val urls = flatMap { conversation ->
+        conversation.messageNodes.flatMap { node ->
+            runCatching { Json.parseToJsonElement(node.messagesJson) as? JsonArray }
+                .getOrNull().orEmpty().flatMap { message ->
+                    fun collect(element: kotlinx.serialization.json.JsonElement): List<String> = when (element) {
+                        is JsonObject -> element.flatMap { (key, value) ->
+                            (if (key == "url" && value is JsonPrimitive && value.isString && value.content.startsWith("file:///")) {
+                                listOf(value.content)
+                            } else emptyList()) + collect(value)
+                        }
+                        is JsonArray -> element.flatMap(::collect)
+                        else -> emptyList()
+                    }
+                    collect(message)
+                }
+        }
+    }.distinct()
+    if (urls.isEmpty()) return null
+    val prefixes = urls.map { url ->
+        val rootIndex = listOf("upload/", "fonts/").mapNotNull { root -> url.indexOf(root).takeIf { it >= 0 } }.minOrNull()
+            ?: return null
+        url.substring(0, rootIndex)
+    }.distinct()
+    return prefixes.singleOrNull()?.takeIf { it.startsWith("file:///") && it.endsWith('/') }
+}
 
 private fun ConversationLibraryImportResult.message(): String = when (this) {
     is ConversationLibraryImportResult.Committed -> "已导入 ${summary.importedIds.size} 个会话，跳过 ${summary.skippedConflictingIds.size} 个冲突会话。"

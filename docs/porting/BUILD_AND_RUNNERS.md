@@ -269,3 +269,10 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - The UI call now uses `NSFileManager.createFileAtPath` followed by same-directory POSIX `rename`; this is not Apple-verified yet. #61 ended 4m15s after acquiring a runner, so this failure was code, not capacity.
 - New policy: check GitHub REST once, stop actively waiting after 120 seconds, and resume feature work. Keep an unassigned run in the background. Do not cancel a runner that started real work. For each new stable SHA, use at most one compatible free ARM64 workflow attempt; no IPA in this phase.
 - Windows verification at current local source: shared JVM **514/514** and `:shared-ui:compileAndroidMain` succeeded. Apple framework/Xcode checks still require a new pushed SHA and ARM64 workflow.
+
+### Latest ARM64 result and workflow safety — 2027-01-01
+
+- Run #62 (`53097048463`) ran on `xcode-27` ARM64 for SHA `e59a9924150da69f94c498509baccd55cdf45179`. Shared-core iOS Simulator tests passed; shared UI compile failed first on unresolved `kotlinx.cinterop.getPointer` in `PlatformMemoryFileStore.ios.kt`. Local source now uses `.cstr.ptr`. Framework and Xcode steps were skipped.
+- The workflow has `cancel-in-progress: false` locally so a later same-ref dispatch cannot stop a build already using a runner. This workflow edit is not yet pushed at this note.
+- Current working changes also include iOS SQLite/WAL cinterop and Android full-backup decode/import UI plus the LaTeX source alignment fix. Shared JVM 514/514 and Android shared Compose compilation passed, but these later Apple changes await a new runner.
+- Do not re-run #62 or cancel anything. Commit/push the next stable source and make one compatible ARM64 attempt once the old run is terminal; leave queue work running in background after the 120-second active wait cap.

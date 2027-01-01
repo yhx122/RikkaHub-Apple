@@ -153,3 +153,10 @@ Luna models 已按原版 MessageNodeEntity 和 UIMessage 完成只读节点行�
 - JDK 21 shared JVM suite: **514/514 passed**. `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**. An initial Android compile attempt hit a Kotlin incremental classpath snapshot error; one non-incremental retry passed. These do not verify iOS/Native.
 - Current code adds bounded memory consolidation, stricter MCP JSON-RPC response checks, EPUB spine text extraction, and Command-key chat shortcuts. Android full-backup row mapping is tested; the iOS SQLite/WAL decoder and import UI remain in progress and unverified on Apple.
 - Runner policy: at most 120 seconds of active queue waiting. Use one compatible `xcode-27` attempt for a new stable SHA; if it remains queued after the limit, leave it in the background and resume development. Do not cancel an acquired runner or produce an IPA.
+
+### Stable batch follow-up — 2027-01-01
+
+- Run #62 (`53097048463`, `xcode-27`, SHA `e59a9924150da69f94c498509baccd55cdf45179`) acquired an ARM64 runner. Core iOS Simulator tests passed. Shared UI compilation failed at `PlatformMemoryFileStore.ios.kt` because `kotlinx.cinterop.getPointer` is unavailable; the first error is now fixed locally with `String.cstr.ptr`. Framework and Xcode Release did not run.
+- Android full-backup import now reads the Room database plus optional WAL from a unique temporary copy, preserves known message-tree rows and unknown scalar columns, stages referenced attachments, and exposes per-conversation selection/conflict review. Settings are preview-only; bad schema, missing/unsafe files, BLOB columns, or size-limit violations reject import instead of silently dropping data.
+- LaTeX already uses Orcex's Compose math renderer for inline and display spans; the streaming display-math scan now uses the same completed Markdown source as the renderer. JVM **514/514** and Android shared Compose compile passed after these changes; Apple Native remains pending.
+- Workflow concurrency now preserves in-progress jobs (`cancel-in-progress: false`). No build is cancelled and no IPA is generated.

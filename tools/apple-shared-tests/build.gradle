@@ -18,6 +18,7 @@ sourceSets {
                 '../../shared-ui/src/commonMain/kotlin/me/rerere/rikkahub/ui/components/speech'
         // Transport tests supply a Ktor MockEngine instead of the Darwin/OkHttp factory.
         exclude '**/PlatformChatHttpClient.kt', '**/AttachmentPickerButton.kt', '**/DocumentAttachmentAction.kt', '**/StagedAttachmentLifecycle.kt', '**/MediaAttachmentAction.kt', '**/ChatImagePreview.kt', '**/LocalImageOcrAction.kt', '**/ShareImageAttachmentAction.kt',
+                '**/AndroidFullBackupSqliteDecoder.kt',
                 '**/ChatCodeTextStyle.kt', '**/PlatformLocalImageResolver.kt',
                 '**/PlatformLocalDocumentResolver.kt', '**/PlatformOAuthPkceCrypto.kt',
                 '**/CapsuleArchivePickerButton.kt', '**/ConversationCapsuleExportDialog.kt',

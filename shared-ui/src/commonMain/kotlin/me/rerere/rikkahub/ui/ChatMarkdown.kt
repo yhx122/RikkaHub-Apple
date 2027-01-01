@@ -134,7 +134,9 @@ internal fun ChatMarkdown(content: String, enableLatexRendering: Boolean = true)
     val codeHighlightsBuilder = remember(darkCodePalette) {
         Highlights.Builder().theme(SyntaxThemes.atom(darkMode = darkCodePalette))
     }
-    val allMathSpans = remember(content) { gfmMathSpans(content) }
+    // Parse the same streaming-normalized source that CMP receives. This includes the synthetic
+    // closing delimiter for an in-progress display-math block, while code fences stay untouched.
+    val allMathSpans = remember(markdownContent) { gfmMathSpans(markdownContent) }
     val citationSpans = remember(content) { gfmCitationSpans(content) }
     val colorCodeSpans = remember(content) { gfmInlineColorSpans(content) }
     val textColorSpans = remember(content) { gfmTextColorSpans(content) }

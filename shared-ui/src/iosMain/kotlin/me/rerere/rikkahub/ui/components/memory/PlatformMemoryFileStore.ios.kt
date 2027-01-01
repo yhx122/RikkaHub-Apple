@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.cstr
-import kotlinx.cinterop.getPointer
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +78,7 @@ private class AppleMemoryFileStore(private val path: String) : MemoryFileStore {
                         "Temporary memory snapshot could not be created"
                     }
                     memScoped {
-                        rename(temporaryPath.cstr.getPointer(this), path.cstr.getPointer(this)) == 0
+                        rename(temporaryPath.cstr.ptr, path.cstr.ptr) == 0
                     }
                 } finally {
                     manager.removeItemAtPath(temporaryPath, error = null)

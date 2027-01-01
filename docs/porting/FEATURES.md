@@ -130,3 +130,10 @@ Function Calling 描述一次或多次模型工具请求、工具执行结果及
 - **MCP / documents:** responses validate JSON-RPC version, matching ID, and exclusive result/error envelope; EPUB content follows spine order and retains headings, lists, emphasis, and image alt text.
 - **Backup import:** Android 3.4.1 Room-row adapter has shared tests. iOS SQLite/WAL decode and user-facing import flow are still in progress; this is not yet a complete Android backup restore.
 - **Verification:** shared JVM **514/514 passed** and `:shared-ui:compileAndroidMain` passed. #61 got an ARM64 runner and core iOS Simulator tests passed, but shared UI failed on an Apple `NSData` call; current correction has not run on Apple yet. No current-tip Framework/Xcode/device validation; no IPA.
+
+## Stable batch follow-up — 2027-01-01
+
+- **Android backup restore:** import UI now decodes the backed-up Room database and optional WAL through isolated platform SQLite readers, preserves row/node payloads and unknown primitive fields, stages referenced attachments, and allows conversation selection plus ID-conflict review. Unsafe/missing attachments and unsupported schema/data fail closed. Android settings currently show a preview only and are not restored.
+- **BetterText:** inline and display LaTeX use the existing Orcex Compose renderer. Streaming math-span parsing now follows the same normalized source passed to CMP Markdown.
+- **Apple verification:** run #62 acquired `xcode-27`; core iOS Simulator tests passed, then UI compilation found the unavailable `getPointer` symbol in the iOS atomic store. Local fix uses `.cstr.ptr`; the next stable SHA must re-run Apple validation.
+- **Build policy:** the Apple workflow no longer cancels in-progress runs. No IPA or Apple Framework/Xcode result exists for these later local edits.

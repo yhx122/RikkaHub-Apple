@@ -1,0 +1,4 @@
+headers = sqlite3.h
+headerFilter = sqlite3.h
+package = me.rerere.rikkahub.shared.core.migration.sqlite
+linkerOpts = -lsqlite3
