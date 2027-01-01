@@ -42,7 +42,7 @@ class SkillsProfilesPanelStateTest {
 
     @Test
     fun platformStoreReadsLegacySkillRecordsWithoutResources() {
-        val legacy = """[{"content":"---\\nname: demo\\ndescription: test\\n---\\nbody","enabled":true}]"""
+        val legacy = """[{"content":"---\nname: demo\ndescription: test\n---\nbody","enabled":true}]"""
         assertEquals(
             listOf(StoredSkill("---\nname: demo\ndescription: test\n---\nbody", true)),
             SkillStoreJsonCodec.decode(legacy),
