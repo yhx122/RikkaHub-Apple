@@ -292,11 +292,10 @@ class KtorMcpSessionBoundary(
             val contents = result["contents"] as? JsonArray
                 ?: throw McpProtocolException("MCP resources/read response is invalid")
             if (contents.size > MAX_MCP_RESOURCE_CONTENTS) throw McpProtocolException("MCP resource response exceeded the content limit")
-            contents.map { element ->
+            val decodedContents = contents.map { element ->
                 val item = element as? JsonObject ?: throw McpProtocolException("MCP resource response is invalid")
                 val resourceUri = item["uri"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
                     ?: throw McpProtocolException("MCP resource response is invalid")
-                if (resourceUri != uri) throw McpProtocolException("MCP resource response URI does not match request")
                 val text = item["text"]?.jsonPrimitive?.takeIf(JsonPrimitive::isString)?.contentOrNull
                 val blob = item["blob"]?.jsonPrimitive?.takeIf(JsonPrimitive::isString)?.contentOrNull
                 McpRemoteResourceContent(
@@ -306,6 +305,10 @@ class KtorMcpSessionBoundary(
                     hasBlob = !blob.isNullOrEmpty(),
                 )
             }
+            if (decodedContents.none { it.uri == uri }) {
+                throw McpProtocolException("MCP resource response URI does not match request")
+            }
+            decodedContents
         } catch (failure: Exception) {
             discardSession(serverId)
             throw failure
