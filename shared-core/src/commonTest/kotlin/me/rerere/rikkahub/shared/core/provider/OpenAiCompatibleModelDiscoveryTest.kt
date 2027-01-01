@@ -36,6 +36,28 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
+    fun modelDiscoveryKeepsProviderQueryParametersAfterEndpointPath() = runTest {
+        var requestUrl = ""
+        var apiVersion: String? = null
+        val client = HttpClient(MockEngine { request ->
+            requestUrl = request.url.toString()
+            apiVersion = request.url.parameters["api-version"]
+            respond("""{"data":[{"id":"deployment-model"}]}""")
+        })
+        try {
+            val profile = profile().copy(baseUrl = "https://example.test/openai?api-version=2024-10-21")
+
+            val models = OpenAiCompatibleModelDiscovery(client, FakeVault(emptyMap())).discover(profile)
+
+            assertEquals("https://example.test/openai/models?api-version=2024-10-21", requestUrl)
+            assertEquals("2024-10-21", apiVersion)
+            assertEquals("deployment-model", models.single().id)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun anthropicOAuthDiscoveryRefreshesOnceOn401AndPersistsRotatedCredentials() = runTest {
         val profile = profile().copy(
             baseUrl = "https://example.test",

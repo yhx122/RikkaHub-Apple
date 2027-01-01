@@ -6,6 +6,8 @@ import kotlinx.serialization.json.Json
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.serialization.json.JsonObject
+import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
 
 /** Non-secret provider setup. Credentials are held by [me.rerere.rikkahub.shared.core.security.CredentialVault]. */
 @Serializable
@@ -114,4 +116,65 @@ class ProviderProfileRepository(
             url.parameters.isEmpty() && url.fragment.isEmpty()
     }.getOrDefault(false)
 
+}
+
+sealed interface ProviderProfileDeleteResult {
+    data class Deleted(val catalog: ProviderProfileCatalog, val removedCredentialCount: Int) : ProviderProfileDeleteResult
+    data object NotFound : ProviderProfileDeleteResult
+    data class Failed(val rollbackFailed: Boolean) : ProviderProfileDeleteResult
+}
+
+/** Deletes one profile and all of its Keychain credentials as a rollback-aware operation. */
+object ProviderProfileDeleteCoordinator {
+    fun delete(
+        repository: ProviderProfileRepository,
+        vault: CredentialVault,
+        profileId: String,
+    ): ProviderProfileDeleteResult {
+        val current = runCatching { repository.load() }.getOrNull()
+            ?: return ProviderProfileDeleteResult.Failed(rollbackFailed = false)
+        val profile = current.profiles.firstOrNull { it.id == profileId }
+            ?: return ProviderProfileDeleteResult.NotFound
+        val nextProfiles = current.profiles.filterNot { it.id == profileId }
+        val next = ProviderProfileCatalog(
+            profiles = nextProfiles,
+            activeProfileId = if (current.activeProfileId == profileId) nextProfiles.firstOrNull()?.id else current.activeProfileId,
+        )
+        val credentialNames = buildList {
+            add("apiKey")
+            add("oauthClientSecret")
+            profile.customHeaderNames.forEach { add("header:$it") }
+            add(OAuthCredentialVaultStore.ACCESS_TOKEN)
+            add(OAuthCredentialVaultStore.REFRESH_TOKEN)
+            add(OAuthCredentialVaultStore.ID_TOKEN)
+            add(OAuthCredentialVaultStore.TOKEN_TYPE)
+            add(OAuthCredentialVaultStore.EXPIRES_IN)
+            add(OAuthCredentialVaultStore.EXPIRES_AT)
+        }.distinct()
+        val previous = credentialNames.mapNotNull { name ->
+            vault.getSecret(profileId, name)?.let { name to it }
+        }.toMap()
+        val attemptedRemovals = mutableListOf<String>()
+        fun restoreCredentials(): Boolean {
+            var failed = false
+            attemptedRemovals.asReversed().forEach { name ->
+                val value = previous[name] ?: return@forEach
+                if (!vault.setSecret(profileId, name, value)) failed = true
+            }
+            return failed
+        }
+        for (name in previous.keys) {
+            attemptedRemovals += name
+            if (!vault.removeSecret(profileId, name)) {
+                return ProviderProfileDeleteResult.Failed(rollbackFailed = restoreCredentials())
+            }
+        }
+        if (!repository.save(next)) {
+            // A store may report failure after a partial write; restore the original catalog too.
+            val catalogRollbackFailed = !repository.save(current)
+            val credentialsRollbackFailed = restoreCredentials()
+            return ProviderProfileDeleteResult.Failed(catalogRollbackFailed || credentialsRollbackFailed)
+        }
+        return ProviderProfileDeleteResult.Deleted(next, previous.size)
+    }
 }

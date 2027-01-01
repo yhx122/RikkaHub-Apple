@@ -84,6 +84,15 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun resourceReadOffersInPlaceRetryAfterFailureOnly() {
+        assertEquals(true, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = false, error = "offline"))
+        assertEquals(false, shouldOfferMcpResourceReadRetry(loading = true, selectedUri = "file:///guide.md", hasLoadedContents = false, error = "offline"))
+        assertEquals(false, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = null, hasLoadedContents = false, error = "offline"))
+        assertEquals(false, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = true, error = "offline"))
+        assertEquals(false, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = false, error = null))
+    }
+
+    @Test
     fun failedProfileSaveRestoresHeaderCredential() {
         val server = AndroidMcpServerConfigJsonDecoder.decode(
             """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization"],"authorizationRequired":true}]""",

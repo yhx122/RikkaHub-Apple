@@ -146,6 +146,19 @@ class ConversationLibraryTest {
     }
 
     @Test
+    fun rejectsMessageIdsRepeatedAcrossDifferentHistoryNodes() {
+        val repeatedMessage = ChatMessage("same-message", ChatRole.USER, listOf(ChatPart.Text("question")), 1)
+        val conversation = chat("one").copy(
+            nodes = listOf(
+                MessageNode("first", listOf(repeatedMessage)),
+                MessageNode("second", listOf(repeatedMessage.copy(createdAtEpochMillis = 2))),
+            ),
+        )
+
+        assertFails { ConversationLibrary(listOf(conversation), "one") }
+    }
+
+    @Test
     fun forkAtMessageCopiesPrefixSelectsExactAlternativeAndDropsForkOnlyMetadata() {
         val attachmentParts = listOf(
             ChatPart.Text("question"),

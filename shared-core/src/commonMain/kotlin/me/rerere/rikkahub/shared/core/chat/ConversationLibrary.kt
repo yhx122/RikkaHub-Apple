@@ -124,6 +124,8 @@ data class ConversationLibrary(
                 require(node.alternatives.all { it.id.isNotBlank() }) { "Message IDs must not be blank" }
                 require(node.alternatives.map { it.id }.toSet().size == node.alternatives.size) { "Message IDs must be unique within a node" }
             }
+            val messageIds = chat.nodes.flatMap { node -> node.alternatives.map { it.id } }
+            require(messageIds.toSet().size == messageIds.size) { "Message IDs must be unique within a conversation" }
         }
     }
 }

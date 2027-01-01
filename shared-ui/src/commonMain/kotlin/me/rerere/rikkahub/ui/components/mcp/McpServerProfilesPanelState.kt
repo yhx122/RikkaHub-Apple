@@ -56,6 +56,14 @@ fun McpProfileConnectionTestResult.label(): String = when (this) {
 fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error: String?): Boolean =
     !loading && !hasLoadedResult && !error.isNullOrBlank()
 
+/** A failed resource read can be retried in place without reloading the resource catalog. */
+fun shouldOfferMcpResourceReadRetry(
+    loading: Boolean,
+    selectedUri: String?,
+    hasLoadedContents: Boolean,
+    error: String?,
+): Boolean = !loading && !selectedUri.isNullOrBlank() && !hasLoadedContents && !error.isNullOrBlank()
+
 enum class McpHeaderCredentialRemovalResult {
     REMOVED,
     VAULT_REMOVAL_FAILED,

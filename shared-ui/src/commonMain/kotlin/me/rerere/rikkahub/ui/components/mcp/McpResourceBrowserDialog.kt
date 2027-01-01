@@ -203,6 +203,11 @@ internal fun McpResourceBrowserDialog(
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                if (shouldOfferMcpResourceReadRetry(loading, selectedUri, contents != null, error)) {
+                    TextButton(enabled = !loading, onClick = { selectedUri?.let(::readResource) }) {
+                        Text("重试读取资源")
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },

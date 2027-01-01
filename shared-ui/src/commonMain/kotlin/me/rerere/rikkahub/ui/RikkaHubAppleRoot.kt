@@ -109,6 +109,8 @@ import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
+import me.rerere.rikkahub.shared.core.provider.ProviderProfileDeleteCoordinator
+import me.rerere.rikkahub.shared.core.provider.ProviderProfileDeleteResult
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileStore
 import me.rerere.rikkahub.shared.core.security.CredentialVault
 import me.rerere.rikkahub.shared.core.search.ExaSearchProvider
@@ -1113,6 +1115,7 @@ private fun ProviderPanel(
     var oauthPending by remember(selected?.id) { mutableStateOf(false) }
     val oauthSessionPending = oauthPending || oauthRegistry.hasPendingSession
     var confirmDisconnectOAuth by remember(selected?.id) { mutableStateOf(false) }
+    var confirmDeleteProfile by remember(selected?.id) { mutableStateOf(false) }
     var configuredOAuthSecret by remember(selected?.id) {
         mutableStateOf(selected?.let { vault.getSecret(it.id, "oauthClientSecret") != null } == true)
     }
@@ -1413,6 +1416,12 @@ private fun ProviderPanel(
                             }
                         },
                     ) { Text("保存并使用") }
+                    if (selected != null) {
+                        TextButton(
+                            enabled = interactionEnabled && !loadFailed && !oauthSessionPending,
+                            onClick = { confirmDeleteProfile = true },
+                        ) { Text("删除此提供方…") }
+                    }
                     if (selected != null && configuredKey) {
                         TextButton(onClick = {
                             if (vault.removeSecret(selected.id, "apiKey")) {
@@ -1754,6 +1763,42 @@ private fun ProviderPanel(
         }
     }
     val profileForDisconnect = selected
+    val profileForDelete = selected
+    if (confirmDeleteProfile && profileForDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteProfile = false },
+            title = { Text("删除提供方？") },
+            text = {
+                Text("将删除“${profileForDelete.name}”及其 API Key、OAuth 客户端密钥和令牌、已登记的自定义 Header 值。此操作无法撤销。")
+            },
+            confirmButton = {
+                Button(enabled = interactionEnabled && !oauthSessionPending, onClick = {
+                    when (val result = ProviderProfileDeleteCoordinator.delete(repository, vault, profileForDelete.id)) {
+                        is ProviderProfileDeleteResult.Deleted -> {
+                            confirmDeleteProfile = false
+                            onSaved(result.catalog)
+                            status = "提供方及 ${result.removedCredentialCount} 项关联凭据已删除。"
+                        }
+                        ProviderProfileDeleteResult.NotFound -> {
+                            confirmDeleteProfile = false
+                            status = "提供方已不存在；请刷新配置后重试。"
+                        }
+                        is ProviderProfileDeleteResult.Failed -> {
+                            confirmDeleteProfile = false
+                            status = if (result.rollbackFailed) {
+                                "删除失败，部分凭据或配置无法回滚；请立即检查此 Provider 的保存状态。"
+                            } else {
+                                "删除失败；原提供方配置和凭据已恢复。"
+                            }
+                        }
+                    }
+                }) { Text("删除提供方") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteProfile = false }) { Text("取消") }
+            },
+        )
+    }
     if (confirmDisconnectOAuth && profileForDisconnect?.oauth != null) {
         AlertDialog(
             onDismissRequest = { confirmDisconnectOAuth = false },

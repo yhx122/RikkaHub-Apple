@@ -21,7 +21,16 @@ data class DiscoveredModel(val id: String, val displayName: String = id)
 
 /** Canonical list endpoint, accepting either a provider base URL or an already-suffixed path. */
 internal fun OpenAiCompatibleProfile.modelDiscoveryEndpoint(): String {
-    val base = baseUrl.trim().trimEnd('/')
+    val configuredUrl = baseUrl.trim()
+    // Query parameters belong to the configured provider URL and must remain after the
+    // endpoint path. Appending /models after a query produces a malformed request URL.
+    val queryIndex = configuredUrl.indexOf('?')
+    val fragmentIndex = configuredUrl.indexOf('#')
+    val hasQuery = queryIndex >= 0 && (fragmentIndex < 0 || queryIndex < fragmentIndex)
+    val query = if (hasQuery) configuredUrl.substring(queryIndex).substringBefore('#') else ""
+    val base = (if (hasQuery) configuredUrl.substring(0, queryIndex) else configuredUrl)
+        .substringBefore('#')
+        .trimEnd('/')
     val root = when (protocol) {
         ProviderProtocol.OPENAI -> base.removeSuffix("/chat/completions").removeSuffix("/models")
         ProviderProtocol.ANTHROPIC -> base.removeSuffix("/messages").removeSuffix("/models").removeSuffix("/v1")
@@ -32,7 +41,7 @@ internal fun OpenAiCompatibleProfile.modelDiscoveryEndpoint(): String {
         ProviderProtocol.ANTHROPIC -> "/v1/models"
         ProviderProtocol.GEMINI -> "/v1beta/models"
     }
-    return "$root$suffix"
+    return "$root$suffix$query"
 }
 
 enum class ModelDiscoveryProblem { INVALID_RESPONSE, NETWORK_UNAVAILABLE }
