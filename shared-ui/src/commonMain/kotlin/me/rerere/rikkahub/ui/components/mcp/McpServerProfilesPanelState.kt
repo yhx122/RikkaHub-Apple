@@ -52,6 +52,18 @@ fun McpProfileConnectionTestResult.label(): String = when (this) {
     McpProfileConnectionTestResult.Failed -> "连接失败；请检查服务器地址和网络后重试。"
 }
 
+/** Drops an old connection result when endpoint, transport, enabled state, or auth metadata changes. */
+fun invalidateMcpConnectionResultAfterProfileSave(
+    results: Map<String, McpProfileConnectionTestResult>,
+    previous: AndroidMcpServerConfigRecord?,
+    updated: AndroidMcpServerConfigRecord,
+): Map<String, McpProfileConnectionTestResult> {
+    val changed = previous == null || previous.url != updated.url || previous.transport != updated.transport ||
+        previous.enabled != updated.enabled || previous.headerNames != updated.headerNames ||
+        previous.requiresAuthorization != updated.requiresAuthorization
+    return if (changed) results - updated.id else results
+}
+
 /** A failed initial listing can be retried; loaded empty results are final and need no retry affordance. */
 fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error: String?): Boolean =
     !loading && !hasLoadedResult && !error.isNullOrBlank()

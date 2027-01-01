@@ -179,6 +179,7 @@ fun McpServerProfilesPanel(
                                 when (removeMcpHeaderCredential(server, storedHeaderName, credentialVault, onSave)) {
                                     McpHeaderCredentialRemovalResult.REMOVED -> {
                                         credentialActionError = null
+                                        connectionResults = connectionResults - server.id
                                         credentialsRevision++
                                     }
                                     McpHeaderCredentialRemovalResult.VAULT_REMOVAL_FAILED ->
@@ -262,6 +263,7 @@ fun McpServerProfilesPanel(
                                     unknownCommonOptions = existing?.unknownCommonOptions ?: JsonObject(emptyMap()),
                                 )
                                 if (onSave(record)) {
+                                    connectionResults = invalidateMcpConnectionResultAfterProfileSave(connectionResults, existing, record)
                                     creating = false
                                     editingId = null
                                     error = null
@@ -308,6 +310,7 @@ fun McpServerProfilesPanel(
                                         headerName = ""
                                         headerValue = ""
                                         headerError = null
+                                        connectionResults = connectionResults - server.id
                                         credentialsRevision++
                                     }
                                     McpHeaderCredentialSaveResult.VAULT_SAVE_FAILED ->
@@ -346,6 +349,7 @@ fun McpServerProfilesPanel(
                             deleting = null
                             deleteError = null
                             credentialActionError = null
+                            connectionResults = connectionResults - server.id
                             credentialsRevision++
                         }
                         McpServerRemovalResult.CREDENTIAL_REMOVAL_FAILED ->

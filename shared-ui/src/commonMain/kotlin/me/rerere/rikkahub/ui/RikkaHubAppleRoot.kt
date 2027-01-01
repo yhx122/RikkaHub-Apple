@@ -102,7 +102,6 @@ import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileCatalog
-import me.rerere.rikkahub.shared.core.assistant.initialConversationConfig
 import me.rerere.rikkahub.shared.core.memory.MemoryRepository
 import me.rerere.rikkahub.shared.core.memory.buildMemoryFunctionTools
 import me.rerere.rikkahub.shared.core.memory.buildMemoryPrompt
@@ -110,6 +109,7 @@ import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleModelDiscovery
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileCatalog
 import me.rerere.rikkahub.shared.core.provider.ProviderCredentialDraftVault
+import me.rerere.rikkahub.shared.core.provider.initialConversationConfigForProviders
 import me.rerere.rikkahub.shared.core.provider.withProviderProfile
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileRepository
 import me.rerere.rikkahub.shared.core.provider.ProviderProfileDeleteCoordinator
@@ -520,12 +520,11 @@ fun RikkaHubAppleRoot(
             val assistantId = activeAssistant?.currentAssistantId ?: active.assistantId
             val assistant = assistantId?.let { activeAssistant?.entries?.get(it) }
             val baseConfig = active.config ?: profile?.toConversationConfig()
-            val config = assistant?.initialConversationConfig(
+            val config = assistant?.initialConversationConfigForProviders(
+                catalog = catalog,
+                fallback = baseConfig,
+                fallbackProfileId = active.config?.providerId ?: profile?.id,
                 builtInSearchEnabled = baseConfig?.builtInSearchEnabled == true,
-            )?.copy(
-                providerId = baseConfig?.providerId,
-                modelId = baseConfig?.modelId,
-                modelNameSnapshot = baseConfig?.modelNameSnapshot,
             ) ?: active.config
             val fresh = ChatConversation(
                 id = Uuid.random().toString(),
@@ -732,12 +731,11 @@ fun RikkaHubAppleRoot(
                                 if (current.selectedMessages.isEmpty() && current.assistantId != selectedId) {
                                     val assistant = next.entries[selectedId] ?: return@AssistantProfilesPanel
                                     val baseConfig = current.config ?: profile?.toConversationConfig()
-                                    val mapped = assistant.initialConversationConfig(
+                                    val mapped = assistant.initialConversationConfigForProviders(
+                                        catalog = catalog,
+                                        fallback = baseConfig,
+                                        fallbackProfileId = current.config?.providerId ?: profile?.id,
                                         builtInSearchEnabled = baseConfig?.builtInSearchEnabled == true,
-                                    ).copy(
-                                        providerId = baseConfig?.providerId,
-                                        modelId = baseConfig?.modelId,
-                                        modelNameSnapshot = baseConfig?.modelNameSnapshot,
                                     )
                                     val updated = current.copy(
                                         assistantId = selectedId,
@@ -2254,13 +2252,11 @@ private fun MessageCard(
                 enabled = canDelete && !snapshot.isGenerating,
                 onDelete = { session.deleteMessage(message.id) },
             )
-            if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT &&
-                message.id == snapshot.conversation.selectedMessages.lastOrNull()?.id
-            ) {
+            if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT) {
                 ChatMessageRegenerateAction(
                     message = message,
                     enabled = !snapshot.isGenerating && canRegenerate,
-                    onRegenerate = session::regenerateLastAnswer,
+                    onRegenerate = { messageId -> session.regenerateAtMessage(messageId) },
                 )
             }
             if (canEdit) {

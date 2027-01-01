@@ -86,6 +86,28 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun profileConnectionResultIsInvalidatedOnlyWhenConnectionConfigurationChanges() {
+        val original = AndroidMcpServerConfigJsonDecoder.decode(
+            """[{"type":"streamable_http","id":"server","url":"https://mcp.example/rpc","redactedHeaderNames":["Authorization"],"authorizationRequired":true}]""",
+        ).records.single()
+        val results = mapOf("server" to McpProfileConnectionTestResult.Connected(2), "other" to McpProfileConnectionTestResult.Connected(1))
+
+        assertEquals(results, invalidateMcpConnectionResultAfterProfileSave(results, original, original.copy(name = "Renamed")))
+        assertEquals(
+            mapOf("other" to McpProfileConnectionTestResult.Connected(1)),
+            invalidateMcpConnectionResultAfterProfileSave(results, original, original.copy(url = "https://mcp.example/new")),
+        )
+        assertEquals(
+            mapOf("other" to McpProfileConnectionTestResult.Connected(1)),
+            invalidateMcpConnectionResultAfterProfileSave(
+                results,
+                original,
+                original.copy(transport = me.rerere.rikkahub.shared.core.tools.McpHttpTransport.SSE),
+            ),
+        )
+    }
+
+    @Test
     fun browserOffersRetryOnlyAfterFailedUnloadedRequest() {
         assertEquals(true, shouldOfferMcpBrowserRetry(loading = false, hasLoadedResult = false, error = "offline"))
         assertEquals(false, shouldOfferMcpBrowserRetry(loading = true, hasLoadedResult = false, error = "offline"))

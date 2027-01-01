@@ -200,6 +200,85 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun regenerateAtEarlierAssistantKeepsLaterHistoryAndUsesOnlyEarlierContext() = runTest {
+        val firstUser = ChatMessage("user-one", ChatRole.USER, listOf(ChatPart.Text("first question")), 1)
+        val oldAnswer = ChatMessage("answer-old", ChatRole.ASSISTANT, listOf(ChatPart.Text("old answer")), 2)
+        val otherAnswer = ChatMessage("answer-other", ChatRole.ASSISTANT, listOf(ChatPart.Text("other branch")), 3)
+        val laterUser = ChatMessage("user-two", ChatRole.USER, listOf(ChatPart.Text("later question")), 4)
+        val laterAnswer = ChatMessage("answer-two", ChatRole.ASSISTANT, listOf(ChatPart.Text("later answer")), 5)
+        val conversation = ChatConversation(
+            id = "conversation",
+            assistantId = "assistant",
+            nodes = listOf(
+                MessageNode("user-one-node", listOf(firstUser)),
+                MessageNode("answer-one-node", listOf(oldAnswer, otherAnswer), selectedIndex = 1),
+                MessageNode("user-two-node", listOf(laterUser)),
+                MessageNode("answer-two-node", listOf(laterAnswer)),
+            ),
+            createdAtEpochMillis = 1,
+        )
+        var contextSeen: List<ChatMessage>? = null
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                contextSeen = messages
+                flow { emit(ChatStreamEvent.TextDelta("new answer")) }
+            },
+            nowMillis = { 10 },
+            newId = { "answer-new" },
+        )
+
+        session.regenerateAtMessage("answer-old")!!.join()
+
+        val updated = session.snapshot.value.conversation
+        assertEquals(listOf("first question"), contextSeen?.map(ChatMessage::textContent))
+        assertEquals(listOf("user-one-node", "answer-one-node", "user-two-node", "answer-two-node"), updated.nodes.map(MessageNode::id))
+        assertEquals("new answer", updated.nodes[1].selected?.textContent())
+        assertEquals(3, updated.nodes[1].alternatives.size)
+        assertEquals("old answer", updated.nodes[1].alternatives.first().textContent())
+        assertEquals("other branch", updated.nodes[1].alternatives[1].textContent())
+        assertEquals("later answer", updated.nodes.last().selected?.textContent())
+    }
+
+    @Test
+    fun regenerateAtEarlierUserDropsLaterNodesAndRepliesToSelectedUserBranch() = runTest {
+        val firstUser = ChatMessage("user-one", ChatRole.USER, listOf(ChatPart.Text("first question")), 1)
+        val alternativeUser = ChatMessage("user-one-alt", ChatRole.USER, listOf(ChatPart.Text("alternate question")), 2)
+        val oldAnswer = ChatMessage("answer-old", ChatRole.ASSISTANT, listOf(ChatPart.Text("old answer")), 3)
+        val laterUser = ChatMessage("user-two", ChatRole.USER, listOf(ChatPart.Text("later question")), 4)
+        val conversation = ChatConversation(
+            id = "conversation",
+            assistantId = "assistant",
+            nodes = listOf(
+                MessageNode("user-one-node", listOf(firstUser, alternativeUser), selectedIndex = 1),
+                MessageNode("answer-one-node", listOf(oldAnswer)),
+                MessageNode("user-two-node", listOf(laterUser)),
+            ),
+            createdAtEpochMillis = 1,
+        )
+        var contextSeen: List<ChatMessage>? = null
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                contextSeen = messages
+                flow { emit(ChatStreamEvent.TextDelta("new answer")) }
+            },
+            nowMillis = { 10 },
+            newId = { "answer-new" },
+        )
+
+        session.regenerateAtMessage("user-one")!!.join()
+
+        val updated = session.snapshot.value.conversation
+        assertEquals(listOf("first question"), contextSeen?.map(ChatMessage::textContent))
+        assertEquals(listOf("user-one-node", "answer-new"), updated.nodes.map(MessageNode::id))
+        assertEquals("user-one", updated.nodes.first().selected?.id)
+        assertEquals("new answer", updated.nodes.last().selected?.textContent())
+    }
+
+    @Test
     fun failedAnswerCanBeRetriedAsAnotherSelectedAlternative() = runTest {
         var requestCount = 0
         var nextId = 0

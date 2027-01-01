@@ -230,6 +230,56 @@ class StreamingChatSession(
     }
 
     /**
+     * Regenerates from one visible history message. Re-running a user message drops later nodes;
+     * re-running an assistant message adds a new alternative at that node and keeps later history.
+     */
+    fun regenerateAtMessage(messageId: String): Job? {
+        if (messageId.isBlank() || mutableSnapshot.value.isGenerating || pendingToolBatch != null || !generationMutex.tryLock()) {
+            return null
+        }
+        return launchGeneration {
+            val current = mutableSnapshot.value.conversation
+            val nodeIndex = current.nodes.indexOfFirst { node -> node.alternatives.any { it.id == messageId } }
+            if (nodeIndex < 0) return@launchGeneration null
+            val node = current.nodes[nodeIndex]
+            val alternativeIndex = node.alternatives.indexOfFirst { it.id == messageId }
+            if (alternativeIndex < 0) return@launchGeneration null
+            val target = node.alternatives[alternativeIndex]
+            val now = nowMillis()
+            val selected = current.selectBranch(node.id, alternativeIndex, now)
+            when (target.role) {
+                ChatRole.USER -> {
+                    val prefix = selected.copy(
+                        nodes = selected.nodes.take(nodeIndex + 1),
+                        updatedAtEpochMillis = now,
+                    )
+                    val assistant = newAssistantMessage(prefix, now)
+                    val assistantNodeId = newId()
+                    val updated = prefix.append(assistant, assistantNodeId, now)
+                    PreparedGeneration(
+                        conversation = updated,
+                        nodeId = assistantNodeId,
+                        assistant = assistant,
+                        contextMessages = withSystemPrompt(updated, updated.selectedMessages.dropLast(1), now),
+                    )
+                }
+                ChatRole.ASSISTANT -> {
+                    val assistant = newAssistantMessage(selected, now)
+                    val updated = selected.upsert(node.id, assistant, now)
+                    val contextMessages = selected.nodes.take(nodeIndex).mapNotNull(MessageNode::selected)
+                    PreparedGeneration(
+                        conversation = updated,
+                        nodeId = node.id,
+                        assistant = assistant,
+                        contextMessages = withSystemPrompt(selected, contextMessages, now),
+                    )
+                }
+                ChatRole.SYSTEM, ChatRole.TOOL -> null
+            }
+        }
+    }
+
+    /**
      * Edits the selected final user message as a new alternative and streams a new answer at the
      * existing following assistant node. Earlier nodes and both prior alternatives remain intact.
      */

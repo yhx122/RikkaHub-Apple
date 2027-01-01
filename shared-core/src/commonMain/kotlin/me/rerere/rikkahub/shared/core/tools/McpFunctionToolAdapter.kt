@@ -56,7 +56,15 @@ class McpFunctionToolAdapter(
         val usedNames = reservedNames.toMutableSet()
         serverIds.distinct().forEach { serverId ->
             require(serverId.isNotBlank()) { "MCP server ID is required" }
-            session.listTools(serverId).filter(McpRemoteTool::enabled).forEach remoteTool@{ remote ->
+            val remoteTools = try {
+                session.listTools(serverId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // One offline server must not hide tools from the other selected MCP servers.
+                emptyList()
+            }
+            remoteTools.filter(McpRemoteTool::enabled).forEach remoteTool@{ remote ->
                 if (remote.name.isBlank()) return@remoteTool
                 val sourceSchema = runCatching { json.parseToJsonElement(remote.inputSchemaJson).jsonObject }
                     .getOrNull() ?: return@remoteTool

@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.shared.core.tools
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,44 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class McpFunctionToolAdapterTest {
+    @Test
+    fun offlineServerDoesNotHideToolsFromOtherSelectedMcpServers() = runTest {
+        var routedServer: String? = null
+        val adapter = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String): List<McpRemoteTool> {
+                    if (serverId == "offline") error("server unavailable")
+                    return listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                }
+
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
+                    routedServer = serverId
+                    return McpRemoteToolResult(emptyList())
+                }
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        )
+
+        val registry = adapter.createRegistry(listOf("offline", "online"))
+        assertEquals(listOf("mcp_0"), registry.definitions.map { it.name })
+        val call = ChatPart.Tool("available", "mcp_0", "{}")
+        assertTrue(registry.execute(registry.prepare(call), approved = true) is ToolExecutionResult.Success)
+        assertEquals("online", routedServer)
+    }
+
+    @Test
+    fun mcpToolDiscoveryPropagatesCoroutineCancellation() = runTest {
+        val adapter = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String): List<McpRemoteTool> = throw CancellationException("cancelled")
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject) = McpRemoteToolResult(emptyList())
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        )
+
+        kotlin.test.assertFailsWith<CancellationException> { adapter.createRegistry(listOf("server")) }
+    }
+
     @Test
     fun listsEnabledToolsAndRoutesArgumentsToStatefulSession() = runTest {
         var routedServer = ""

@@ -287,14 +287,14 @@ internal fun ChatMessageEditAlternativeAction(
     }
 }
 
-/** Add this only to the final selected assistant message; the callback should call regenerateLastAnswer(). */
+/** Adds a regenerate action for an assistant message and forwards that exact branch's message ID. */
 @Composable
 internal fun ChatMessageRegenerateAction(
     message: ChatMessage,
     enabled: Boolean,
-    onRegenerate: () -> Unit,
+    onRegenerate: (String) -> Unit,
 ) {
-    if (message.role != ChatRole.ASSISTANT) return
+    val targetMessageId = regenerationTargetMessageId(message) ?: return
     var confirming by remember(message.id) { mutableStateOf(false) }
     TextButton(enabled = enabled, onClick = { confirming = true }) { Text("重新生成回答") }
     if (confirming) {
@@ -307,7 +307,7 @@ internal fun ChatMessageRegenerateAction(
                     enabled = enabled,
                     onClick = {
                         confirming = false
-                        onRegenerate()
+                        onRegenerate(targetMessageId)
                     },
                 ) { Text("重新生成") }
             },
@@ -315,6 +315,10 @@ internal fun ChatMessageRegenerateAction(
         )
     }
 }
+
+/** A regenerate action targets an assistant branch only; blank IDs cannot address a real node. */
+internal fun regenerationTargetMessageId(message: ChatMessage): String? =
+    message.id.takeIf { message.role == ChatRole.ASSISTANT && it.isNotBlank() }
 
 /** Shows only usage reported by the provider and duration recorded by the generation session. */
 @Composable
