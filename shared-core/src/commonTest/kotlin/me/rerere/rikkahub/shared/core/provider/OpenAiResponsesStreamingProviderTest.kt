@@ -147,4 +147,38 @@ class OpenAiResponsesStreamingProviderTest {
             assertEquals("result", input[1].jsonObject["output"]!!.jsonPrimitive.content)
         } finally { client.close() }
     }
+
+    @Test
+    fun convertsMultipleParallelToolCallsAndTheirResultsInMatchingOrder() {
+        val client = HttpClient(MockEngine { error("No request expected") })
+        try {
+            val compatible = OpenAiCompatibleStreamingProvider(client)
+            val provider = OpenAiResponsesStreamingProvider(client)
+            val messages = listOf(
+                ChatMessage(
+                    role = ChatRole.ASSISTANT,
+                    parts = listOf(
+                        ChatPart.Tool("call-a", "lookup", "{\"city\":\"Paris\"}", "Paris result"),
+                        ChatPart.Tool("call-b", "lookup", "{\"city\":\"Rome\"}", "Rome result"),
+                    ),
+                    createdAtEpochMillis = 1,
+                ),
+                ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Paris result")), toolCallId = "call-a", createdAtEpochMillis = 2),
+                ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Rome result")), toolCallId = "call-b", createdAtEpochMillis = 3),
+            )
+
+            val chatBody = compatible.encodeRequestBody(
+                OpenAiCompatibleRequest("https://api.example.test/v1", null, "gpt-test", messages),
+            )
+            val input = provider.encodeRequestBody(chatBody)["input"]!!.jsonArray
+
+            assertEquals(listOf("function_call", "function_call", "function_call_output", "function_call_output"),
+                input.map { it.jsonObject["type"]!!.jsonPrimitive.content })
+            assertEquals(listOf("call-a", "call-b", "call-a", "call-b"),
+                input.map { it.jsonObject["call_id"]!!.jsonPrimitive.content })
+            assertEquals(listOf("Paris result", "Rome result"), listOf(input[2], input[3]).map {
+                it.jsonObject["output"]!!.jsonPrimitive.content
+            })
+        } finally { client.close() }
+    }
 }
