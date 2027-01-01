@@ -917,6 +917,45 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun conflictingCallIdsAcrossOneStreamedCallAreRejectedBeforeExecution() = runTest {
+        var executions = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("echo", "Echo", "{}")) {
+                executions++
+                JsonObject(emptyMap())
+            }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("conflicting-call-id", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                turns++
+                flow {
+                    if (turns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "call-original", "echo", "{}"))
+                        emit(ChatStreamEvent.ToolCallDelta(0, "call-conflicting", null, ""))
+                    } else {
+                        assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "call-original" })
+                        emit(ChatStreamEvent.TextDelta("The malformed call was rejected."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        val tool = session.snapshot.value.conversation.selectedMessages.flatMap(ChatMessage::parts)
+            .filterIsInstance<ChatPart.Tool>().single()
+        assertEquals(0, executions)
+        assertEquals(ToolApproval.DENIED, tool.approval)
+        assertEquals("call-original", tool.callId)
+        assertEquals("{\"error\":\"tool_not_executed\"}", tool.output)
+        assertEquals(2, turns)
+    }
+
+    @Test
     fun oversizedStreamedToolArgumentsAreRejectedWithoutCallingHandler() = runTest {
         val chunk = "x".repeat(70 * 1024)
         var handlerCalls = 0

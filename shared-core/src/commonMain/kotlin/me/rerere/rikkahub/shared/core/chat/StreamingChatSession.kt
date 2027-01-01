@@ -500,11 +500,14 @@ class StreamingChatSession(
                                     }
                                     val argumentsTooLarge = previous.argumentsTooLarge ||
                                         event.arguments.length > MAX_TOOL_ARGUMENT_CHARS - previous.arguments.length
+                                    val callIdConflicted = previous.callIdConflicted ||
+                                        (previous.callId != null && event.callId != null && previous.callId != event.callId)
                                     toolCalls[event.index] = previous.copy(
-                                        callId = event.callId ?: previous.callId,
+                                        callId = previous.callId ?: event.callId,
                                         name = previous.name + event.name.orEmpty(),
                                         arguments = if (argumentsTooLarge) previous.arguments else previous.arguments + event.arguments,
                                         argumentsTooLarge = argumentsTooLarge,
+                                        callIdConflicted = callIdConflicted,
                                     )
                                 }
                                 is ChatStreamEvent.Finished -> Unit
@@ -577,13 +580,14 @@ class StreamingChatSession(
                         name = buffered.name,
                         inputJson = buffered.arguments,
                     )
-                    call to buffered.argumentsTooLarge
+                    call to buffered
                 }
                 val duplicateIds = bufferedCalls.map { it.first }.groupingBy { it.callId }.eachCount()
                     .filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
-                val plans = bufferedCalls.map { (call, argumentsTooLarge) ->
+                val plans = bufferedCalls.map { (call, buffered) ->
                     when {
-                        argumentsTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
+                        buffered.callIdConflicted -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
+                        buffered.argumentsTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
                         call.callId in duplicateIds -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
                         conversation.config?.webSearchEnabled != true &&
                             call.name in setOf(SearchFunctionTools.SEARCH_WEB, SearchFunctionTools.SCRAPE_WEB) ->
@@ -784,6 +788,7 @@ class StreamingChatSession(
         val name: String = "",
         val arguments: String = "",
         val argumentsTooLarge: Boolean = false,
+        val callIdConflicted: Boolean = false,
     )
 
     private data class PendingToolBatch(
