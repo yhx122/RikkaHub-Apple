@@ -32,17 +32,11 @@ actual object AndroidFullBackupSqliteDecoder {
             val budget = Budget()
             val conversations = readRows(database, "SELECT * FROM conversationentity ORDER BY is_pinned DESC, update_at DESC", budget)
             val nodes = readRows(database, "SELECT * FROM message_node ORDER BY conversation_id, node_index", budget)
-            val conversationIds = conversations.map { it.requiredString("id") }.toSet()
-            if (nodes.any { it.requiredString("conversation_id") !in conversationIds }) {
-                return invalid("backup database contains orphaned message nodes")
-            }
-            val nodesByConversation = nodes.groupBy { it.requiredString("conversation_id") }
-            AndroidFullBackupSqliteDecodeResult.Valid(conversations.map { row ->
-                AndroidFullBackupConversationRows(
-                    conversation = row.toConversation(),
-                    messageNodes = nodesByConversation[row.requiredString("id")].orEmpty().map { it.toMessageNode() },
-                )
-            })
+            val mapped = AndroidFullBackupRoomRowsMapper.map(
+                conversations = conversations.map { it.toConversation() },
+                messageNodes = nodes.map { it.toMessageNode() },
+            ) ?: return invalid("backup database contains orphaned nodes or duplicate conversation IDs")
+            AndroidFullBackupSqliteDecodeResult.Valid(mapped)
         } catch (_: Exception) {
             invalid("backup SQLite database is invalid or exceeds supported limits")
         } finally {

@@ -51,6 +51,21 @@ class AgentSkillToolsTest {
     }
 
     @Test
+    fun promptContextBoundsXmlExpansionWithoutDroppingNextAvailableSkill() {
+        val skills = (1..6).map { index ->
+            skill("skill-$index", "unused", enabled = true).copy(
+                metadata = SkillFrontmatter("skill-$index", "&".repeat(1024)),
+            )
+        }
+
+        val context = AgentSkillTools.promptContext(skills)
+
+        assertTrue(context.length <= AgentSkillTools.MAX_PROMPT_CONTEXT_CHARS)
+        assertTrue(context.contains("<name>skill-5</name>"))
+        assertTrue(context.contains("&amp;"))
+    }
+
+    @Test
     fun loadsOnlyImportedSkillResourcesByExactSafeRelativePath() = kotlinx.coroutines.test.runTest {
         val skill = skill("research", "Read [the rubric](references/rubric.md).", enabled = true).copy(
             resources = mapOf("references/rubric.md" to "Use primary sources.", "examples/sample.md" to "Example."),

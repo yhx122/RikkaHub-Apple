@@ -30,7 +30,12 @@ object AgentSkillTools {
                 val close = "</description>\n  </skill>\n"
                 val descriptionBudget = (remaining - open.length - close.length).coerceAtLeast(0)
                 if (descriptionBudget == 0) return@forEach
-                val description = skill.metadata.description.take(minOf(1024, descriptionBudget)).escapeXml()
+                // Bound the escaped representation, not the raw metadata: XML entities can
+                // expand one input character to several characters (for example `&` -> `&amp;`).
+                // Taking a raw prefix first could make one long description consume no space
+                // at all and hide otherwise usable skills from the model.
+                val description = skill.metadata.description.escapeXmlPrefix(minOf(1024, descriptionBudget))
+                if (description.isEmpty()) return@forEach
                 val section = open + description + close
                 if (section.length > remaining) return@forEach
                 append(section)
@@ -116,6 +121,21 @@ object AgentSkillTools {
                     else -> character.toString()
                 },
             )
+        }
+    }
+
+    private fun String.escapeXmlPrefix(maxEncodedChars: Int): String = buildString(minOf(length, maxEncodedChars)) {
+        for (character in this@escapeXmlPrefix) {
+            val escaped = when (character) {
+                '&' -> "&amp;"
+                '<' -> "&lt;"
+                '>' -> "&gt;"
+                '"' -> "&quot;"
+                '\'' -> "&apos;"
+                else -> character.toString()
+            }
+            if (length + escaped.length > maxEncodedChars) break
+            append(escaped)
         }
     }
 }

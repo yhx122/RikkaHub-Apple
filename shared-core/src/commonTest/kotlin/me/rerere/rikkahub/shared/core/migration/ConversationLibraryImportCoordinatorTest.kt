@@ -5,6 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
@@ -120,6 +122,22 @@ class ConversationLibraryImportCoordinatorTest {
         assertTrue(failure.rollbackFailed)
     }
 
+    @Test
+    fun cancellationDuringPersistenceStillRollsBackCommittedAttachments() = runTest {
+        val events = mutableListOf<String>()
+        val result = runCatching {
+            ConversationLibraryImportCoordinator.importBatch(
+                ConversationLibrary(listOf(chat("existing", "Existing")), "existing"),
+                listOf(PreparedConversationLibraryImport(chat("one", "One"), SuspendingFiles("one", events))),
+            ) {
+                throw CancellationException("cancel import")
+            }
+        }.exceptionOrNull()
+
+        assertIs<CancellationException>(result)
+        assertEquals(listOf("commit:one", "rollback:one"), events)
+    }
+
     private fun chat(id: String, title: String) =
         ChatConversation(id, "assistant", title, createdAtEpochMillis = 1, updatedAtEpochMillis = 2)
 
@@ -152,6 +170,18 @@ class ConversationLibraryImportCoordinatorTest {
         override suspend fun rollback() {
             events += "rollback:$id"
             if (failRollback) error("rollback failed")
+        }
+    }
+
+    private class SuspendingFiles(
+        private val id: String,
+        private val events: MutableList<String>,
+    ) : ConversationCapsuleStagedFiles {
+        override val replacementUris = emptyMap<String, String>()
+        override suspend fun commit() { events += "commit:$id" }
+        override suspend fun rollback() {
+            yield()
+            events += "rollback:$id"
         }
     }
 }

@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.shared.core.migration
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 
@@ -83,7 +85,7 @@ object AndroidFullBackupConversationImportAdapter {
                 prepared += PreparedConversationLibraryImport(projected, importedCapsule.stagedFiles)
             }
         } catch (cancelled: CancellationException) {
-            rollbackAll(prepared.mapNotNull { it.stagedFiles })
+            withContext(NonCancellable) { rollbackAll(prepared.mapNotNull { it.stagedFiles }) }
             throw cancelled
         } catch (_: Exception) {
             return invalidAndRollback(listOf("Android backup conversation data is malformed"), prepared)

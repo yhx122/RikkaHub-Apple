@@ -153,7 +153,7 @@ class KtorMcpSessionBoundary(
             } while (cursor != null)
             tools.values.toList()
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
@@ -168,7 +168,7 @@ class KtorMcpSessionBoundary(
             })
             McpRemoteToolResult((result["content"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty(), result["isError"] == JsonPrimitive(true))
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
@@ -213,7 +213,7 @@ class KtorMcpSessionBoundary(
             } while (cursor != null)
             prompts.values.toList()
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
@@ -236,7 +236,7 @@ class KtorMcpSessionBoundary(
             val messages = rawMessages.map { it as? JsonObject ?: throw McpProtocolException("MCP prompt response is invalid") }
             McpRemotePromptResult(result["description"]?.jsonPrimitive?.contentOrNull, messages)
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
@@ -279,7 +279,7 @@ class KtorMcpSessionBoundary(
             } while (cursor != null)
             resources.values.toList()
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
@@ -306,7 +306,7 @@ class KtorMcpSessionBoundary(
                 )
             }
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
@@ -351,30 +351,49 @@ class KtorMcpSessionBoundary(
             } while (cursor != null)
             templates.values.toList()
         } catch (failure: Exception) {
-            sessions.remove(serverId)
+            discardSession(serverId)
             throw failure
         }
     }
 
     private suspend fun session(serverId: String): Session {
         require(serverId.isNotBlank()) { "MCP server ID is required" }
-        val config = resolveServer(serverId) ?: throw McpProtocolException("MCP server is not configured")
+        val config = resolveServer(serverId) ?: run {
+            discardSession(serverId)
+            throw McpProtocolException("MCP server is not configured")
+        }
         val existing = sessions[serverId]
         if (existing != null && existing.server == config) return existing
+        discardSession(serverId)
         val created = Session(serverId, config)
-        if (config.transport == McpHttpTransport.SSE) openSse(created)
-        val response = send(created, buildJsonObject {
-            put("jsonrpc", "2.0"); put("id", created.nextId++); put("method", "initialize")
-            put("params", buildJsonObject {
-                put("protocolVersion", "2025-03-26")
-                put("capabilities", buildJsonObject {})
-                put("clientInfo", buildJsonObject { put("name", config.clientName); put("version", config.clientVersion) })
+        try {
+            if (config.transport == McpHttpTransport.SSE) openSse(created)
+            val response = send(created, buildJsonObject {
+                put("jsonrpc", "2.0"); put("id", created.nextId++); put("method", "initialize")
+                put("params", buildJsonObject {
+                    put("protocolVersion", "2025-03-26")
+                    put("capabilities", buildJsonObject {})
+                    put("clientInfo", buildJsonObject { put("name", config.clientName); put("version", config.clientVersion) })
+                })
             })
-        })
-        response["result"] as? JsonObject ?: throw McpProtocolException("MCP initialization failed")
-        sendNotification(created, "notifications/initialized")
-        sessions[serverId] = created
-        return created
+            response["result"] as? JsonObject ?: throw McpProtocolException("MCP initialization failed")
+            sendNotification(created, "notifications/initialized")
+            sessions[serverId] = created
+            return created
+        } catch (failure: Exception) {
+            closeSse(created)
+            throw failure
+        }
+    }
+
+    /** Legacy SSE holds a response body open; discard it whenever its session becomes unusable. */
+    private suspend fun discardSession(serverId: String) {
+        sessions.remove(serverId)?.let { closeSse(it) }
+    }
+
+    private suspend fun closeSse(session: Session) {
+        session.sseResponse?.bodyAsChannel()?.cancel(CancellationException("MCP SSE session closed"))
+        session.sseResponse = null
     }
 
     private suspend fun rpc(session: Session, method: String, params: JsonObject): JsonObject {
@@ -461,6 +480,7 @@ class KtorMcpSessionBoundary(
         }
         if (response.status.value !in 200..299) {
             recordAuthorizationChallenge(session, response.status.value, response.headers["WWW-Authenticate"])
+            response.bodyAsChannel().cancel(CancellationException("MCP SSE connection rejected"))
             throw McpProtocolException("MCP SSE connection failed")
         }
         session.sseResponse = response

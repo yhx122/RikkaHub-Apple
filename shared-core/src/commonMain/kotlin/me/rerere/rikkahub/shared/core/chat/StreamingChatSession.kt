@@ -59,7 +59,60 @@ class StreamingChatSession(
     fun updateToolRegistry(registry: FunctionToolRegistry?): Boolean {
         if (mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
         toolRegistry = registry
+        if (registry != null) restorePendingToolBatch(registry)
         return true
+    }
+
+    /** Rebuilds an interrupted tool batch from the persisted assistant message after process death. */
+    private fun restorePendingToolBatch(registry: FunctionToolRegistry) {
+        val conversation = mutableSnapshot.value.conversation
+        val candidate = conversation.nodes.asReversed().firstNotNullOfOrNull { node ->
+            val assistant = node.selected?.takeIf { it.role == ChatRole.ASSISTANT } ?: return@firstNotNullOfOrNull null
+            val indexedTools = assistant.parts.withIndex().filter { it.value is ChatPart.Tool }
+            if (indexedTools.isEmpty()) return@firstNotNullOfOrNull null
+            if (indexedTools.none { (_, part) -> (part as ChatPart.Tool).output == null }) {
+                return@firstNotNullOfOrNull null
+            }
+            val plans = indexedTools.map { (_, part) -> registry.prepare(part as ChatPart.Tool) }
+            if (plans.none { it is ToolExecutionPlan.RequiresApproval || it is ToolExecutionPlan.Automatic }) {
+                return@firstNotNullOfOrNull null
+            }
+            Triple(node.id, assistant, indexedTools.map { it.index } to plans)
+        } ?: return
+
+        val (nodeId, assistant, indexedPlans) = candidate
+        val (toolPartIndices, plans) = indexedPlans
+        val decisions = plans.mapNotNull { plan ->
+            val tool = plan.call
+            when (tool.approval) {
+                ToolApproval.APPROVED -> tool.callId to true
+                ToolApproval.DENIED -> tool.callId to false
+                else -> null
+            }
+        }.toMap()
+        val completedPlanIndices = plans.indices.filterTo(mutableSetOf()) { index ->
+            val tool = assistant.parts[toolPartIndices[index]] as ChatPart.Tool
+            tool.output != null
+        }
+        val restoredToolRounds = conversation.nodes.takeWhile { it.id != nodeId }.count { node ->
+            node.selected?.parts?.any { it is ChatPart.Tool } == true
+        }
+        val batch = PendingToolBatch(
+            nodeId = nodeId,
+            assistant = assistant,
+            plans = plans,
+            toolPartIndices = toolPartIndices,
+            toolRounds = restoredToolRounds,
+            decisions = decisions,
+            completedPlanIndices = completedPlanIndices,
+        )
+        pendingToolBatch = batch
+        val pendingIds = plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+            .map { it.call.callId }
+            .filterNot(decisions::containsKey)
+            .toSet()
+        mutableSnapshot.value = mutableSnapshot.value.copy(pendingToolCallIds = pendingIds)
+        if (pendingIds.isEmpty()) launchPendingToolBatch(batch)
     }
 
     val snapshot: StateFlow<ChatSessionSnapshot> = mutableSnapshot.asStateFlow()
@@ -531,7 +584,7 @@ class StreamingChatSession(
                         nodeId = nodeId,
                         assistant = assistant,
                         plans = plans,
-                        toolPartStartIndex = toolPartStartIndex,
+                        toolPartIndices = plans.indices.map { toolPartStartIndex + it },
                         toolRounds = toolRounds + 1,
                     )
                     mutableSnapshot.value = ChatSessionSnapshot(
@@ -593,7 +646,7 @@ class StreamingChatSession(
             if (index in currentBatch.completedPlanIndices) return@forEachIndexed
             val approved = (plan as? ToolExecutionPlan.RequiresApproval)?.let { currentBatch.decisions[it.call.callId] }
             val completed = executeToolPlan(registeredTools, plan, approved)
-            val toolPartIndex = batch.toolPartStartIndex + index
+            val toolPartIndex = batch.toolPartIndices[index]
             if (toolPartIndex in assistant.parts.indices) {
                 assistant = assistant.copy(parts = assistant.parts.toMutableList().also { it[toolPartIndex] = completed })
             }
@@ -702,7 +755,7 @@ class StreamingChatSession(
         val nodeId: String,
         val assistant: ChatMessage,
         val plans: List<ToolExecutionPlan>,
-        val toolPartStartIndex: Int,
+        val toolPartIndices: List<Int>,
         val toolRounds: Int,
         val decisions: Map<String, Boolean> = emptyMap(),
         val completedPlanIndices: Set<Int> = emptySet(),

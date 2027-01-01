@@ -1,6 +1,8 @@
 package me.rerere.rikkahub.shared.core.migration
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 
@@ -80,7 +82,7 @@ object ConversationLibraryImportCoordinator {
         try {
             acceptedFiles.forEach { it.commit() }
         } catch (cancelled: CancellationException) {
-            rollbackAll(acceptedFiles)
+            withContext(NonCancellable) { rollbackAll(acceptedFiles) }
             throw cancelled
         } catch (_: Exception) {
             return ConversationLibraryImportResult.AttachmentCommitFailed(
@@ -92,7 +94,7 @@ object ConversationLibraryImportCoordinator {
         val saved = try {
             persist(summary.library)
         } catch (cancelled: CancellationException) {
-            rollbackAll(acceptedFiles)
+            withContext(NonCancellable) { rollbackAll(acceptedFiles) }
             throw cancelled
         } catch (_: Exception) {
             false

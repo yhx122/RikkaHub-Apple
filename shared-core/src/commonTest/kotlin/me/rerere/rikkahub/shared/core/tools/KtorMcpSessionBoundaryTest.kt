@@ -20,6 +20,35 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun removesSseSessionWhenItsServerIsRemovedAndReinitializesAfterRestore() = runTest {
+        var configured: McpHttpServer? = McpHttpServer("https://mcp.test/sse", McpHttpTransport.SSE)
+        var sseConnections = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Get) {
+                sseConnections++
+                respond("event: endpoint\ndata: /messages\n\n", headers = headersOf(HttpHeaders.ContentType, "text/event-stream"))
+            } else {
+                val body = (request.body as TextContent).text
+                when {
+                    body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                    body.contains("notifications/initialized") -> respond("")
+                    else -> respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}""")
+                }
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { configured })
+
+        assertTrue(boundary.listTools("mutable-sse-server").isEmpty())
+        configured = null
+        assertFailsWith<McpProtocolException> { boundary.listTools("mutable-sse-server") }
+        configured = McpHttpServer("https://mcp.test/sse", McpHttpTransport.SSE)
+        assertTrue(boundary.listTools("mutable-sse-server").isEmpty())
+
+        assertEquals(2, sseConnections)
+        client.close()
+    }
+
+    @Test
     fun resolvesLegacySseRelativeEndpointsAndRejectsCrossOriginAuthRedirects() {
         assertEquals(
             "https://mcp.example/api/messages?session=1",

@@ -21,6 +21,82 @@ import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
     @Test
+    fun persistedApprovedToolCallResumesAfterSessionRestore() = runTest {
+        var executions = 0
+        var sentToolResult: String? = null
+        val tool = ChatPart.Tool("restored-call", "write", "{}", approval = ToolApproval.APPROVED)
+        val conversation = ChatConversation(
+            id = "restored",
+            assistantId = "assistant",
+            nodes = listOf(
+                MessageNode("user-node", listOf(ChatMessage("user", ChatRole.USER, listOf(ChatPart.Text("write")), 1))),
+                MessageNode("assistant-node", listOf(ChatMessage("assistant", ChatRole.ASSISTANT, listOf(tool), 2))),
+            ),
+            createdAtEpochMillis = 1,
+        )
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(
+                definition = OpenAiToolDefinition("write", "Write", "{}"),
+                requiresApproval = { true },
+            ) { executions++; JsonObject(mapOf("ok" to kotlinx.serialization.json.JsonPrimitive(true))) }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                flow {
+                    sentToolResult = messages.lastOrNull { it.role == ChatRole.TOOL }?.textContent()
+                    emit(ChatStreamEvent.TextDelta("restored"))
+                }
+            },
+        )
+
+        assertTrue(session.updateToolRegistry(registry))
+        runCurrent()
+
+        assertEquals(1, executions)
+        assertEquals("{\"ok\":true}", sentToolResult)
+        assertEquals("restored", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        assertFalse(session.isAwaitingToolApproval)
+    }
+
+    @Test
+    fun persistedPendingToolCallRestoresApprovalPromptWithoutExecuting() = runTest {
+        var executions = 0
+        val conversation = ChatConversation(
+            id = "restored-pending",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("assistant-node", listOf(ChatMessage(
+                "assistant", ChatRole.ASSISTANT,
+                listOf(ChatPart.Tool("pending-call", "write", "{}", approval = ToolApproval.PENDING)),
+                2,
+            )))),
+            createdAtEpochMillis = 1,
+        )
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(
+                definition = OpenAiToolDefinition("write", "Write", "{}"),
+                requiresApproval = { true },
+            ) { executions++; JsonObject(emptyMap()) }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { emit(ChatStreamEvent.TextDelta("done")) } },
+        )
+
+        session.updateToolRegistry(registry)
+
+        assertEquals(setOf("pending-call"), session.snapshot.value.pendingToolCallIds)
+        assertTrue(session.isAwaitingToolApproval)
+        assertEquals(0, executions)
+        assertTrue(session.resolveToolApproval("pending-call", approved = false))
+        runCurrent()
+        assertEquals(0, executions)
+        assertFalse(session.isAwaitingToolApproval)
+    }
+
+    @Test
     fun toolRegistryCanBeReboundBetweenTurns() = runTest {
         val session = StreamingChatSession(
             initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),
