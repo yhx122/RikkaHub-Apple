@@ -284,3 +284,5 @@ run [`51958086082`](https://github.com/yhx122/RikkaHub-Apple/actions/runs/519580
 - The fixed workflow is now pushed with `cancel-in-progress: false`; #63 was terminal before any subsequent dispatch. One new stable SHA may receive one `xcode-27` attempt. Keep the 120-second active queue cap and do not generate IPA.
 
 - Runner dispatch policy: actively wait at most 120 seconds. A same-SHA workflow uses one compatible alternate runner at most; leave a queued run in the background and continue feature development. Never cancel a run after a runner has been assigned. #64 on `xcode-27` is in progress for `5ad5be9`; it does not include the current settings/MCP batch.
+
+- #64 confirmed the native SQLite error in `readRows`; fixed the loop result. The queued #65 targets the same known-bad SHA and should be replaced by one run for the corrected tip.

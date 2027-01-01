@@ -322,3 +322,5 @@
 - MCP request-header removal now restores the original vault secret if profile persistence fails, and reports rollback failure separately.
 - Shared JVM suite: **526/526 passed**. `:shared-ui:compileAndroidMain`: **BUILD SUCCESSFUL**. MCP commonTest was not runnable on Windows because shared-ui has no JVM test target; Apple simulator validation is pending.
 - Apple workflow #64 runs `5ad5be9` on `xcode-27` and is in progress. It predates this batch; do not cancel it. No IPA is being generated.
+
+- #64 (`53099778123`, `5ad5be9`, `xcode-27`) acquired ARM64 and passed runner/JDK validation, then failed in `:shared-core:compileKotlinIosSimulatorArm64` at `AndroidFullBackupSqliteDecoder.ios.kt:164`: the `readRows` block returned `Unit` instead of `List<SqlRow>`. Fixed by ending the loop on `SQLITE_DONE` and returning the collected rows after the loop. #65 was still queued on the pre-fix SHA; it will be replaced once the fix is pushed.

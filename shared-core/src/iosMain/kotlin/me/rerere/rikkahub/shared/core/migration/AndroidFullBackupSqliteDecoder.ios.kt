@@ -179,10 +179,11 @@ actual object AndroidFullBackupSqliteDecoder {
                         }
                         rows += SqlRow(values)
                     }
-                    SQLITE_DONE -> return@memScoped rows
+                    SQLITE_DONE -> break
                     else -> throw BackupSqliteDecodeFailure("backup database could not be read")
                 }
             }
+            rows
         } finally {
             sqlite3_finalize(statement)
         }
