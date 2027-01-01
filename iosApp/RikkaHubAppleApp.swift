@@ -32,7 +32,11 @@ struct RikkaHubAppleApp: App {
                     }
                     receivedOAuthCallback = true
                     Task {
-                        _ = await AppleOAuthCallbackRegistry.shared.deliver(callbackUrl: url.absoluteString)
+                        do {
+                            _ = try await AppleOAuthCallbackRegistry.shared.deliver(callbackUrl: url.absoluteString)
+                        } catch {
+                            NSLog("OAuth callback delivery failed: %@", error.localizedDescription)
+                        }
                     }
                 }
                 .sheet(item: $incomingDocument, onDismiss: removeIncomingDocumentCopy) { document in
