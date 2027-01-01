@@ -139,6 +139,7 @@ import me.rerere.rikkahub.shared.core.search.FirecrawlSearchProvider
 import me.rerere.rikkahub.shared.core.search.LinkUpSearchProvider
 import me.rerere.rikkahub.shared.core.search.PerplexitySearchProvider
 import me.rerere.rikkahub.shared.core.search.RikkaHubSearchProvider
+import me.rerere.rikkahub.shared.core.search.GrokSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearXNGSearchProvider
 import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
@@ -390,6 +391,11 @@ fun RikkaHubAppleRoot(
             RikkaHubSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL) }),
         )
     }
+    val grokTools = remember(client, credentialVault) {
+        SearchFunctionTools.create(
+            GrokSearchProvider(client, SearchCredentialProvider { credentialVault.getSecret(GROK_SEARCH_CREDENTIAL_ID, GROK_SEARCH_API_KEY_CREDENTIAL) }),
+        )
+    }
     var preferredSearchProviderId by remember(credentialVault) {
         mutableStateOf(credentialVault.getSecret(SEARCH_PREFERENCE_CREDENTIAL_ID, SEARCH_PREFERENCE_CREDENTIAL_KEY))
     }
@@ -450,6 +456,9 @@ fun RikkaHubAppleRoot(
     val rikkaHubKeyConfigured = remember(credentialVault, exaCredentialRevision) {
         !credentialVault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL).isNullOrBlank()
     }
+    val grokKeyConfigured = remember(credentialVault, exaCredentialRevision) {
+        !credentialVault.getSecret(GROK_SEARCH_CREDENTIAL_ID, GROK_SEARCH_API_KEY_CREDENTIAL).isNullOrBlank()
+    }
     val searxTools = remember(client, searxBaseUrl, searxUsername, searxPassword, searxConfigured) {
         if (!searxConfigured || searxBaseUrl == null) emptyList() else SearchFunctionTools.create(
             SearXNGSearchProvider(client),
@@ -460,7 +469,7 @@ fun RikkaHubAppleRoot(
             },
         )
     }
-    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, zhipuTools, deepSeekTools, jinaTools, metasoTools, doubaoTools, bochaTools, firecrawlTools, linkUpTools, perplexityTools, kimiTools, serperTools, rikkaHubTools, bingTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, zhipuKeyConfigured, deepSeekKeyConfigured, jinaKeyConfigured, metasoKeyConfigured, doubaoKeyConfigured, bochaKeyConfigured, firecrawlKeyConfigured, linkUpKeyConfigured, perplexityKeyConfigured, kimiKeyConfigured, serperKeyConfigured, rikkaHubKeyConfigured, searxConfigured, preferredSearchProviderId) {
+    val activeSearchTools = remember(exaTools, braveTools, tavilyTools, zhipuTools, deepSeekTools, jinaTools, metasoTools, doubaoTools, bochaTools, firecrawlTools, linkUpTools, perplexityTools, kimiTools, serperTools, rikkaHubTools, grokTools, bingTools, searxTools, exaKeyConfigured, braveKeyConfigured, tavilyKeyConfigured, zhipuKeyConfigured, deepSeekKeyConfigured, jinaKeyConfigured, metasoKeyConfigured, doubaoKeyConfigured, bochaKeyConfigured, firecrawlKeyConfigured, linkUpKeyConfigured, perplexityKeyConfigured, kimiKeyConfigured, serperKeyConfigured, rikkaHubKeyConfigured, grokKeyConfigured, searxConfigured, preferredSearchProviderId) {
         SearchFunctionTools.preferredConfiguredProviderTools(
             preferredSearchProviderId,
             Triple("exa", exaKeyConfigured, exaTools),
@@ -478,6 +487,7 @@ fun RikkaHubAppleRoot(
             Triple("kimi", kimiKeyConfigured, kimiTools),
             Triple("serper", serperKeyConfigured, serperTools),
             Triple("rikkahub", rikkaHubKeyConfigured, rikkaHubTools),
+            Triple("grok", grokKeyConfigured, grokTools),
             Triple("searxng", searxConfigured, searxTools),
             Triple("bing", true, bingTools),
         )
@@ -1338,6 +1348,7 @@ private fun ProviderPanel(
     var kimiApiKey by remember(vault) { mutableStateOf("") }
     var serperApiKey by remember(vault) { mutableStateOf("") }
     var rikkaHubApiKey by remember(vault) { mutableStateOf("") }
+    var grokApiKey by remember(vault) { mutableStateOf("") }
     var zhipuApiKey by remember(vault) { mutableStateOf("") }
     var deepSeekApiKey by remember(vault) { mutableStateOf("") }
     var jinaApiKey by remember(vault) { mutableStateOf("") }
@@ -1388,6 +1399,9 @@ private fun ProviderPanel(
     }
     var rikkaHubKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(RIKKAHUB_SEARCH_CREDENTIAL_ID, RIKKAHUB_SEARCH_API_KEY_CREDENTIAL).isNullOrBlank())
+    }
+    var grokKeyConfigured by remember(vault) {
+        mutableStateOf(!vault.getSecret(GROK_SEARCH_CREDENTIAL_ID, GROK_SEARCH_API_KEY_CREDENTIAL).isNullOrBlank())
     }
     var zhipuKeyConfigured by remember(vault) {
         mutableStateOf(!vault.getSecret(ZHIPU_CREDENTIAL_ID, ZHIPU_API_KEY_CREDENTIAL).isNullOrBlank())
@@ -1843,7 +1857,7 @@ private fun ProviderPanel(
     CardGroup(title = { Text("网页搜索") }) {
         formItem(headlineContent = { Text("搜索服务优先项") }) {
             Column {
-                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、智谱、DeepSeek、Jina、Metaso、Doubao、Bocha、Firecrawl、LinkUp、Perplexity、Kimi、Serper、RikkaHub、SearXNG、Bing 顺序选择。Bing 无需 API Key。")
+                Text("可指定助手 search_web / scrape_web 使用哪个已配置服务。默认按 Exa、Brave、Tavily、智谱、DeepSeek、Jina、Metaso、Doubao、Bocha、Firecrawl、LinkUp、Perplexity、Kimi、Serper、RikkaHub、Grok、SearXNG、Bing 顺序选择。Bing 无需 API Key。")
                 val configuredProviders = listOfNotNull(
                     "exa".takeIf { exaKeyConfigured }?.let { it to "Exa" },
                     "brave".takeIf { braveKeyConfigured }?.let { it to "Brave Search" },
@@ -1860,6 +1874,7 @@ private fun ProviderPanel(
                     "kimi".takeIf { kimiKeyConfigured }?.let { it to "Kimi Search" },
                     "serper".takeIf { serperKeyConfigured }?.let { it to "Serper" },
                     "rikkahub".takeIf { rikkaHubKeyConfigured }?.let { it to "RikkaHub" },
+                    "grok".takeIf { grokKeyConfigured }?.let { it to "Grok" },
                     "searxng".takeIf { searxConfigured }?.let { it to "SearXNG" },
                 )
                 (listOf(null to "自动", "bing" to "Bing") + configuredProviders).forEach { (id, label) ->
@@ -2447,6 +2462,37 @@ private fun ProviderPanel(
                 Text(if (rikkaHubKeyConfigured) "RikkaHub Search 已配置" else "未配置 RikkaHub Search 密钥")
             }
         }
+        formItem(headlineContent = { Text("Grok Search API Key") }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Grok 使用 xAI Responses API 的 web_search 与 x_search 工具。密钥仅保存在 Apple Keychain；此服务不提供网页抓取。")
+                OutlinedTextField(
+                    value = grokApiKey,
+                    onValueChange = { grokApiKey = it },
+                    label = { Text("xAI API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = interactionEnabled && grokApiKey.isNotBlank(), onClick = {
+                        if (vault.setSecret(GROK_SEARCH_CREDENTIAL_ID, GROK_SEARCH_API_KEY_CREDENTIAL, grokApiKey.trim())) {
+                            grokApiKey = ""
+                            grokKeyConfigured = true
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("安全保存") }
+                    if (grokKeyConfigured) TextButton(enabled = interactionEnabled, onClick = {
+                        if (vault.removeSecret(GROK_SEARCH_CREDENTIAL_ID, GROK_SEARCH_API_KEY_CREDENTIAL)) {
+                            grokApiKey = ""
+                            grokKeyConfigured = false
+                            onSearchCredentialChanged()
+                        }
+                    }) { Text("删除密钥") }
+                }
+                Text(if (grokKeyConfigured) "Grok Search 已配置" else "未配置 Grok Search 密钥")
+            }
+        }
         formItem(headlineContent = { Text("SearXNG 搜索服务") }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("配置自托管 SearXNG 实例。基础地址与可选 Basic Auth 凭据仅保存在 Apple Keychain；仅 HTTPS 地址允许保存认证信息。")
@@ -2602,6 +2648,8 @@ private const val SERPER_CREDENTIAL_ID = "serper-search"
 private const val SERPER_API_KEY_CREDENTIAL = "apiKey"
 private const val RIKKAHUB_SEARCH_CREDENTIAL_ID = "rikkahub-search"
 private const val RIKKAHUB_SEARCH_API_KEY_CREDENTIAL = "apiKey"
+private const val GROK_SEARCH_CREDENTIAL_ID = "grok-search"
+private const val GROK_SEARCH_API_KEY_CREDENTIAL = "apiKey"
 private const val ZHIPU_CREDENTIAL_ID = "zhipu-search"
 private const val ZHIPU_API_KEY_CREDENTIAL = "apiKey"
 private const val DEEPSEEK_CREDENTIAL_ID = "deepseek-search"

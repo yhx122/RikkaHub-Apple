@@ -100,6 +100,32 @@ class PromptInjectionTransformerTest {
         assertTrue(result.any { it.textContent().contains("depth") })
     }
 
+    @Test
+    fun depthGroupsAreAppliedFromFarthestToNearestForStablePositions() {
+        val conversation = conversation(modes = setOf("near", "far"))
+        val source = listOf(
+            message(ChatRole.USER, "first user"),
+            message(ChatRole.ASSISTANT, "first answer"),
+            message(ChatRole.USER, "second user"),
+            message(ChatRole.ASSISTANT, "second answer"),
+        )
+        val result = applyPromptInjections(
+            conversation,
+            source,
+            PromptInjectionCatalog(
+                modeInjections = listOf(
+                    PromptInjection.Mode("near", position = PromptInjectionPosition.AT_DEPTH, injectDepth = 1, content = "near"),
+                    PromptInjection.Mode("far", position = PromptInjectionPosition.AT_DEPTH, injectDepth = 3, content = "far"),
+                ),
+            ),
+        )
+
+        assertEquals(
+            listOf("first user", "far", "first answer", "second user", "near", "second answer"),
+            result.map(ChatMessage::textContent),
+        )
+    }
+
     private fun conversation(
         modes: Set<String> = emptySet(),
         lorebooks: Set<String> = emptySet(),

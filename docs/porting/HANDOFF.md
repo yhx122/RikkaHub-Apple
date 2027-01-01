@@ -2,9 +2,9 @@
 
 ## 最新集成状态（2027-01-01）
 
-- 稳定远端基线为 `8c4c93dea4605e5c879ef894738e12cc76202821`。当前未提交批次加入 RikkaHub sourced-answer 搜索，并完成 19 项搜索 provider 的 CMP 路由/Keychain 配置；Lorebook 多条目 CRUD/绑定/请求注入和前批技能/MCP 增量也在此批。
-- 本机 JDK 21 下 `:shared-core:testAndroidHostTest :shared-ui:compileAndroidMain --offline --no-configuration-cache` **458/458** 通过。#77 (`53126280431`) 对 8c4c93d 的五个独立 Apple 验证 Job 中，Simulator、ARM64 Framework、Xcode Release、Apple API interop 均因共同源码 Kotlin/Native 编译失败而失败；实际错误是 `toSortedMap` 和 `putIfAbsent` 不属于该 common 编译目标支持 API。共享源码修复已完成，定向回归 9/9 通过，修复后 Apple CI 尚待新 SHA。
-- 本机 Maven DNS 和 GitHub DNS 当前都无法解析；推送受网络解析阻塞。当前工作区修改已保存；不重写历史、不生成 IPA。待恢复 push 后核对远端 main 并对最新 SHA 启动一次 Apple workflow。
+- 远端 main 当前稳定基线为 `d8dd3e157b590ce506b0178e74293ab442b0fc4b`；该批加入 RikkaHub sourced-answer 和 Grok/xAI Responses API 搜索，并完成 20 项搜索 provider 的 CMP 路由/Keychain 配置；Lorebook 多条目 CRUD/绑定/请求注入、Skills 导入及 MCP 增量也已集成。当前工作区有下一批未提交改动：Grok 搜索设置/路由和 depth ordering 回归。
+- 本机 JDK 21 下 `:shared-core:testAndroidHostTest :shared-ui:compileAndroidMain --offline --no-configuration-cache` **463/463** 通过。#77 (`53126280431`) 对 `8c4c93d` 的四项 Apple 构建在 common Kotlin/Native 编译阶段失败；首个实际问题是 common 代码使用 `toSortedMap`、`putIfAbsent`，均不支持该 Native 目标。修复进入 d8dd3e1；#78 (`53130536346`) 正验证 d8dd3e1，当前 shared JVM/Android job 在跑，iOS Simulator、ARM64 Framework、Xcode Release app、Apple API interop 仍排队。工作区新增代码尚未由 Apple CI 验证。
+- 正常 push 已恢复；本机验证与 Android CMP 编译通过。Windows 无法执行 iOS Simulator/Kotlin Native；须看对应 SHA 的 macOS ARM64 workflow。当前不生成 IPA，也不重写 Git 历史。
 
 ## 当前冲刺交接（2026-12-31）
 
