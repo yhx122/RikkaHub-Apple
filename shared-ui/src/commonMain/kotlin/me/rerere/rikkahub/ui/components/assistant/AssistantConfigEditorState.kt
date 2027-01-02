@@ -37,6 +37,7 @@ data class AssistantConfigEditorState(
     val timeReminderIntervalMinutes: String = "60",
     val enableWebSearch: Boolean = false,
     val mcpServers: Set<String> = emptySet(),
+    val localTools: Set<String> = setOf("time_info"),
     val customHeaders: List<AssistantCustomHeader> = emptyList(),
     val customBodies: List<AssistantCustomBodyDraft> = emptyList(),
     val enabledSkills: Set<String> = emptySet(),
@@ -84,6 +85,7 @@ data class AssistantConfigEditorState(
             timeReminderIntervalMinutes = PatchField.Set(parsedReminderInterval),
             enableWebSearch = PatchField.Set(enableWebSearch),
             mcpServers = PatchField.Set(mcpServers),
+            localTools = PatchField.Set(localTools),
             customHeaders = PatchField.Set(customHeaders),
             customBodies = PatchField.Set(parsedCustomBodies),
             enabledSkills = PatchField.Set(enabledSkills),
@@ -119,6 +121,7 @@ data class AssistantConfigEditorState(
                 timeReminderIntervalMinutes = assistant.string("timeReminderIntervalMinutes") ?: "60",
                 enableWebSearch = assistant.boolean("enableWebSearch") ?: false,
                 mcpServers = assistant.stringSet("mcpServers"),
+                localTools = assistant.localToolNames(),
                 customHeaders = assistant.customHeaders(),
                 customBodies = assistant.customBodies(),
                 enabledSkills = assistant.stringSet("enabledSkills"),
@@ -133,6 +136,11 @@ private fun JsonObject.boolean(name: String): Boolean? = string(name)?.toBoolean
 
 private fun JsonObject.stringSet(name: String): Set<String> =
     (this[name] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
+
+private fun JsonObject.localToolNames(): Set<String> =
+    (this["localTools"] as? JsonArray)?.mapNotNull { option ->
+        (option as? JsonObject)?.get("type")?.let { it as? JsonPrimitive }?.contentOrNull
+    }?.toSet() ?: setOf("time_info")
 
 private fun JsonObject.customHeaders(): List<AssistantCustomHeader> =
     (this["customHeaders"] as? JsonArray)?.mapNotNull { value ->

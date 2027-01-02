@@ -172,6 +172,24 @@ fun AssistantConfigEditor(
         }
 
         HorizontalDivider()
+        Text("本地工具")
+        Text("工具是否可执行取决于当前平台及授权状态。")
+        LOCAL_TOOL_OPTIONS.forEach { (wireName, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Checkbox(
+                    checked = wireName in state.localTools,
+                    enabled = !saving,
+                    onCheckedChange = { checked ->
+                        state = state.copy(
+                            localTools = if (checked) state.localTools + wireName else state.localTools - wireName,
+                        )
+                    },
+                )
+                Text(label)
+            }
+        }
+
+        HorizontalDivider()
         Text("自定义请求头")
         state.customHeaders.forEachIndexed { index, header ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -287,6 +305,18 @@ fun AssistantConfigEditor(
         ) { Text(if (saving) "保存中…" else "保存助手设置") }
     }
 }
+
+private val LOCAL_TOOL_OPTIONS = listOf(
+    "javascript_engine" to "JavaScript 引擎",
+    "time_info" to "时间信息",
+    "clipboard" to "剪贴板",
+    "tts" to "语音朗读",
+    "ask_user" to "询问用户",
+    "screen_time" to "屏幕时间",
+    "calendar" to "日历",
+    "chart_display" to "图表显示",
+    "phone_use" to "手机操作",
+)
 
 @Composable
 private fun AssistantSwitchRow(label: String, checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {

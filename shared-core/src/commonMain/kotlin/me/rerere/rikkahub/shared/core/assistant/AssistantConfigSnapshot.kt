@@ -51,6 +51,7 @@ class AssistantConfigSnapshot private constructor(
             patch.timeReminderIntervalMinutes.writeInt("timeReminderIntervalMinutes", this)
             patch.enableWebSearch.writeBoolean("enableWebSearch", this)
             patch.mcpServers.writeStringSet("mcpServers", this)
+            patch.localTools.writeLocalTools("localTools", this, assistant["localTools"])
             patch.customHeaders.writeCustomHeaders("customHeaders", this, assistant["customHeaders"])
             patch.customBodies.writeCustomBodies("customBodies", this, assistant["customBodies"])
             patch.enabledSkills.writeStringSet("enabledSkills", this)
@@ -117,6 +118,7 @@ data class AssistantPatch(
     val timeReminderIntervalMinutes: PatchField<Int> = PatchField.Unchanged,
     val enableWebSearch: PatchField<Boolean> = PatchField.Unchanged,
     val mcpServers: PatchField<Set<String>> = PatchField.Unchanged,
+    val localTools: PatchField<Set<String>> = PatchField.Unchanged,
     val customHeaders: PatchField<List<AssistantCustomHeader>> = PatchField.Unchanged,
     val customBodies: PatchField<List<AssistantCustomBody>> = PatchField.Unchanged,
     val enabledSkills: PatchField<Set<String>> = PatchField.Unchanged,
@@ -169,6 +171,30 @@ private fun PatchField<String?>.writeNullableString(key: String, target: kotlinx
 
 private fun PatchField<Set<String>>.writeStringSet(key: String, target: kotlinx.serialization.json.JsonObjectBuilder) {
     if (this is PatchField.Set) target.put(key, buildJsonArray { value.forEach { add(JsonPrimitive(it)) } })
+}
+
+/** Keep Android sealed-option wire names and retain unknown option records during edits. */
+private fun PatchField<Set<String>>.writeLocalTools(
+    key: String,
+    target: kotlinx.serialization.json.JsonObjectBuilder,
+    previousValue: JsonElement?,
+) {
+    if (this !is PatchField.Set) return
+    val knownWireNames = setOf(
+        "javascript_engine", "time_info", "clipboard", "tts", "ask_user", "screen_time",
+        "calendar", "chart_display", "phone_use",
+    )
+    val previous = (previousValue as? JsonArray).orEmpty()
+    val unknown = previous.filter { option ->
+        val wireName = (option as? JsonObject)?.get("type")?.let { it as? JsonPrimitive }?.contentOrNull
+        wireName == null || wireName !in knownWireNames
+    }
+    target.put(key, buildJsonArray {
+        unknown.forEach(::add)
+        value.forEach { wireName ->
+            if (wireName in knownWireNames) add(buildJsonObject { put("type", wireName) })
+        }
+    })
 }
 
 private fun PatchField<List<AssistantCustomHeader>>.writeCustomHeaders(

@@ -5,6 +5,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
+import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
+import me.rerere.rikkahub.shared.core.assistant.AssistantProfileStore
 import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -95,5 +97,39 @@ class AssistantConfigEditorStateTest {
         assertNull(state.copy(contextMessageLimit = "0", maxTokens = "-1").toPatchOrNull())
         assertNull(state.copy(contextMessageLimit = "0", timeReminderIntervalMinutes = "0").toPatchOrNull())
         assertNull(state.copy(contextMessageLimit = "0", customBodies = listOf(AssistantCustomBodyDraft("key", "{broken"))).toPatchOrNull())
+    }
+
+    @Test
+    fun savesAndReloadsPromptModelAndLocalToolDefaultsWithoutDroppingProviderOrUnknownTools() {
+        val store = MemoryAssistantProfileStore()
+        val repository = AssistantProfileRepository(store)
+        val source = AssistantConfigSnapshot.decode(
+            """{"assistant":{"id":"assistant-a","name":"A","systemPrompt":"old prompt","chatModelId":"model-a","localTools":[{"type":"time_info"},{"type":"future_tool","future":true}],"mcpServers":["mcp-a"]},"conversationConfig":{"providerId":"provider-a","chatModelId":"model-b","futureConfig":7}}""",
+        )
+        assertEquals(true, repository.create(source))
+
+        val edited = AssistantConfigEditorState.from(repository.load().entries.getValue("assistant-a"))
+            .copy(systemPrompt = "new prompt", chatModelId = "", localTools = setOf("clipboard", "tts"))
+        assertEquals(true, repository.update("assistant-a", edited.toPatchOrNull()!!))
+
+        val restored = repository.load().entries.getValue("assistant-a")
+        val assistant = restored.assistant
+        assertEquals("new prompt", assistant["systemPrompt"]!!.jsonPrimitive.content)
+        assertEquals(true, assistant["chatModelId"]!!.toString() == "null") // empty selects the global default
+        assertEquals(
+            setOf("clipboard", "tts", "future_tool"),
+            assistant["localTools"]!!.jsonArray.map { it.jsonObject["type"]!!.jsonPrimitive.content }.toSet(),
+        )
+        assertEquals("true", assistant["localTools"]!!.jsonArray.single { it.jsonObject["type"]!!.jsonPrimitive.content == "future_tool" }
+            .jsonObject["future"]!!.jsonPrimitive.content)
+        assertEquals("provider-a", restored.conversationConfig!!["providerId"]!!.jsonPrimitive.content)
+        assertEquals("model-b", restored.conversationConfig!!["chatModelId"]!!.jsonPrimitive.content)
+        assertEquals("7", restored.conversationConfig!!["futureConfig"]!!.jsonPrimitive.content)
+        assertEquals("mcp-a", assistant["mcpServers"]!!.jsonArray.single().jsonPrimitive.content)
+    }
+
+    private class MemoryAssistantProfileStore(var value: String? = null) : AssistantProfileStore {
+        override fun read(): String? = value
+        override fun write(serializedCatalog: String): Boolean { value = serializedCatalog; return true }
     }
 }

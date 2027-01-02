@@ -151,6 +151,7 @@ import me.rerere.rikkahub.shared.core.search.SearchCredentialProvider
 import me.rerere.rikkahub.shared.core.search.SearchFunctionTools
 import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.tools.KtorMcpSessionBoundary
+import me.rerere.rikkahub.shared.core.tools.McpToolCatalogRevisionSource
 import me.rerere.rikkahub.shared.core.tools.McpChatToolRegistryFactory
 import me.rerere.rikkahub.shared.core.tools.McpProtocolException
 import me.rerere.rikkahub.shared.core.tools.McpFunctionToolAdapter
@@ -522,6 +523,8 @@ fun RikkaHubAppleRoot(
             resolveServer = { id -> mcpCatalog.servers.firstOrNull { it.id == id }?.toMcpHttpServer(credentialVault) },
         )
     }
+    val mcpToolCatalogRevision = (mcpBoundary as? McpToolCatalogRevisionSource)
+        ?.toolCatalogRevision?.collectAsState()?.value ?: 0L
     val mcpAdapter = remember(mcpBoundary) {
         McpFunctionToolAdapter(mcpBoundary, McpToolAuthorization { _, _, _ -> true })
     }
@@ -608,6 +611,7 @@ fun RikkaHubAppleRoot(
         snapshot.isGenerating,
         activeSearchTools,
         mcpCatalog,
+        mcpToolCatalogRevision,
     ) {
         if (!snapshot.isGenerating) {
             val config = snapshot.conversation.config
@@ -3205,9 +3209,8 @@ private fun MessageCard(
                     is ChatPart.Video -> MediaAttachmentAction(part.uri, part.mimeType, isVideo = true)
                     is ChatPart.Tool -> FunctionToolApprovalCard(
                         tool = part,
-                        isGenerating = snapshot.isGenerating ||
-                            (part.approval == me.rerere.rikkahub.shared.core.chat.ToolApproval.PENDING &&
-                                part.callId !in snapshot.pendingToolCallIds),
+                        isGenerating = snapshot.isGenerating,
+                        isToolAvailable = part.callId !in snapshot.unavailableToolCallIds,
                         onDecision = session::resolveToolApproval,
                     )
                 }

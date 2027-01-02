@@ -267,6 +267,85 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun restoredMcpApprovalWaitsOfflineAndBecomesActionableAfterRegistryReconnect() = runTest {
+        var executions = 0
+        val conversation = ChatConversation(
+            id = "restored-offline-mcp-pending",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("assistant-node", listOf(ChatMessage(
+                "assistant", ChatRole.ASSISTANT,
+                listOf(ChatPart.Tool("mcp-call", "mcp_0", "{}", approval = ToolApproval.PENDING)),
+                2,
+            )))),
+            createdAtEpochMillis = 1,
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { emit(ChatStreamEvent.TextDelta("done")) } },
+            toolRegistry = FunctionToolRegistry(emptyList()),
+        )
+
+        assertEquals(setOf("mcp-call"), session.snapshot.value.unavailableToolCallIds)
+        assertTrue(session.snapshot.value.pendingToolCallIds.isEmpty())
+        assertFalse(session.resolveToolApproval("mcp-call", approved = true))
+
+        val registry = FunctionToolRegistry(listOf(RegisteredFunctionTool(
+            OpenAiToolDefinition("mcp_0", "Remote MCP tool", "{}"),
+            requiresApproval = { true },
+        ) { executions++; JsonObject(emptyMap()) }))
+        assertTrue(session.updateToolRegistry(registry))
+        assertEquals(setOf("mcp-call"), session.snapshot.value.pendingToolCallIds)
+        assertTrue(session.snapshot.value.unavailableToolCallIds.isEmpty())
+        assertEquals(0, executions)
+
+        assertTrue(session.resolveToolApproval("mcp-call", approved = true))
+        runCurrent()
+        assertEquals(1, executions)
+        assertEquals(
+            ToolApproval.APPROVED,
+            session.snapshot.value.conversation.selectedMessages
+                .flatMap(ChatMessage::parts).filterIsInstance<ChatPart.Tool>().single().approval,
+        )
+    }
+
+    @Test
+    fun restoredApprovedMcpCallWaitsOfflineAndRunsOnceAfterRegistryReconnect() = runTest {
+        var executions = 0
+        val conversation = ChatConversation(
+            id = "restored-offline-mcp-approved",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("assistant-node", listOf(ChatMessage(
+                "assistant", ChatRole.ASSISTANT,
+                listOf(ChatPart.Tool("mcp-approved", "mcp_0", "{}", approval = ToolApproval.APPROVED)),
+                2,
+            )))),
+            createdAtEpochMillis = 1,
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ -> flow { emit(ChatStreamEvent.TextDelta("resumed")) } },
+            toolRegistry = FunctionToolRegistry(emptyList()),
+        )
+
+        assertEquals(setOf("mcp-approved"), session.snapshot.value.unavailableToolCallIds)
+        assertEquals(ToolApproval.APPROVED, session.snapshot.value.conversation.selectedMessages
+            .flatMap(ChatMessage::parts).filterIsInstance<ChatPart.Tool>().single().approval)
+        assertEquals(0, executions)
+
+        assertTrue(session.updateToolRegistry(FunctionToolRegistry(listOf(RegisteredFunctionTool(
+            OpenAiToolDefinition("mcp_0", "Remote MCP tool", "{}"),
+            requiresApproval = { true },
+        ) { executions++; JsonObject(emptyMap()) }))))
+        runCurrent()
+        assertEquals(1, executions)
+        assertTrue(session.snapshot.value.unavailableToolCallIds.isEmpty())
+        assertTrue(session.snapshot.value.conversation.selectedMessages
+            .flatMap(ChatMessage::parts).filterIsInstance<ChatPart.Tool>().single().output != null)
+    }
+
+    @Test
     fun toolRegistryCanBeReboundBetweenTurns() = runTest {
         val session = StreamingChatSession(
             initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),

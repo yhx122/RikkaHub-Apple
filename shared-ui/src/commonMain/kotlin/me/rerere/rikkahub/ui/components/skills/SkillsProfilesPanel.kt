@@ -15,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +61,7 @@ fun SkillsProfilesPanel(
     var selectedForRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkRemoval by remember { mutableStateOf(false) }
     var bulkRemoving by remember { mutableStateOf(false) }
+    var searchQuery by remember(repository) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     suspend fun reload(showSuccess: String? = null) {
@@ -78,6 +80,8 @@ fun SkillsProfilesPanel(
     }
 
     LaunchedEffect(repository) { reload() }
+
+    val visibleSkills = filterInstalledSkills(skills, searchQuery)
 
     fun updateSkill(operation: suspend () -> SkillRepositoryResult, success: String) {
         scope.launch {
@@ -138,6 +142,19 @@ fun SkillsProfilesPanel(
         )
 
         if (skills.isNotEmpty()) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("搜索已安装技能") },
+                placeholder = { Text("按名称或描述筛选") },
+                singleLine = true,
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        TextButton(onClick = { searchQuery = "" }) { Text("清除") }
+                    }
+                } else null,
+            )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 if (!bulkRemovalMode) {
                     TextButton(onClick = {
@@ -145,10 +162,15 @@ fun SkillsProfilesPanel(
                         bulkRemovalMode = true
                     }) { Text("批量移除") }
                 } else {
+                    val allVisibleSelected = visibleSkills.isNotEmpty() &&
+                        visibleSkills.all { it.metadata.name in selectedForRemoval }
                     TextButton(enabled = !bulkRemoving, onClick = {
-                        selectedForRemoval = if (skills.all { it.metadata.name in selectedForRemoval }) emptySet()
-                        else skills.mapTo(linkedSetOf()) { it.metadata.name }
-                    }) { Text(if (skills.all { it.metadata.name in selectedForRemoval }) "取消全选" else "全选") }
+                        selectedForRemoval = if (allVisibleSelected) {
+                            selectedForRemoval - visibleSkills.map { it.metadata.name }.toSet()
+                        } else {
+                            selectedForRemoval + visibleSkills.map { it.metadata.name }
+                        }
+                    }) { Text(if (allVisibleSelected) "取消全选结果" else "全选结果") }
                     TextButton(enabled = !bulkRemoving, onClick = {
                         selectedForRemoval = emptySet()
                         bulkRemovalMode = false
@@ -173,8 +195,10 @@ fun SkillsProfilesPanel(
                     Text("重试读取")
                 }
             }
+        } else if (visibleSkills.isEmpty()) {
+            Text("没有匹配的技能。", style = MaterialTheme.typography.bodyMedium)
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(skills, key = { it.metadata.name }) { skill ->
+            items(visibleSkills, key = { it.metadata.name }) { skill ->
                 SkillCard(
                     skill = skill,
                     bulkRemovalMode = bulkRemovalMode,

@@ -33,6 +33,8 @@ data class ChatSessionSnapshot(
     val errorMessage: String? = null,
     val wasStopped: Boolean = false,
     val pendingToolCallIds: Set<String> = emptySet(),
+    /** Calls persisted in the transcript whose tools are temporarily absent from the registry. */
+    val unavailableToolCallIds: Set<String> = emptySet(),
 )
 
 /**
@@ -58,14 +60,15 @@ class StreamingChatSession(
     private var toolRegistry: FunctionToolRegistry? = toolRegistry
 
     init {
-        this.toolRegistry?.let(::restorePendingToolBatch)
+        restorePendingToolBatch(this.toolRegistry ?: FunctionToolRegistry(emptyList()))
     }
 
     /** Rebinds tools when assistant settings or service credentials change between turns. */
     fun updateToolRegistry(registry: FunctionToolRegistry?): Boolean {
-        if (mutableSnapshot.value.isGenerating || pendingToolBatch != null) return false
+        if (mutableSnapshot.value.isGenerating) return false
+        if (pendingToolBatch?.let(::unavailableToolCallIds)?.isEmpty() == true) return false
         toolRegistry = registry
-        if (registry != null) restorePendingToolBatch(registry)
+        restorePendingToolBatch(registry ?: FunctionToolRegistry(emptyList()))
         return true
     }
 
@@ -91,9 +94,6 @@ class StreamingChatSession(
                 } else {
                     plan
                 }
-            }
-            if (plans.none { it is ToolExecutionPlan.RequiresApproval || it is ToolExecutionPlan.Automatic }) {
-                return@firstNotNullOfOrNull null
             }
             Triple(node.id, assistant, indexedTools.map { it.index } to plans)
         } ?: return
@@ -129,8 +129,11 @@ class StreamingChatSession(
             .map { it.call.callId }
             .filterNot(decisions::containsKey)
             .toSet()
-        mutableSnapshot.value = mutableSnapshot.value.copy(pendingToolCallIds = pendingIds)
-        if (pendingIds.isEmpty()) launchPendingToolBatch(batch)
+        mutableSnapshot.value = mutableSnapshot.value.copy(
+            pendingToolCallIds = pendingIds,
+            unavailableToolCallIds = unavailableToolCallIds(batch),
+        )
+        if (pendingIds.isEmpty() && unavailableToolCallIds(batch).isEmpty()) launchPendingToolBatch(batch)
     }
 
     val snapshot: StateFlow<ChatSessionSnapshot> = mutableSnapshot.asStateFlow()
@@ -144,7 +147,8 @@ class StreamingChatSession(
     /** True when a stopped tool batch has enough persisted approval decisions to continue safely. */
     val canResumeApprovedToolCalls: Boolean
         get() = pendingToolBatch?.let { batch ->
-            !mutableSnapshot.value.isGenerating && batch.plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
+            !mutableSnapshot.value.isGenerating && unavailableToolCallIds(batch).isEmpty() &&
+                batch.plans.filterIsInstance<ToolExecutionPlan.RequiresApproval>()
                 .all { it.call.callId in batch.decisions }
         } == true
 
@@ -421,7 +425,7 @@ class StreamingChatSession(
             conversation = conversation,
             pendingToolCallIds = pendingIds,
         )
-        if (pendingIds.isEmpty()) launchPendingToolBatch(updatedBatch)
+        if (pendingIds.isEmpty() && unavailableToolCallIds(updatedBatch).isEmpty()) launchPendingToolBatch(updatedBatch)
         return true
     }
 
@@ -434,7 +438,11 @@ class StreamingChatSession(
     }
 
     private fun launchPendingToolBatch(batch: PendingToolBatch) {
-        mutableSnapshot.value = mutableSnapshot.value.copy(isGenerating = true, pendingToolCallIds = emptySet())
+        mutableSnapshot.value = mutableSnapshot.value.copy(
+            isGenerating = true,
+            pendingToolCallIds = emptySet(),
+            unavailableToolCallIds = unavailableToolCallIds(batch),
+        )
         val job = scope.launch(start = CoroutineStart.LAZY) {
             generationMutex.lock()
             activeGeneration = currentCoroutineContext()[Job]
@@ -691,6 +699,7 @@ class StreamingChatSession(
                     ?.filterNot { it in pendingToolBatch?.decisions.orEmpty() }
                     ?.toSet()
                     .orEmpty(),
+                unavailableToolCallIds = pendingToolBatch?.let(::unavailableToolCallIds).orEmpty(),
             )
         }
     }
@@ -757,6 +766,12 @@ class StreamingChatSession(
             contextMessages = conversation.selectedMessages.dropLast(1),
         )
     }
+
+    private fun unavailableToolCallIds(batch: PendingToolBatch): Set<String> = batch.plans
+        .filterIsInstance<ToolExecutionPlan.Rejected>()
+        .filter { it.problem == ToolExecutionProblem.UNKNOWN_TOOL }
+        .filter { it.call.output == null }
+        .mapTo(mutableSetOf()) { it.call.callId }
 
     private suspend fun executeToolPlan(
         registry: FunctionToolRegistry,

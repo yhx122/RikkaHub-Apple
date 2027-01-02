@@ -7,6 +7,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.skills.StoredSkill
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.IndexedSkill
+import me.rerere.rikkahub.shared.core.skills.SkillFrontmatter
 
 class SkillsProfilesPanelStateTest {
     @Test
@@ -42,6 +44,20 @@ class SkillsProfilesPanelStateTest {
         assertEquals("停用技能 research", skillToggleAccessibilityLabel("research", enabled = true))
         assertEquals("已启用", skillToggleAccessibilityState(enabled = true))
         assertEquals("已停用", skillToggleAccessibilityState(enabled = false))
+    }
+
+    @Test
+    fun installedSkillSearchMatchesNameOrDescriptionWithoutReordering() {
+        val skills = listOf(
+            IndexedSkill(SkillFrontmatter("web-research", "Find primary sources"), "", true),
+            IndexedSkill(SkillFrontmatter("translator", "Translate into Finnish"), "", false),
+            IndexedSkill(SkillFrontmatter("summarizer", "Summarize a document"), "", true),
+        )
+
+        assertEquals(listOf("web-research", "summarizer"), filterInstalledSkills(skills, "  SUM  ").map { it.metadata.name })
+        assertEquals(listOf("translator"), filterInstalledSkills(skills, "finnish").map { it.metadata.name })
+        assertEquals(skills, filterInstalledSkills(skills, "  "))
+        assertEquals(emptyList(), filterInstalledSkills(skills, "missing"))
     }
 
     @Test

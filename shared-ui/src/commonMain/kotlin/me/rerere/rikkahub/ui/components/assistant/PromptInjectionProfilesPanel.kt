@@ -95,7 +95,7 @@ fun PromptInjectionProfilesPanel(
                     selected = mode.id in selectedModeInjectionIds,
                     enabled = mode.enabled,
                     onSelected = { selected -> onSelectionChanged(
-                        if (selected) selectedModeInjectionIds + mode.id else selectedModeInjectionIds - mode.id,
+                        updatePromptInjectionSelection(selectedModeInjectionIds, mode.id, selected),
                         selectedLorebookIds,
                     ) },
                     onEnabled = { enabled -> save({ repository.upsertModeInjection(mode.copy(enabled = enabled)) }, "模式注入已保存。") },
@@ -115,7 +115,7 @@ fun PromptInjectionProfilesPanel(
                     enabled = book.enabled,
                     onSelected = { selected -> onSelectionChanged(
                         selectedModeInjectionIds,
-                        if (selected) selectedLorebookIds + book.id else selectedLorebookIds - book.id,
+                        updatePromptInjectionSelection(selectedLorebookIds, book.id, selected),
                     ) },
                     onEnabled = { enabled -> save({ repository.upsertLorebook(book.copy(enabled = enabled)) }, "Lorebook 已保存。") },
                     onEdit = { editingLorebook = book },
@@ -198,8 +198,9 @@ private fun InjectionRow(
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Checkbox(checked = selected, onCheckedChange = onSelected, enabled = enabled)
+            Checkbox(checked = selected, onCheckedChange = onSelected)
             Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (!enabled) Text("已停用", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { onEnabled(!enabled) }) { Text(if (enabled) "停用" else "启用") }
             TextButton(onClick = onEdit) { Text("编辑") }
             TextButton(onClick = onDelete) { Text("删除") }
@@ -299,3 +300,7 @@ private fun newPromptInjectionId(): String = Uuid.random().toString()
 
 private fun parsePromptKeywords(value: String): List<String> =
     value.split(',').map(String::trim).filter(String::isNotEmpty).distinct().take(64)
+
+/** A disabled definition may stay linked, but users must still be able to unlink it. */
+internal fun updatePromptInjectionSelection(current: Set<String>, id: String, selected: Boolean): Set<String> =
+    if (selected) current + id else current - id

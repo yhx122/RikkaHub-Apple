@@ -24,6 +24,25 @@ import kotlin.test.assertFailsWith
 
 class OpenAiResponsesStreamingProviderTest {
     @Test
+    fun customAuthorizationOverridesGeneratedBearerWithoutDuplicateHeader() = runTest {
+        var values: List<String>? = null
+        val client = HttpClient(MockEngine { request ->
+            values = request.headers.getAll(HttpHeaders.Authorization)
+            respond(ByteReadChannel("data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}}\n\n".encodeToByteArray()),
+                HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            OpenAiResponsesStreamingProvider(client).stream(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1", apiKey = "generated", model = "test", messages = emptyList(),
+                    headers = mapOf("AUTHORIZATION" to "Bearer custom"),
+                ),
+            ).toList()
+            assertEquals(listOf("Bearer custom"), values)
+        } finally { client.close() }
+    }
+
+    @Test
     fun endToEndUsesResponsesEndpointBodyHeadersAndDecodesTextToolsAndUsage() = runTest {
         var capturedUrl = ""
         var authorization: String? = null

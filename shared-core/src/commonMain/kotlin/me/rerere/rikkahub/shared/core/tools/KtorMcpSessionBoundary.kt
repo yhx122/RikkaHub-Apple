@@ -14,6 +14,9 @@ import io.ktor.http.contentType
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -34,6 +37,11 @@ private const val MAX_MCP_RESOURCE_PAGES = 100
 private const val MAX_MCP_RESOURCE_CONTENTS = 100
 
 enum class McpHttpTransport { STREAMABLE_HTTP, SSE }
+
+/** Emits only when a server changes between reachable and unreachable, for safe registry rebinding. */
+interface McpToolCatalogRevisionSource {
+    val toolCatalogRevision: StateFlow<Long>
+}
 
 private const val MAX_MCP_TOOL_LIST_PAGES = 100
 
@@ -110,7 +118,7 @@ class KtorMcpSessionBoundary(
     private val client: HttpClient,
     private val resolveServer: (String) -> McpHttpServer?,
     private val json: Json = Json,
-) : McpSessionBoundary, McpPromptBoundary, McpResourceBoundary {
+) : McpSessionBoundary, McpPromptBoundary, McpResourceBoundary, McpToolCatalogRevisionSource {
     private data class Session(
         val serverId: String,
         val server: McpHttpServer,
@@ -122,6 +130,17 @@ class KtorMcpSessionBoundary(
     private val sessions = mutableMapOf<String, Session>()
     private val serverLocks = mutableMapOf<String, Mutex>()
     private val serverLocksGuard = Mutex()
+    private val reachableServers = mutableSetOf<String>()
+    private val mutableToolCatalogRevision = MutableStateFlow(0L)
+    override val toolCatalogRevision: StateFlow<Long> = mutableToolCatalogRevision.asStateFlow()
+
+    private suspend fun markReachable(serverId: String) = serverLocksGuard.withLock {
+        if (reachableServers.add(serverId)) mutableToolCatalogRevision.value++
+    }
+
+    private suspend fun markUnreachable(serverId: String) = serverLocksGuard.withLock {
+        if (reachableServers.remove(serverId)) mutableToolCatalogRevision.value++
+    }
 
     private suspend fun lockForServer(serverId: String): Mutex = serverLocksGuard.withLock {
         serverLocks.getOrPut(serverId, ::Mutex)
@@ -132,6 +151,7 @@ class KtorMcpSessionBoundary(
         if (serverId.isBlank()) return
         lockForServer(serverId).withLock {
             discardSession(serverId)
+            markUnreachable(serverId)
         }
     }
 
@@ -164,9 +184,11 @@ class KtorMcpSessionBoundary(
                 }
                 cursor = nextCursor
             } while (cursor != null)
+            markReachable(serverId)
             tools.values.toList()
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }
@@ -182,9 +204,11 @@ class KtorMcpSessionBoundary(
             val content = result["content"] as? JsonArray
                 ?: throw McpProtocolException("MCP tool response is invalid")
             if (content.any { it !is JsonObject }) throw McpProtocolException("MCP tool response is invalid")
+            markReachable(serverId)
             McpRemoteToolResult(content.map { it.jsonObject }, result["isError"] == JsonPrimitive(true))
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }

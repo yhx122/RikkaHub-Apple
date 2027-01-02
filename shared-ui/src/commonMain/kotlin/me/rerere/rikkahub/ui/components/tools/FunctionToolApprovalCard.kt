@@ -21,10 +21,11 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 fun FunctionToolApprovalCard(
     tool: ChatPart.Tool,
     isGenerating: Boolean,
+    isToolAvailable: Boolean = true,
     onDecision: (callId: String, approved: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val model = FunctionToolApprovalCardModel.from(tool, isGenerating)
+    val model = FunctionToolApprovalCardModel.from(tool, isGenerating, isToolAvailable)
     Card(modifier = modifier.fillMaxWidth().semantics { stateDescription = model.statusLabel }) {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("工具调用：${model.toolName}", style = MaterialTheme.typography.titleSmall)

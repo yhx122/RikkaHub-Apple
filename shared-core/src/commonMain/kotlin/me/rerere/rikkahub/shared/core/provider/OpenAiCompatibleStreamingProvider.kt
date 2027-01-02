@@ -188,8 +188,7 @@ class OpenAiCompatibleStreamingProvider(
 
         client.preparePost(request.endpointUrl()) {
             contentType(ContentType.Application.Json)
-            request.apiKey?.takeIf(String::isNotBlank)?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-            request.headers.forEach { (name, value) -> header(name, value) }
+            openAiRequestHeaders(request).forEach { (name, value) -> header(name, value) }
             setBody(json.encodeToString(JsonObject.serializer(), body))
             timeout { requestTimeoutMillis = 120_000 }
         }.execute { response ->
@@ -471,6 +470,12 @@ class OpenAiCompatibleStreamingProvider(
             ChatRole.TOOL -> "tool"
         }
 }
+
+/** Custom profile/assistant headers override generated authentication case-insensitively. */
+internal fun openAiRequestHeaders(request: OpenAiCompatibleRequest): List<Pair<String, String>> = mergeRequestHeaders(
+    request.apiKey?.takeIf(String::isNotBlank)?.let { listOf(HttpHeaders.Authorization to "Bearer $it") }.orEmpty(),
+    request.headers.entries.map { it.key to it.value },
+)
 
 internal fun mergeCustomRequestBody(base: JsonObject, custom: JsonObject): JsonObject =
     custom.entries.fold(base) { merged, (key, value) ->

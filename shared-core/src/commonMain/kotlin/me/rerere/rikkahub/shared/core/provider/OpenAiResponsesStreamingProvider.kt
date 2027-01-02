@@ -43,8 +43,7 @@ class OpenAiResponsesStreamingProvider(
         val decoder = OpenAiResponsesEventDecoder(json)
         client.preparePost(endpointUrl(request.baseUrl)) {
             contentType(ContentType.Application.Json)
-            request.apiKey?.takeIf(String::isNotBlank)?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-            request.headers.forEach { (name, value) -> header(name, value) }
+            openAiRequestHeaders(request).forEach { (name, value) -> header(name, value) }
             setBody(json.encodeToString(JsonObject.serializer(), requestBody))
             timeout { requestTimeoutMillis = 120_000 }
         }.execute { response ->

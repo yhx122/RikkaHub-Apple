@@ -81,7 +81,7 @@ object AndroidBackupAttachmentResolver {
     }
 
     private fun isSafeRelativePath(path: String): Boolean {
-        if (path.isBlank() || path.startsWith('/') || '\\' in path || '?' in path || '#' in path || '\u0000' in path) {
+        if (path.isBlank() || path.startsWith('/') || '\\' in path || '\u0000' in path) {
             return false
         }
         return path.split('/').all { it.isNotBlank() && it != "." && it != ".." }
@@ -93,6 +93,9 @@ object AndroidBackupAttachmentResolver {
         var index = 0
         while (index < path.length) {
             if (path[index] != '%') {
+                // Raw delimiters belong to the file URI query/fragment, not the path. Android
+                // escapes literal filename characters as %3F and %23; those decode below safely.
+                if (path[index] == '?' || path[index] == '#') return null
                 decoded.append(path[index++])
                 continue
             }

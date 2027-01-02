@@ -26,6 +26,25 @@ import kotlin.test.assertFailsWith
 
 class OpenAiCompatibleStreamingProviderTest {
     @Test
+    fun customAuthorizationOverridesGeneratedBearerWithoutDuplicateHeader() = runTest {
+        var values: List<String>? = null
+        val client = HttpClient(MockEngine { request ->
+            values = request.headers.getAll(HttpHeaders.Authorization)
+            respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            OpenAiCompatibleStreamingProvider(client).stream(
+                OpenAiCompatibleRequest(
+                    baseUrl = "https://api.example.test/v1", apiKey = "generated", model = "test", messages = emptyList(),
+                    headers = mapOf("authorization" to "Bearer custom"),
+                ),
+            ).toList()
+            assertEquals(listOf("Bearer custom"), values)
+        } finally { client.close() }
+    }
+
+    @Test
     fun encodesExplicitReasoningEffortAndLeavesAutoAtProviderDefault() {
         val client = HttpClient(MockEngine { error("The request encoder should not perform network I/O") })
         try {

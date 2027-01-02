@@ -64,12 +64,30 @@ class AndroidBackupAttachmentResolverTest {
     }
 
     @Test
+    fun restoresUriEncodedQueryAndFragmentCharactersInAttachmentFileNames() {
+        val sourceUrl = "file:///app/files/upload/report%3Ffinal%23v2.png"
+        val result = AndroidBackupAttachmentResolver.resolve(
+            filesDirFileUriPrefix = "file:///app/files/",
+            archiveRootPrefix = "",
+            archiveEntries = listOf(AndroidBackupAttachmentEntry("upload/report?final#v2.png", byteArrayOf(10, 11))),
+            localFileUrls = setOf(sourceUrl),
+        )
+
+        val attachment = assertIs<AndroidBackupAttachmentResolutionResult.Resolved>(result).attachments.single()
+        assertEquals(sourceUrl, attachment.sourceUrl)
+        assertEquals("report?final#v2.png", attachment.fileName)
+        assertEquals(listOf(10.toByte(), 11.toByte()), attachment.bytes.toList())
+    }
+
+    @Test
     fun rejectsEncodedSeparatorsMalformedEncodingAndWindowsSeparators() {
         val unsafeUrls = listOf(
             "file:///app/files/upload%2fsecret.png",
             "file:///app/files/upload%5Csecret.png",
             "file:///app/files/upload/%2e%2e/secret.png",
             "file:///app/files/upload/bad%2.png",
+            "file:///app/files/upload/report?final.png",
+            "file:///app/files/upload/report#v2.png",
             "file:///app/files/upload\\secret.png",
         )
         unsafeUrls.forEach { sourceUrl ->

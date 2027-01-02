@@ -27,6 +27,26 @@ class FunctionToolApprovalCardModelTest {
     }
 
     @Test
+    fun unavailableMcpApprovalRemainsVisibleButCannotBeResolvedUntilReconnect() {
+        val pending = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool("call-offline", "mcp_0", "{}", approval = ToolApproval.PENDING),
+            isGenerating = false,
+            isToolAvailable = false,
+        )
+        val approved = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool("call-approved-offline", "mcp_0", "{}", approval = ToolApproval.APPROVED),
+            isGenerating = false,
+            isToolAvailable = false,
+        )
+
+        assertEquals("等待 MCP 服务器连接", pending.statusLabel)
+        assertTrue(pending.showDecisionButtons)
+        assertFalse(pending.decisionButtonsEnabled)
+        assertEquals("已批准 · 等待 MCP 服务器连接", approved.statusLabel)
+        assertFalse(approved.showDecisionButtons)
+    }
+
+    @Test
     fun terminalStatesDoNotOfferDecisionButtonsAndKeepInvalidInputVisible() {
         for ((approval, label) in listOf(
             ToolApproval.APPROVED to "已批准 · 未返回结果",

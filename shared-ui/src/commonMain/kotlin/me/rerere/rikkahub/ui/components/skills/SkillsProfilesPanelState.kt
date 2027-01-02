@@ -24,6 +24,16 @@ internal fun skillToggleAccessibilityLabel(name: String, enabled: Boolean): Stri
 internal fun skillToggleAccessibilityState(enabled: Boolean): String =
     if (enabled) "已启用" else "已停用"
 
+/** Search the installed catalogue by the exact fields users see in each Skill card. */
+internal fun filterInstalledSkills(skills: List<IndexedSkill>, query: String): List<IndexedSkill> {
+    val term = query.trim()
+    if (term.isEmpty()) return skills
+    return skills.filter { skill ->
+        skill.metadata.name.contains(term, ignoreCase = true) ||
+            skill.metadata.description.contains(term, ignoreCase = true)
+    }
+}
+
 internal data class SkillBulkRemovalOutcome(
     val latestSkills: List<IndexedSkill>?,
     val removedNames: Set<String>,
