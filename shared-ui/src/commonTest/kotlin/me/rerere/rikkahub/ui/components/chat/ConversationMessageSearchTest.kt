@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.components.chat
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
@@ -87,6 +88,33 @@ class ConversationMessageSearchTest {
         assertEquals("assistant-tools", result.message.id)
         assertEquals("assistant-node", result.nodeId)
         assertTrue(result.snippet.contains("needle"))
+    }
+
+    @Test
+    fun searchesAttachmentNamesWithoutIncludingPrivatePathInSnippet() {
+        val conversation = ChatConversation(
+            id = "attachment-history",
+            assistantId = "assistant",
+            createdAtEpochMillis = 1,
+            nodes = listOf(MessageNode("user-node", listOf(
+                ChatMessage(
+                    id = "attachment-message",
+                    role = ChatRole.USER,
+                    parts = listOf(ChatPart.Document(
+                        uri = "file:///private/app/attachments/quarterly-needle.pdf?access=secret",
+                        fileName = "quarterly-needle.pdf",
+                        mimeType = "application/pdf",
+                    )),
+                    createdAtEpochMillis = 2,
+                ),
+            ))),
+        )
+
+        val result = searchConversationMessages(listOf(conversation), "needle").single()
+
+        assertEquals("quarterly-needle.pdf", result.snippet)
+        assertFalse(result.snippet.contains("/private"))
+        assertFalse(result.snippet.contains("access=secret"))
     }
 
     @Test

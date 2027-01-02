@@ -73,6 +73,10 @@ fun searchConversationMessages(
                             // result users need to find later (search, shell, workspace, MCP).
                             is ChatPart.Tool -> listOfNotNull(part.name, part.inputJson, part.output)
                                 .joinToString("\n")
+                            is ChatPart.Document -> part.fileName
+                            is ChatPart.Image -> attachmentSearchName(part.uri)
+                            is ChatPart.Audio -> attachmentSearchName(part.uri)
+                            is ChatPart.Video -> attachmentSearchName(part.uri)
                             else -> null
                         } ?: return@forEach
                         if (searchableText.contains(needle, ignoreCase = true)) {
@@ -90,6 +94,14 @@ fun searchConversationMessages(
         }
     }
 }
+
+/** Search only the user-facing file name; local attachment paths stay out of result snippets. */
+private fun attachmentSearchName(uri: String): String? = uri
+    .substringBefore('?')
+    .substringBefore('#')
+    .substringAfterLast('/')
+    .substringAfterLast('\\')
+    .takeIf(String::isNotBlank)
 
 /** Returns the matching line context without changing the matched text or its case. */
 fun messageSearchSnippet(text: String, query: String, contextCharacters: Int = 72): String {
