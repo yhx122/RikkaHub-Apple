@@ -190,7 +190,13 @@ internal class AgentLoop(
         for ((index, tool) in tools) {
             // 只给真正运行的工具计时；开始时先写一次，界面才能在执行中实时显示耗时
             val runs = tool.approvalState == ToolApprovalState.Auto || tool.approvalState == ToolApprovalState.Approved
-            if (runs) updateToolAt(index) { it.copy(startedAt = Clock.System.now(), finishedAt = null) }
+            if (runs) updateToolAt(index) {
+                it.copy(
+                    output = listOf(UIMessagePart.Text(TOOL_EXECUTION_INTERRUPTED_OUTPUT)),
+                    startedAt = Clock.System.now(),
+                    finishedAt = null,
+                )
+            }
             val output = execute(tool)
             updateToolAt(index) {
                 it.copy(output = output, finishedAt = if (runs) Clock.System.now() else it.finishedAt)
@@ -260,6 +266,9 @@ private fun UIMessagePart?.isModelsTurn() =
 
 private fun errorOutput(error: String): List<UIMessagePart> =
     listOf(UIMessagePart.Text(buildJsonObject { put("error", error) }.toString()))
+
+private const val TOOL_EXECUTION_INTERRUPTED_OUTPUT =
+    "{\"error\":\"tool_execution_interrupted\",\"message\":\"The tool may have completed. It was not automatically repeated.\"}"
 
 // 把本步的 usage 和生成耗时累加到之前步骤的统计上；接收者只带本步的 usage
 private fun UIMessage.withStepStats(stepBase: UIMessage, stepTime: Duration): UIMessage = copy(

@@ -284,9 +284,11 @@ class AgentLoopTest {
     @Test
     fun `stopping during tool execution keeps results of tools that already ran`() = runTest {
         val secondStarted = CompletableDeferred<Unit>()
+        var secondRuns = 0
         val tools = listOf(
             tool("first") { listOf(UIMessagePart.Text("first done")) },
             tool("second") {
+                secondRuns++
                 secondStarted.complete(Unit)
                 awaitCancellation()
             },
@@ -306,10 +308,24 @@ class AgentLoopTest {
         assertEquals("first done", last.tool("call-1").outputText())
         assertNotNull(last.tool("call-1").startedAt)
         assertNotNull(last.tool("call-1").finishedAt)
-        assertFalse(last.tool("call-2").isExecuted)
+        assertTrue(last.tool("call-2").isExecuted)
+        assertTrue(last.tool("call-2").outputText().contains("tool_execution_interrupted"))
         // 开始执行时就写入了 startedAt，界面能实时计时
         assertNotNull(last.tool("call-2").startedAt)
         assertNull(last.tool("call-2").finishedAt)
+
+        provider.stream {
+            text("resumed without repeating the ambiguous side effect")
+            finish()
+        }
+        val resumed = runToEnd(
+            request(messages = listOf(UIMessage.user("hi"), last), tools = tools),
+            hooks,
+        ).finished()
+
+        assertEquals(1, secondRuns)
+        assertTrue(provider.requests.last().messages.last().tool("call-2").outputText().contains("tool_execution_interrupted"))
+        assertEquals("resumed without repeating the ambiguous side effect", resumed.message.texts().last())
     }
 
     @Test

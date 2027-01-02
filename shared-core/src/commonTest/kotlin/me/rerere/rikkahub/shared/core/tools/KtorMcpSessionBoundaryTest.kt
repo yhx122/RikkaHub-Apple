@@ -9,6 +9,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -19,6 +21,38 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
+    @Test
+    fun slowServerDoesNotBlockIndependentMcpServerRequests() = runTest {
+        val slowRequestStarted = CompletableDeferred<Unit>()
+        val releaseSlowRequest = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("tools/list") && request.url.host == "slow.test" -> {
+                    slowRequestStarted.complete(Unit)
+                    releaseSlowRequest.await()
+                    respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"slow-tool"}]}}""")
+                }
+                body.contains("tools/list") -> respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"fast-tool"}]}}""")
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, resolveServer = { serverId ->
+            McpHttpServer("https://$serverId.test/rpc")
+        })
+
+        val slow = async { boundary.listTools("slow").single().name }
+        slowRequestStarted.await()
+        val fast = async { boundary.listTools("fast").single().name }
+
+        assertEquals("fast-tool", fast.await())
+        releaseSlowRequest.complete(Unit)
+        assertEquals("slow-tool", slow.await())
+        client.close()
+    }
+
     @Test
     fun expiredResourceReadSessionReinitializesOnceAndRetriesRead() = runTest {
         var initializations = 0

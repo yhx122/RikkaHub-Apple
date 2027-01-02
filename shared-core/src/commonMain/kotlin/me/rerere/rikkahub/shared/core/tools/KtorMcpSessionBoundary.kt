@@ -120,9 +120,14 @@ class KtorMcpSessionBoundary(
         var sseResponse: HttpResponse? = null,
     )
     private val sessions = mutableMapOf<String, Session>()
-    private val mutex = Mutex()
+    private val serverLocks = mutableMapOf<String, Mutex>()
+    private val serverLocksGuard = Mutex()
 
-    override suspend fun listTools(serverId: String): List<McpRemoteTool> = mutex.withLock {
+    private suspend fun lockForServer(serverId: String): Mutex = serverLocksGuard.withLock {
+        serverLocks.getOrPut(serverId, ::Mutex)
+    }
+
+    override suspend fun listTools(serverId: String): List<McpRemoteTool> = lockForServer(serverId).withLock {
         val active = session(serverId)
         try {
             val tools = linkedMapOf<String, McpRemoteTool>()
@@ -158,7 +163,7 @@ class KtorMcpSessionBoundary(
         }
     }
 
-    override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult = mutex.withLock {
+    override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult = lockForServer(serverId).withLock {
         require(toolName.isNotBlank()) { "MCP tool name is required" }
         val active = session(serverId)
         try {
@@ -176,7 +181,7 @@ class KtorMcpSessionBoundary(
         }
     }
 
-    override suspend fun listPrompts(serverId: String): List<McpRemotePrompt> = mutex.withLock {
+    override suspend fun listPrompts(serverId: String): List<McpRemotePrompt> = lockForServer(serverId).withLock {
         val active = session(serverId)
         try {
             val prompts = linkedMapOf<String, McpRemotePrompt>()
@@ -225,7 +230,7 @@ class KtorMcpSessionBoundary(
         serverId: String,
         promptName: String,
         arguments: JsonObject,
-    ): McpRemotePromptResult = mutex.withLock {
+    ): McpRemotePromptResult = lockForServer(serverId).withLock {
         require(promptName.isNotBlank()) { "MCP prompt name is required" }
         val active = session(serverId)
         try {
@@ -244,7 +249,7 @@ class KtorMcpSessionBoundary(
         }
     }
 
-    override suspend fun listResources(serverId: String): List<McpRemoteResource> = mutex.withLock {
+    override suspend fun listResources(serverId: String): List<McpRemoteResource> = lockForServer(serverId).withLock {
         val active = session(serverId)
         try {
             val resources = linkedMapOf<String, McpRemoteResource>()
@@ -287,7 +292,7 @@ class KtorMcpSessionBoundary(
         }
     }
 
-    override suspend fun readResource(serverId: String, uri: String): List<McpRemoteResourceContent> = mutex.withLock {
+    override suspend fun readResource(serverId: String, uri: String): List<McpRemoteResourceContent> = lockForServer(serverId).withLock {
         require(uri.isNotBlank()) { "MCP resource URI is required" }
         val active = session(serverId)
         try {
@@ -318,7 +323,7 @@ class KtorMcpSessionBoundary(
         }
     }
 
-    override suspend fun listResourceTemplates(serverId: String): List<McpRemoteResourceTemplate> = mutex.withLock {
+    override suspend fun listResourceTemplates(serverId: String): List<McpRemoteResourceTemplate> = lockForServer(serverId).withLock {
         val active = session(serverId)
         try {
             val templates = linkedMapOf<String, McpRemoteResourceTemplate>()
