@@ -61,7 +61,7 @@ class KtorMcpSessionBoundaryTest {
             val body = (request.body as TextContent).text
             when {
                 body.contains("\"method\":\"initialize\"") -> {
-                    initializations[host] = initializations.getOrDefault(host, 0) + 1
+                    initializations[host] = (initializations[host] ?: 0) + 1
                     respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
                 }
                 body.contains("notifications/initialized") -> respond("")
