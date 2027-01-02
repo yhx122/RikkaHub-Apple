@@ -12,6 +12,9 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRawPayload
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRowPayload
 import me.rerere.rikkahub.shared.core.chat.AndroidMessageNodePayload
@@ -178,7 +181,7 @@ private fun JsonObject.toChatMessage(defaultCreatedAt: Long): ChatMessage {
         id = this["id"].stringValue().orEmpty(),
         role = role,
         parts = typedParts,
-        createdAtEpochMillis = defaultCreatedAt,
+        createdAtEpochMillis = this["createdAt"].stringValue()?.let(::androidLocalDateTimeEpochMillis) ?: defaultCreatedAt,
         providerId = this["providerId"].stringValue(),
         modelId = this["modelId"].stringValue(),
         modelNameSnapshot = (this["modelSnapshot"] as? JsonObject)?.get("displayName").stringValue(),
@@ -188,6 +191,11 @@ private fun JsonObject.toChatMessage(defaultCreatedAt: Long): ChatMessage {
         isContextCheckpoint = this["isContextCheckpoint"].booleanValue() == true,
     )
 }
+
+/** Android 3.4.1 serializes message timestamps as local ISO date-times without a zone. */
+private fun androidLocalDateTimeEpochMillis(value: String): Long? = runCatching {
+    LocalDateTime.parse(value).toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds()
+}.getOrNull()
 
 private fun JsonObject.toChatUsage(): ChatUsage {
     val promptTokens = this["promptTokens"].intValue() ?: 0

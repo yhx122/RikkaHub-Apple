@@ -5,6 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -95,7 +98,7 @@ class AndroidConversationProjectionTest {
     fun snapshotReloadThenExporterKeepsUnknownAndroidRowNodeMessageAndPartFields() = runTest {
         val sourceUrl = "file:///android/files/upload/photo.png"
         val localUrl = "file:///apple/capsule/photo"
-        val rawMessages = """[{"id":"$messageId","role":"assistant","modelId":"model-1","modelSnapshot":{"modelId":"model-1","displayName":"Original Model"},"usage":{"promptTokens":12,"completionTokens":8,"cachedTokens":3,"totalTokens":20},"generationTimeMs":450,"isContextCheckpoint":true,"parts":[{"type":"image","url":"$sourceUrl","mime":"image/png","futurePart":{"keep":true}},{"type":"search","futureSearch":{"raw":7}}],"futureMessage":{"keep":true}}]"""
+        val rawMessages = """[{"id":"$messageId","role":"assistant","createdAt":"2026-08-12T09:01:00.123","modelId":"model-1","modelSnapshot":{"modelId":"model-1","displayName":"Original Model"},"usage":{"promptTokens":12,"completionTokens":8,"cachedTokens":3,"totalTokens":20},"generationTimeMs":450,"isContextCheckpoint":true,"parts":[{"type":"image","url":"$sourceUrl","mime":"image/png","futurePart":{"keep":true}},{"type":"search","futureSearch":{"raw":7}}],"futureMessage":{"keep":true}}]"""
         val manifest = buildJsonObject {
             put("format", OriginalConversationCapsuleImporter.FORMAT)
             put("version", OriginalConversationCapsuleImporter.VERSION)
@@ -157,6 +160,10 @@ class AndroidConversationProjectionTest {
         assertEquals(1, projection.nodes.single().alternatives.size)
         val projectedMessage = projection.nodes.single().alternatives.single()
         assertEquals("model-1", projectedMessage.modelId)
+        assertEquals(
+            LocalDateTime.parse("2026-08-12T09:01:00.123").toInstant(TimeZone.currentSystemDefault()).toEpochMilliseconds(),
+            projectedMessage.createdAtEpochMillis,
+        )
         assertEquals("Original Model", projectedMessage.modelNameSnapshot)
         assertEquals(ChatUsage(12, 8, 3, 20), projectedMessage.usage)
         assertEquals(450, projectedMessage.generationTimeMillis)
