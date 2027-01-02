@@ -108,6 +108,16 @@ class AndroidAppWorkspaceFileStore(filesDir: File, workspaceId: String) : Worksp
         Files.move(source.toPath(), destination.toPath())
     }
 
+    override suspend fun moveTextFile(relativePath: String, targetDirectory: String) {
+        require(WorkspaceFileTools.isSafeRelativePath(targetDirectory)) { "Invalid target directory" }
+        val source = resolve(relativePath)
+        require(source.isFile) { "Workspace path is not a regular file" }
+        val directory = resolve(targetDirectory)
+        require(directory.isDirectory) { "Workspace target is not an existing directory" }
+        if (source.parentFile?.canonicalPath == directory.canonicalPath) return
+        Files.move(source.toPath(), File(directory, source.name).toPath())
+    }
+
     private fun resolve(relativePath: String): File {
         require(WorkspaceFileTools.isSafeRelativePath(relativePath)) { "Invalid workspace path" }
         val rootPath = root.canonicalPath

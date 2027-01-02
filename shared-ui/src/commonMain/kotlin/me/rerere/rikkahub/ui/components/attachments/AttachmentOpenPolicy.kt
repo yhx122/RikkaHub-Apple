@@ -16,6 +16,14 @@ internal fun isCompatibleLocalMediaType(mimeType: String?, isVideo: Boolean): Bo
     return if (isVideo) normalized.startsWith("video/") else normalized.startsWith("audio/")
 }
 
+/** Routes only known video documents to the native player; other documents keep their file action. */
+internal fun isVideoDocumentAttachment(mimeType: String?, fileName: String): Boolean {
+    val declared = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    if (declared.startsWith("video/")) return true
+    if (declared.isNotEmpty() && declared != "application/octet-stream") return false
+    return attachmentFallbackMimeType(fileName).startsWith("video/")
+}
+
 /** Resolves a safe playback type from picker/import metadata or a conservative local extension map. */
 internal fun resolveLocalMediaMimeType(mimeType: String?, extension: String, isVideo: Boolean): String? {
     val supplied = mimeType?.substringBefore(';')?.trim()?.lowercase()?.takeIf(String::isNotEmpty)

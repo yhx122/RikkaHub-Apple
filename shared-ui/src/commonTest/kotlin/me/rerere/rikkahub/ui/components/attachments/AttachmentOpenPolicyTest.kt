@@ -8,6 +8,15 @@ import kotlin.test.assertTrue
 
 class AttachmentOpenPolicyTest {
     @Test
+    fun videoDocumentsRouteToPlayerByMimeOrKnownFilename() {
+        assertTrue(isVideoDocumentAttachment("video/mp4", "movie.bin"))
+        assertTrue(isVideoDocumentAttachment(null, "movie.mov"))
+        assertTrue(isVideoDocumentAttachment("application/octet-stream", "movie.mp4"))
+        assertFalse(isVideoDocumentAttachment("application/pdf", "movie.mp4"))
+        assertFalse(isVideoDocumentAttachment(null, "report.pdf"))
+    }
+
+    @Test
     fun onlyFileUrlsReachNativeCanonicalRootValidation() {
         assertTrue(isLocalAttachmentFileUri("file:///private/app/Attachments/item.pdf"))
         assertFalse(isLocalAttachmentFileUri("https://example.test/item.pdf"))

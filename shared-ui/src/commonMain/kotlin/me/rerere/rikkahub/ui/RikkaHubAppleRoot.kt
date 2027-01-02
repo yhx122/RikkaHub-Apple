@@ -171,6 +171,7 @@ import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.attachments.AttachmentPickerButton
 import me.rerere.rikkahub.ui.components.attachments.DocumentAttachmentAction
 import me.rerere.rikkahub.ui.components.attachments.MediaAttachmentAction
+import me.rerere.rikkahub.ui.components.attachments.isVideoDocumentAttachment
 import me.rerere.rikkahub.ui.components.attachments.ChatImagePreview
 import me.rerere.rikkahub.ui.components.attachments.PickedAttachment
 import me.rerere.rikkahub.ui.components.attachments.buildUserMessageParts
@@ -3234,7 +3235,11 @@ private fun MessageCard(
                         uri = part.uri,
                         contentDescription = "聊天图片附件",
                     )
-                    is ChatPart.Document -> DocumentAttachmentAction(part.uri, part.fileName)
+                    is ChatPart.Document -> if (isVideoDocumentAttachment(part.mimeType, part.fileName)) {
+                        MediaAttachmentAction(part.uri, part.mimeType, isVideo = true)
+                    } else {
+                        DocumentAttachmentAction(part.uri, part.fileName)
+                    }
                     is ChatPart.Audio -> MediaAttachmentAction(part.uri, part.mimeType, isVideo = false)
                     is ChatPart.Video -> MediaAttachmentAction(part.uri, part.mimeType, isVideo = true)
                     is ChatPart.Tool -> FunctionToolApprovalCard(

@@ -61,6 +61,10 @@ fun WorkspaceFileBrowserDialog(
     var renameName by remember(store) { mutableStateOf("") }
     var renaming by remember(store) { mutableStateOf(false) }
     var renameError by remember(store) { mutableStateOf<String?>(null) }
+    var moving by remember(store) { mutableStateOf(false) }
+    var moveTarget by remember(store) { mutableStateOf<String?>(null) }
+    var moveDirectory by remember(store) { mutableStateOf("") }
+    var moveError by remember(store) { mutableStateOf<String?>(null) }
     var creating by remember(store) { mutableStateOf(false) }
     var createMode by remember(store) { mutableStateOf(false) }
     var createDirectoryMode by remember(store) { mutableStateOf(false) }
@@ -130,7 +134,7 @@ fun WorkspaceFileBrowserDialog(
     }
 
     val dirty = originalContent != null && draft != originalContent
-    val busy = saving || deleting || renaming || creating || searching
+    val busy = saving || deleting || renaming || moving || creating || searching
     val canSave = loadedPath == selectedPath && dirty && !fileTooLarge && !reading && !busy &&
         draft.length <= WorkspaceFileTools.MAX_WRITE_CHARS
     val requestDismiss = {
@@ -337,6 +341,14 @@ fun WorkspaceFileBrowserDialog(
                             enabled = !busy && !reading && !dirty,
                             onClick = { deleteTarget = path; deleteError = null },
                         ) { Text("删除文件") }
+                        TextButton(
+                            enabled = !busy && !reading && !dirty,
+                            onClick = {
+                                moveTarget = path
+                                moveDirectory = directory
+                                moveError = null
+                            },
+                        ) { Text("移动文件") }
                     }
                     when {
                         reading -> Text("正在读取文件…", style = MaterialTheme.typography.bodySmall)
@@ -535,6 +547,75 @@ fun WorkspaceFileBrowserDialog(
             },
             dismissButton = {
                 TextButton(enabled = !renaming, onClick = { renameTarget = null }) { Text("取消") }
+            },
+        )
+    }
+
+    moveTarget?.let { path ->
+        AlertDialog(
+            onDismissRequest = { if (!moving) moveTarget = null },
+            title = { Text("移动 Workspace 文件") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("移动 $path 到已有文件夹。目标已存在同名文件时不会覆盖。")
+                    OutlinedTextField(
+                        value = moveDirectory,
+                        onValueChange = { moveDirectory = it; moveError = null },
+                        label = { Text("目标目录路径") },
+                        supportingText = { Text("留空表示 Workspace 根目录") },
+                        enabled = !moving,
+                        singleLine = true,
+                    )
+                    Text("可选目标文件夹", style = MaterialTheme.typography.labelMedium)
+                    TextButton(enabled = !moving, onClick = { moveDirectory = ""; moveError = null }) {
+                        Text("Workspace 根目录")
+                    }
+                    entries.orEmpty().asSequence()
+                        .filter(WorkspaceFileEntry::directory)
+                        .take(WorkspaceFileTools.MAX_ENTRIES)
+                        .forEach { entry ->
+                            TextButton(
+                                enabled = !moving,
+                                onClick = { moveDirectory = entry.path; moveError = null },
+                            ) { Text(entry.path) }
+                        }
+                    moveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !moving,
+                    onClick = {
+                        val destinationDirectory = moveDirectory.trim()
+                        if (!WorkspaceFileTools.isSafeRelativePath(destinationDirectory)) {
+                            moveError = "目标目录路径不安全。"
+                        } else {
+                            scope.launch {
+                                moving = true
+                                moveError = null
+                                try {
+                                    store.moveTextFile(path, destinationDirectory)
+                                    val name = path.substringAfterLast('/')
+                                    val destinationPath = if (destinationDirectory.isEmpty()) name else "$destinationDirectory/$name"
+                                    directory = destinationDirectory
+                                    selectedPath = destinationPath
+                                    searchResult = null
+                                    reloadRevision++
+                                    moveTarget = null
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    moveError = "移动失败。请确认目标是 Workspace 中已有的文件夹，且不存在同名文件。"
+                                } finally {
+                                    moving = false
+                                }
+                            }
+                        }
+                    },
+                ) { Text(if (moving) "移动中…" else "移动文件") }
+            },
+            dismissButton = {
+                TextButton(enabled = !moving, onClick = { moveTarget = null }) { Text("取消") }
             },
         )
     }

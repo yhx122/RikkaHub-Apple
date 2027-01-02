@@ -32,6 +32,7 @@ class WorkspaceFilesTest {
         val createdDirectories = mutableListOf<String>()
         val deleted = mutableListOf<String>()
         val renamed = mutableListOf<Pair<String, String>>()
+        val moved = mutableListOf<Pair<String, String>>()
         val store = object : WorkspaceFileStore {
             override suspend fun list(relativeDirectory: String) = (0..WorkspaceFileTools.MAX_ENTRIES).map {
                 WorkspaceFileEntry("f$it", "f$it", false, 3)
@@ -42,9 +43,10 @@ class WorkspaceFilesTest {
             override suspend fun createDirectory(relativePath: String) { createdDirectories += relativePath }
             override suspend fun deleteTextFile(relativePath: String) { deleted += relativePath }
             override suspend fun renameTextFile(relativePath: String, newName: String) { renamed += relativePath to newName }
+            override suspend fun moveTextFile(relativePath: String, targetDirectory: String) { moved += relativePath to targetDirectory }
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
-        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.CREATE, WorkspaceFileTools.CREATE_DIRECTORY, WorkspaceFileTools.DELETE, WorkspaceFileTools.RENAME, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
+        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.CREATE, WorkspaceFileTools.CREATE_DIRECTORY, WorkspaceFileTools.DELETE, WorkspaceFileTools.RENAME, WorkspaceFileTools.MOVE, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
         val listed = registry.execute(ChatPart.Tool("1", WorkspaceFileTools.LIST, "{\"path\":\"\"}"))
         assertTrue(listed is ToolExecutionResult.Success)
         assertTrue((listed as ToolExecutionResult.Success).outputJson.contains("\"truncated\":true"))
@@ -95,6 +97,19 @@ class WorkspaceFilesTest {
         assertTrue(invalidRename is ToolExecutionResult.Success)
         assertTrue((invalidRename as ToolExecutionResult.Success).outputJson.contains("invalid_name"))
         assertTrue(renamed.size == 1)
+        val movePlan = registry.prepare(ChatPart.Tool("10", WorkspaceFileTools.MOVE, """{"path":"notes/old.md","targetDirectory":"archive"}"""))
+        assertTrue(movePlan is ToolExecutionPlan.RequiresApproval)
+        assertTrue(registry.execute(movePlan) is ToolExecutionResult.AwaitingApproval)
+        assertTrue(registry.execute(movePlan, approved = false) is ToolExecutionResult.Rejected)
+        assertTrue(moved.isEmpty())
+        assertTrue(registry.execute(movePlan, approved = true) is ToolExecutionResult.Success)
+        assertEquals(listOf("notes/old.md" to "archive"), moved)
+        val invalidMove = registry.execute(
+            registry.prepare(ChatPart.Tool("11", WorkspaceFileTools.MOVE, """{"path":"notes/old.md","targetDirectory":"../outside"}""")),
+            approved = true,
+        ) as ToolExecutionResult.Success
+        assertTrue(invalidMove.outputJson.contains("invalid_directory"))
+        assertEquals(1, moved.size)
     }
 
     @Test
@@ -114,6 +129,7 @@ class WorkspaceFilesTest {
             override suspend fun createDirectory(relativePath: String) = Unit
             override suspend fun deleteTextFile(relativePath: String) = Unit
             override suspend fun renameTextFile(relativePath: String, newName: String) = Unit
+            override suspend fun moveTextFile(relativePath: String, targetDirectory: String) = Unit
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
         val result = registry.execute(
@@ -145,6 +161,7 @@ class WorkspaceFilesTest {
             override suspend fun createDirectory(relativePath: String) = Unit
             override suspend fun deleteTextFile(relativePath: String) = Unit
             override suspend fun renameTextFile(relativePath: String, newName: String) = Unit
+            override suspend fun moveTextFile(relativePath: String, targetDirectory: String) = Unit
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
         val invalid = registry.execute(
@@ -185,6 +202,7 @@ class WorkspaceFilesTest {
             override suspend fun createDirectory(relativePath: String) = Unit
             override suspend fun deleteTextFile(relativePath: String) = Unit
             override suspend fun renameTextFile(relativePath: String, newName: String) = Unit
+            override suspend fun moveTextFile(relativePath: String, targetDirectory: String) = Unit
         }
 
         assertFailsWith<IllegalArgumentException> { WorkspaceFileTools.search(store, "../outside", "needle") }
@@ -207,6 +225,7 @@ class WorkspaceFilesTest {
             override suspend fun createDirectory(relativePath: String) = Unit
             override suspend fun deleteTextFile(relativePath: String) = Unit
             override suspend fun renameTextFile(relativePath: String, newName: String) = Unit
+            override suspend fun moveTextFile(relativePath: String, targetDirectory: String) = Unit
         }
         assertFailsWith<IllegalStateException> { WorkspaceFileTools.search(failingStore, "", "needle") }
     }

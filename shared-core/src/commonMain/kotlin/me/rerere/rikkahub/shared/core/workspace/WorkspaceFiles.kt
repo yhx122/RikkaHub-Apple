@@ -26,6 +26,8 @@ interface WorkspaceFileStore {
     suspend fun deleteTextFile(relativePath: String)
     /** Renames one regular file within its existing parent directory; destinations are never replaced. */
     suspend fun renameTextFile(relativePath: String, newName: String)
+    /** Moves one regular file into an existing directory; same-directory moves are no-ops. */
+    suspend fun moveTextFile(relativePath: String, targetDirectory: String)
 }
 
 data class WorkspaceFileEntry(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
@@ -41,6 +43,7 @@ object WorkspaceFileTools {
     const val CREATE_DIRECTORY = "workspace_create_directory"
     const val DELETE = "workspace_delete_file"
     const val RENAME = "workspace_rename_file"
+    const val MOVE = "workspace_move_file"
     const val SEARCH = "workspace_search_files"
     const val MAX_ENTRIES = 200
     const val MAX_READ_CHARS = 32 * 1024
@@ -197,6 +200,24 @@ object WorkspaceFileTools {
                     ?.takeIf(::isSafeFileName) ?: return@RegisteredFunctionTool error("invalid_name")
                 store.renameTextFile(relative, newName)
                 buildJsonObject { put("path", relative); put("newName", newName); put("renamed", true) }
+            },
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(MOVE, "Move one regular workspace file into an existing directory without replacing an existing entry.", json.encodeToString(JsonObject.serializer(), buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject {
+                        put("path", buildJsonObject { put("type", "string"); put("description", "Relative path to the existing file.") })
+                        put("targetDirectory", buildJsonObject { put("type", "string"); put("description", "Existing relative workspace directory; empty means workspace root.") })
+                    })
+                    put("required", buildJsonArray { add(JsonPrimitive("path")); add(JsonPrimitive("targetDirectory")) })
+                    put("additionalProperties", false)
+                })),
+                requiresApproval = { true },
+            ) { args ->
+                val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
+                val target = (args["targetDirectory"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?.takeIf(::isSafeRelativePath) ?: return@RegisteredFunctionTool error("invalid_directory")
+                store.moveTextFile(relative, target)
+                buildJsonObject { put("path", relative); put("targetDirectory", target); put("moved", true) }
             },
             RegisteredFunctionTool(OpenAiToolDefinition(SEARCH, "Find literal text in a bounded number of UTF-8 workspace files and return short matching lines.", searchSchema)) { args ->
                 val start = (args["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()

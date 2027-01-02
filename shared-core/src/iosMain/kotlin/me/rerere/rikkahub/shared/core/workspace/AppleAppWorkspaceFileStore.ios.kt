@@ -145,6 +145,19 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
         }
     }
 
+    override suspend fun moveTextFile(relativePath: String, targetDirectory: String) {
+        require(WorkspaceFileTools.isSafeRelativePath(targetDirectory)) { "Invalid target directory" }
+        val source = resolve(relativePath)
+        val sourceType = fileManager.attributesOfItemAtPath(source, error = null)?.get(NSFileType) as? String
+        require(sourceType == NSFileTypeRegular) { "Workspace path is not an existing regular file" }
+        val directory = resolve(targetDirectory)
+        require(isDirectory(directory)) { "Workspace target is not an existing directory" }
+        val sourceParent = source.substringBeforeLast('/')
+        if (sourceParent == directory) return
+        val destination = resolve(join(targetDirectory, source.substringAfterLast('/')))
+        check(fileManager.moveItemAtPath(source, destination, null)) { "Could not move workspace file; the destination may already exist" }
+    }
+
     private fun resolve(relativePath: String): String {
         require(WorkspaceFileTools.isSafeRelativePath(relativePath)) { "Invalid workspace path" }
         var current = root
