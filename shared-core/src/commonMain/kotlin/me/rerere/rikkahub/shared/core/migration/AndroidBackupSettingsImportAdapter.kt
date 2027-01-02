@@ -131,7 +131,9 @@ object AndroidBackupSettingsImportAdapter {
         }
         val finalAssistantIds = currentAssistants.orderedAssistantIds + importedSnapshots.keys
         val sourceActiveId = (sourceDocument.fields["assistantId"] as? JsonPrimitive)?.contentOrNull
-        val finalActiveId = sourceActiveId?.takeIf { it in finalAssistantIds } ?: currentAssistants.currentAssistantId
+        val finalActiveId = sourceActiveId?.let { requestedId ->
+            finalAssistantIds.firstOrNull { it.equals(requestedId, ignoreCase = true) }
+        } ?: currentAssistants.currentAssistantId
             ?: finalAssistantIds.firstOrNull()
         val assistantEntries = currentAssistants.entries + importedSnapshots
         val assistantCatalogJson = Json.encodeToString(JsonObject.serializer(), JsonObject(

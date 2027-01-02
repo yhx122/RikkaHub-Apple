@@ -18,6 +18,21 @@ import me.rerere.rikkahub.shared.core.security.CredentialVault
 
 class AndroidBackupSettingsImportAdapterTest {
     @Test
+    fun selectedAssistantIdMatchesImportedUuidRegardlessOfCase() {
+        val assistantId = "11111111-1111-1111-1111-111111111111"
+        val plan = AndroidBackupSettingsImportAdapter.prepare(
+            decodeSettings(
+                """{"assistantId":"${assistantId.uppercase()}","assistants":[{"id":"$assistantId","name":"Imported"}]}""".encodeToByteArray(),
+            ),
+            assistantStore = MemoryAssistantStore(),
+            providerRepository = ProviderProfileRepository(MemoryProviderStore()),
+        )
+
+        val catalog = Json.parseToJsonElement(plan.assistantCatalogJson).jsonObject
+        assertEquals(assistantId, catalog["activeAssistantId"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun preservesGlobalModelPreferencesVerbatimForHostRestore() {
         val plan = AndroidBackupSettingsImportAdapter.prepare(
             decodeSettings(
