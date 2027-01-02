@@ -259,6 +259,26 @@ class OpenAiCompatibleModelDiscoveryTest {
     }
 
     @Test
+    fun customAuthorizationHeaderOverridesGeneratedBearerWithoutDuplicatingIt() = runTest {
+        var authorizations: List<String>? = null
+        val client = HttpClient(MockEngine { request ->
+            authorizations = request.headers.getAll(HttpHeaders.Authorization)
+            respond("""{"data":[{"id":"custom-auth-model"}]}""")
+        })
+        try {
+            val models = OpenAiCompatibleModelDiscovery(
+                client,
+                FakeVault(mapOf("apiKey" to "stored-api-key", "header:Authorization" to "Token custom-auth")),
+            ).discover(profile().copy(customHeaderNames = listOf("Authorization")))
+
+            assertEquals(listOf("Token custom-auth"), authorizations)
+            assertEquals("custom-auth-model", models.single().id)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun reportsOnlyStatusForHttpFailure() = runTest {
         val secret = "server-body-secret"
         val client = HttpClient(MockEngine {

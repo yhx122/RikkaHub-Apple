@@ -130,26 +130,28 @@ class OpenAiCompatibleModelDiscovery(
         apiKey: String?,
     ): HttpResponse = try {
         client.get(endpoint) {
+            val standardHeaders = mutableListOf<Pair<String, String>>()
             when (profile.protocol) {
                 ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> (oauthToken ?: apiKey?.takeIf(String::isNotBlank))?.let {
-                    header(HttpHeaders.Authorization, "Bearer $it")
+                    standardHeaders += HttpHeaders.Authorization to "Bearer $it"
                 }
                 ProviderProtocol.ANTHROPIC -> {
-                    header("anthropic-version", "2023-06-01")
-                    if (oauthToken != null) header(HttpHeaders.Authorization, "Bearer $oauthToken")
-                    else apiKey?.takeIf(String::isNotBlank)?.let { header("x-api-key", it) }
+                    standardHeaders += "anthropic-version" to "2023-06-01"
+                    if (oauthToken != null) standardHeaders += HttpHeaders.Authorization to "Bearer $oauthToken"
+                    else apiKey?.takeIf(String::isNotBlank)?.let { standardHeaders += "x-api-key" to it }
                     cursor?.let { parameter("after_id", it) }
                 }
                 ProviderProtocol.GEMINI -> {
-                    if (oauthToken != null) header(HttpHeaders.Authorization, "Bearer $oauthToken")
-                    else apiKey?.takeIf(String::isNotBlank)?.let { header("x-goog-api-key", it) }
+                    if (oauthToken != null) standardHeaders += HttpHeaders.Authorization to "Bearer $oauthToken"
+                    else apiKey?.takeIf(String::isNotBlank)?.let { standardHeaders += "x-goog-api-key" to it }
                     parameter("pageSize", "100")
                     cursor?.let { parameter("pageToken", it) }
                 }
             }
-            profile.customHeaderNames.forEach { name ->
-                vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
+            val customHeaders = profile.customHeaderNames.mapNotNull { name ->
+                vault.getSecret(profile.id, "header:$name")?.let { name to it }
             }
+            mergeRequestHeaders(standardHeaders, customHeaders).forEach { (name, value) -> header(name, value) }
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
