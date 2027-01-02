@@ -2,8 +2,12 @@ package me.rerere.rikkahub.shared.core.skills
 
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
+import me.rerere.rikkahub.shared.core.tools.ToolExecutionResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,6 +15,26 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class AgentSkillToolsTest {
+    @Test
+    fun useSkillRunsThroughFunctionRegistryAndReturnsCorrelatedInstructions() = kotlinx.coroutines.test.runTest {
+        val selected = skill("research", "Use primary sources.", enabled = true)
+        val registry = FunctionToolRegistry(AgentSkillTools.create(listOf(selected)))
+        val call = ChatPart.Tool(
+            callId = "skill-call-7",
+            name = AgentSkillTools.USE_SKILL,
+            inputJson = """{"name":"research"}""",
+        )
+
+        val result = registry.execute(call)
+
+        assertIs<ToolExecutionResult.Success>(result)
+        assertEquals("skill-call-7", result.callId)
+        assertEquals(AgentSkillTools.USE_SKILL, result.name)
+        val decoded = kotlinx.serialization.json.Json.parseToJsonElement(result.outputJson).jsonObject
+        assertEquals("research", decoded["name"]?.jsonPrimitive?.content)
+        assertEquals("Use primary sources.", decoded["instructions"]?.jsonPrimitive?.content)
+    }
+
     @Test
     fun installedSkillEnablementFlowsIntoPromptAndOnDemandResourceActivation() = kotlinx.coroutines.test.runTest {
         var stored: List<StoredSkill> = emptyList()
