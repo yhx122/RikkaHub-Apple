@@ -24,6 +24,49 @@ import kotlin.test.assertTrue
 
 class StreamingChatSessionTest {
     @Test
+    fun sequentialToolCallsReturnEachResultBeforeFinalAssistantAnswer() = runTest {
+        val receivedResults = mutableListOf<Pair<String, String?>>()
+        var request = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("first_step", "First step", "{}")) {
+                    JsonObject(mapOf("value" to kotlinx.serialization.json.JsonPrimitive("alpha")))
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("second_step", "Second step", "{}")) {
+                    JsonObject(mapOf("value" to kotlinx.serialization.json.JsonPrimitive("beta")))
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("multi-step", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                request++
+                receivedResults += request.toString() to messages.lastOrNull { it.role == ChatRole.TOOL }?.textContent()
+                flow {
+                    when (request) {
+                        1 -> emit(ChatStreamEvent.ToolCallDelta(0, "first-call", "first_step", "{}"))
+                        2 -> emit(ChatStreamEvent.ToolCallDelta(0, "second-call", "second_step", "{}"))
+                        else -> emit(ChatStreamEvent.TextDelta("Both steps completed."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("Run two steps")))!!.join()
+
+        assertEquals(3, request)
+        assertEquals(
+            listOf("1" to null, "2" to "{\"value\":\"alpha\"}", "3" to "{\"value\":\"beta\"}"),
+            receivedResults,
+        )
+        assertEquals("Both steps completed.", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        assertEquals(2, session.snapshot.value.conversation.selectedMessages.count { it.role == ChatRole.TOOL })
+        assertFalse(session.snapshot.value.isGenerating)
+    }
+
+    @Test
     fun completedToolResultIsPersistedBeforeLaterToolCancellation() = runTest {
         val executions = mutableListOf<String>()
         val registry = FunctionToolRegistry(

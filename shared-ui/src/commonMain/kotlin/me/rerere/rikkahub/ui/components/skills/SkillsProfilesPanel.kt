@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +64,7 @@ fun SkillsProfilesPanel(
     var confirmBulkRemoval by remember { mutableStateOf(false) }
     var bulkRemoving by remember { mutableStateOf(false) }
     var searchQuery by remember(repository) { mutableStateOf("") }
+    var enablementFilter by remember(repository) { mutableStateOf(SkillEnablementFilter.ALL) }
     val scope = rememberCoroutineScope()
 
     suspend fun reload(showSuccess: String? = null) {
@@ -81,7 +84,7 @@ fun SkillsProfilesPanel(
 
     LaunchedEffect(repository) { reload() }
 
-    val visibleSkills = filterInstalledSkills(skills, searchQuery)
+    val visibleSkills = filterInstalledSkills(skills, searchQuery, enablementFilter)
 
     fun updateSkill(operation: suspend () -> SkillRepositoryResult, success: String) {
         scope.launch {
@@ -155,6 +158,27 @@ fun SkillsProfilesPanel(
                     }
                 } else null,
             )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = enablementFilter == SkillEnablementFilter.ALL,
+                    onClick = { enablementFilter = SkillEnablementFilter.ALL },
+                    label = { Text("全部 (${skills.size})") },
+                )
+                FilterChip(
+                    selected = enablementFilter == SkillEnablementFilter.ENABLED,
+                    onClick = { enablementFilter = SkillEnablementFilter.ENABLED },
+                    label = { Text("已启用 (${skills.count { it.enabled }})") },
+                )
+                FilterChip(
+                    selected = enablementFilter == SkillEnablementFilter.DISABLED,
+                    onClick = { enablementFilter = SkillEnablementFilter.DISABLED },
+                    label = { Text("已停用 (${skills.count { !it.enabled }})") },
+                )
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 if (!bulkRemovalMode) {
                     TextButton(onClick = {
@@ -196,7 +220,10 @@ fun SkillsProfilesPanel(
                 }
             }
         } else if (visibleSkills.isEmpty()) {
-            Text("没有匹配的技能。", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (enablementFilter == SkillEnablementFilter.ALL) "没有匹配的技能。" else "当前筛选条件下没有技能。",
+                style = MaterialTheme.typography.bodyMedium,
+            )
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(visibleSkills, key = { it.metadata.name }) { skill ->
                 SkillCard(

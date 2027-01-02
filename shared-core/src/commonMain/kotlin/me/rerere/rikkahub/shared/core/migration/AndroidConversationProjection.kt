@@ -94,14 +94,32 @@ fun ImportedOriginalConversationCapsule.toChatConversation(): ChatConversation {
 fun androidConversationFoldersFrom(conversations: List<ChatConversation>): List<ConversationFolder> =
     conversations.flatMap { conversation ->
         androidConversationFolderRows(conversation.androidRawPayload?.row?.unknownFields ?: JsonObject(emptyMap()))
-    }.distinctBy(ConversationFolder::id)
+    }.distinctBy { it.id.lowercase() }
 
 /** Adds the backed-up Room folder catalog to a library before native folder links are applied. */
 fun ConversationLibrary.withAndroidConversationFolders(): ConversationLibrary {
     val recovered = androidConversationFoldersFrom(conversations)
     if (recovered.isEmpty()) return this
-    val existingIds = folders.mapTo(mutableSetOf(), ConversationFolder::id)
-    return copy(folders = folders + recovered.filterNot { it.id in existingIds })
+    // Android IDs are UUIDs, so casing is not identity. Reuse an existing native folder with the
+    // same UUID instead of creating a case-only duplicate that can break later folder operations.
+    val mergedFolders = folders.toMutableList()
+    val folderByCanonicalId = folders.associateBy { it.id.lowercase() }.toMutableMap()
+    recovered.forEach { folder ->
+        val canonicalId = folder.id.lowercase()
+        val existing = folderByCanonicalId[canonicalId]
+        if (existing == null) {
+            mergedFolders += folder
+            folderByCanonicalId[canonicalId] = folder
+        }
+    }
+    val normalizedConversations = conversations.map { conversation ->
+        val sourceId = conversation.folderId ?: return@map conversation
+        val folder = folderByCanonicalId[sourceId.lowercase()]
+            ?.takeIf { it.assistantId == conversation.assistantId }
+            ?: return@map conversation
+        if (sourceId == folder.id) conversation else conversation.copy(folderId = folder.id)
+    }
+    return copy(conversations = normalizedConversations, folders = mergedFolders)
 }
 
 private fun androidConversationFolderRows(fields: JsonObject): List<ConversationFolder> {

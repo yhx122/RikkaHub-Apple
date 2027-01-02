@@ -22,12 +22,53 @@ import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.ConversationFolder
+import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRawPayload
 import me.rerere.rikkahub.shared.core.chat.AndroidConversationRowPayload
 import me.rerere.rikkahub.shared.core.chat.AndroidMessageNodePayload
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 
 class AndroidConversationProjectionTest {
+    @Test
+    fun androidFolderRecoveryReusesCaseInsensitiveUuidMatch() {
+        val folderId = "55555555-5555-4555-8555-555555555555"
+        val androidFolderId = folderId.uppercase()
+        val existingFolder = ConversationFolder(folderId, assistantId, "Existing", sortIndex = 4, createdAt = 9)
+        val conversation = ChatConversation(
+            id = conversationId,
+            assistantId = assistantId,
+            createdAtEpochMillis = 1,
+            folderId = folderId,
+            androidRawPayload = AndroidConversationRawPayload(
+                row = AndroidConversationRowPayload(
+                    id = conversationId, assistantId = assistantId, title = "Imported", legacyNodesJson = "[]",
+                    createAtEpochMillis = 1, updateAtEpochMillis = 1, chatSuggestionsJson = "[]", isPinned = false,
+                    customSystemPrompt = "", modeInjectionIdsJson = "[]", lorebookIdsJson = "[]", workspaceCwd = "",
+                    folderId = androidFolderId, configJson = "{}", preview = "",
+                    unknownFields = buildJsonObject {
+                        put("androidConversationFolders", buildJsonArray {
+                            add(buildJsonObject {
+                                put("id", androidFolderId)
+                                put("assistantId", assistantId)
+                                put("name", "Android duplicate")
+                                put("sortIndex", 0)
+                                put("createAt", 1)
+                            })
+                        })
+                    },
+                ),
+                nodes = emptyList(),
+            ),
+        )
+        val library = ConversationLibrary(listOf(conversation), conversationId, folders = listOf(existingFolder))
+
+        val recovered = library.withAndroidConversationFolders()
+
+        assertEquals(listOf(existingFolder), recovered.folders)
+        assertEquals(folderId, recovered.conversations.single().folderId)
+    }
+
     @Test
     fun exportPreservesRawFolderIdUnlessUserExplicitlyMovesConversationOut() {
         val conversation = ChatConversation(

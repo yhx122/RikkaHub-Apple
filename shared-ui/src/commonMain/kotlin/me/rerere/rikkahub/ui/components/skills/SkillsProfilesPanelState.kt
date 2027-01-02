@@ -24,13 +24,28 @@ internal fun skillToggleAccessibilityLabel(name: String, enabled: Boolean): Stri
 internal fun skillToggleAccessibilityState(enabled: Boolean): String =
     if (enabled) "已启用" else "已停用"
 
-/** Search the installed catalogue by the exact fields users see in each Skill card. */
-internal fun filterInstalledSkills(skills: List<IndexedSkill>, query: String): List<IndexedSkill> {
+internal enum class SkillEnablementFilter {
+    ALL,
+    ENABLED,
+    DISABLED,
+}
+
+/** Search the installed catalogue and optionally narrow it to enabled or disabled skills. */
+internal fun filterInstalledSkills(
+    skills: List<IndexedSkill>,
+    query: String,
+    enablement: SkillEnablementFilter = SkillEnablementFilter.ALL,
+): List<IndexedSkill> {
     val term = query.trim()
-    if (term.isEmpty()) return skills
     return skills.filter { skill ->
-        skill.metadata.name.contains(term, ignoreCase = true) ||
-            skill.metadata.description.contains(term, ignoreCase = true)
+        val matchesEnablement = when (enablement) {
+            SkillEnablementFilter.ALL -> true
+            SkillEnablementFilter.ENABLED -> skill.enabled
+            SkillEnablementFilter.DISABLED -> !skill.enabled
+        }
+        matchesEnablement && (term.isEmpty() ||
+            skill.metadata.name.contains(term, ignoreCase = true) ||
+            skill.metadata.description.contains(term, ignoreCase = true))
     }
 }
 

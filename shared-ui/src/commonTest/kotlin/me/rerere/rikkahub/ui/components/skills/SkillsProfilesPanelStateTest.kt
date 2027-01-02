@@ -61,6 +61,28 @@ class SkillsProfilesPanelStateTest {
     }
 
     @Test
+    fun installedSkillSearchCanFilterEnabledAndDisabledSkills() {
+        val skills = listOf(
+            IndexedSkill(SkillFrontmatter("web-research", "Find primary sources"), "", true),
+            IndexedSkill(SkillFrontmatter("translator", "Translate Finnish"), "", false),
+            IndexedSkill(SkillFrontmatter("summarizer", "Summarize a document"), "", true),
+        )
+
+        assertEquals(
+            listOf("web-research", "summarizer"),
+            filterInstalledSkills(skills, "", SkillEnablementFilter.ENABLED).map { it.metadata.name },
+        )
+        assertEquals(
+            listOf("translator"),
+            filterInstalledSkills(skills, "", SkillEnablementFilter.DISABLED).map { it.metadata.name },
+        )
+        assertEquals(
+            listOf("summarizer"),
+            filterInstalledSkills(skills, "sum", SkillEnablementFilter.ENABLED).map { it.metadata.name },
+        )
+    }
+
+    @Test
     fun bulkRemovalAttemptsEachUniqueSkillAndLeavesFailuresSelectedForRetry() = runTest {
         val calls = mutableListOf<String>()
         val outcome = removeSkillsInOrder(listOf("alpha", "beta", "alpha", "gamma")) { name ->
