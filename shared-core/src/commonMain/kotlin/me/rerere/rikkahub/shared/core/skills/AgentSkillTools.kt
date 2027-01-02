@@ -84,7 +84,9 @@ object AgentSkillTools {
             ) { arguments ->
                 val name = (arguments["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?: return@RegisteredFunctionTool skillError("invalid_arguments")
-                val skill = available.firstOrNull { it.metadata.name == name }
+                // The prompt publishes XML-escaped names. Accept the exact published form too,
+                // because models often copy that visible name into the tool arguments.
+                val skill = available.firstOrNull { it.metadata.name == name || it.metadata.name.escapeXml() == name }
                     ?: return@RegisteredFunctionTool skillError("skill_unavailable")
                 val pathElement = arguments["path"]
                 if (pathElement != null && pathElement !is JsonPrimitive) return@RegisteredFunctionTool skillError("invalid_arguments")

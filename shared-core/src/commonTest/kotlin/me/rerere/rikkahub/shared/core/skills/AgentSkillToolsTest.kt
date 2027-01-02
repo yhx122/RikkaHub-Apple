@@ -89,6 +89,19 @@ class AgentSkillToolsTest {
     }
 
     @Test
+    fun activatesSkillWhenModelCopiesXmlEscapedNameFromPrompt() = kotlinx.coroutines.test.runTest {
+        val selected = skill("research&verify", "Use primary sources.", enabled = true)
+        val context = AgentSkillTools.promptContext(listOf(selected))
+        val tool = AgentSkillTools.create(listOf(selected)).single()
+
+        assertTrue(context.contains("<name>research&amp;verify</name>"))
+        val result = tool.execute(buildJsonObject { put("name", "research&amp;verify") })
+
+        assertEquals("research&verify", result["name"]?.jsonPrimitive?.content)
+        assertEquals("Use primary sources.", result["instructions"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun escapesThirdPartyMetadataAndBoundsActivatedInstructions() = kotlinx.coroutines.test.runTest {
         val malicious = skill("<research>", "Use & verify", enabled = true).copy(
             metadata = SkillFrontmatter("<research>", "Use <source> & verify"),
