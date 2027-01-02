@@ -31,7 +31,7 @@ class WorkspaceFilesTest {
             override suspend fun writeText(relativePath: String, content: String) { written = relativePath to content }
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
-        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE), registry.definitions.map { it.name }.toSet())
+        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
         val listed = registry.execute(ChatPart.Tool("1", WorkspaceFileTools.LIST, "{\"path\":\"\"}"))
         assertTrue(listed is ToolExecutionResult.Success)
         assertTrue((listed as ToolExecutionResult.Success).outputJson.contains("\"truncated\":true"))
@@ -51,5 +51,59 @@ class WorkspaceFilesTest {
         val result = registry.execute(writePlan, approved = true)
         assertTrue(result is ToolExecutionResult.Success)
         assertEquals("notes.txt" to "saved", written)
+    }
+
+    @Test
+    fun searchFindsLiteralTextRecursivelyAndReturnsBoundedLineSnippets() = runTest {
+        val store = object : WorkspaceFileStore {
+            override suspend fun list(relativeDirectory: String) = when (relativeDirectory) {
+                "" -> listOf(WorkspaceFileEntry("docs", "docs", true, 0))
+                "docs" -> listOf(WorkspaceFileEntry("readme.md", "docs/readme.md", false, 80))
+                else -> emptyList()
+            }
+
+            override suspend fun readText(relativePath: String, maxChars: Int) =
+                "first line\nPineapple is here\nthird line"
+
+            override suspend fun writeText(relativePath: String, content: String) = Unit
+        }
+        val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
+        val result = registry.execute(
+            ChatPart.Tool("search", WorkspaceFileTools.SEARCH, """{"query":"PINEAPPLE"}"""),
+        ) as ToolExecutionResult.Success
+
+        assertTrue(result.outputJson.contains("docs/readme.md"))
+        assertTrue(result.outputJson.contains("\"line\":2"))
+        assertTrue(result.outputJson.contains("Pineapple is here"))
+        assertTrue(result.outputJson.contains("\"filesScanned\":1"))
+        assertTrue(result.outputJson.contains("\"truncated\":false"))
+    }
+
+    @Test
+    fun searchRejectsUnsafePathsAndBoundsTheNumberOfScannedFiles() = runTest {
+        var reads = 0
+        val store = object : WorkspaceFileStore {
+            override suspend fun list(relativeDirectory: String) = (0..WorkspaceFileTools.MAX_SEARCH_FILES).map {
+                WorkspaceFileEntry("f$it.txt", "f$it.txt", false, 8)
+            }
+
+            override suspend fun readText(relativePath: String, maxChars: Int): String {
+                reads++
+                return "no match"
+            }
+
+            override suspend fun writeText(relativePath: String, content: String) = Unit
+        }
+        val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
+        val invalid = registry.execute(
+            ChatPart.Tool("bad-path", WorkspaceFileTools.SEARCH, """{"path":"../escape","query":"x"}"""),
+        ) as ToolExecutionResult.Success
+        assertTrue(invalid.outputJson.contains("invalid_path"))
+
+        val bounded = registry.execute(
+            ChatPart.Tool("bounded", WorkspaceFileTools.SEARCH, """{"query":"missing"}"""),
+        ) as ToolExecutionResult.Success
+        assertEquals(WorkspaceFileTools.MAX_SEARCH_FILES, reads)
+        assertTrue(bounded.outputJson.contains("\"truncated\":true"))
     }
 }

@@ -26,9 +26,14 @@ object WorkspaceFileTools {
     const val LIST = "workspace_list_files"
     const val READ = "workspace_read_file"
     const val WRITE = "workspace_write_file"
+    const val SEARCH = "workspace_search_files"
     const val MAX_ENTRIES = 200
     const val MAX_READ_CHARS = 32 * 1024
     const val MAX_WRITE_CHARS = 32 * 1024
+    const val MAX_SEARCH_FILES = 100
+    private const val MAX_SEARCH_DIRECTORIES = 100
+    private const val MAX_SEARCH_MATCHES = 50
+    private const val MAX_SEARCH_SNIPPET_CHARS = 240
 
     /** Paths are deliberately canonical relative paths: no roots, dot segments, or platform separators. */
     fun isSafeRelativePath(path: String): Boolean = path.isEmpty() ||
@@ -51,6 +56,15 @@ object WorkspaceFileTools {
                 put("content", buildJsonObject { put("type", "string"); put("description", "UTF-8 file contents, at most $MAX_WRITE_CHARS characters.") })
             })
             put("required", buildJsonArray { add(JsonPrimitive("path")); add(JsonPrimitive("content")) })
+            put("additionalProperties", false)
+        })
+        val searchSchema = json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject {
+                put("path", buildJsonObject { put("type", "string"); put("description", "Optional relative directory to search; empty string means workspace root.") })
+                put("query", buildJsonObject { put("type", "string"); put("description", "Literal text to find in UTF-8 text files, up to 256 characters.") })
+            })
+            put("required", buildJsonArray { add(JsonPrimitive("query")) })
             put("additionalProperties", false)
         })
         return listOf(
@@ -76,12 +90,74 @@ object WorkspaceFileTools {
                 store.writeText(relative, content)
                 buildJsonObject { put("path", relative); put("written", true) }
             },
+            RegisteredFunctionTool(OpenAiToolDefinition(SEARCH, "Find literal text in a bounded number of UTF-8 workspace files and return short matching lines.", searchSchema)) { args ->
+                val start = (args["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+                if (!isSafeRelativePath(start)) return@RegisteredFunctionTool error("invalid_path")
+                val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?.takeIf { it.isNotBlank() && it.length <= 256 }
+                    ?: return@RegisteredFunctionTool error("invalid_query")
+
+                val pendingDirectories = mutableListOf(start)
+                val visitedDirectories = mutableSetOf<String>()
+                val matches = mutableListOf<WorkspaceSearchMatch>()
+                var filesScanned = 0
+                var truncated = false
+                while (pendingDirectories.isNotEmpty() && matches.size < MAX_SEARCH_MATCHES) {
+                    val directory = pendingDirectories.removeAt(0)
+                    if (!visitedDirectories.add(directory)) continue
+                    if (visitedDirectories.size > MAX_SEARCH_DIRECTORIES) {
+                        truncated = true
+                        break
+                    }
+                    val entries = store.list(directory)
+                    if (entries.size > MAX_ENTRIES) truncated = true
+                    entries.take(MAX_ENTRIES).forEach { entry ->
+                        if (entry.directory) {
+                            if (visitedDirectories.size + pendingDirectories.size < MAX_SEARCH_DIRECTORIES) {
+                                pendingDirectories += entry.path
+                            } else {
+                                truncated = true
+                            }
+                        } else if (filesScanned < MAX_SEARCH_FILES) {
+                            filesScanned++
+                            val content = store.readText(entry.path, MAX_READ_CHARS)
+                            content.lineSequence().forEachIndexed { lineIndex, line ->
+                                if (line.contains(query, ignoreCase = true) && matches.size < MAX_SEARCH_MATCHES) {
+                                    matches += WorkspaceSearchMatch(entry.path, lineIndex + 1, line.searchSnippet(query))
+                                }
+                            }
+                            if (content.length > MAX_READ_CHARS) truncated = true
+                        } else {
+                            truncated = true
+                        }
+                    }
+                    if (matches.size >= MAX_SEARCH_MATCHES) truncated = true
+                    if (filesScanned >= MAX_SEARCH_FILES && pendingDirectories.isNotEmpty()) truncated = true
+                }
+                buildJsonObject {
+                    put("matches", json.encodeToJsonElement(WorkspaceSearchMatchSerializer, matches))
+                    put("filesScanned", filesScanned)
+                    put("truncated", truncated)
+                }
+            },
         )
     }
 
     private fun error(code: String) = buildJsonObject { put("error", code) }
+
+    private fun String.searchSnippet(query: String): String {
+        if (length <= MAX_SEARCH_SNIPPET_CHARS) return this
+        val matchStart = indexOf(query, ignoreCase = true).coerceAtLeast(0)
+        val start = (matchStart - MAX_SEARCH_SNIPPET_CHARS / 3).coerceAtLeast(0)
+        val end = (start + MAX_SEARCH_SNIPPET_CHARS).coerceAtMost(length)
+        return (if (start > 0) "…" else "") + substring(start, end) + if (end < length) "…" else ""
+    }
 }
 
 @kotlinx.serialization.Serializable
 private data class EntryDto(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
 private val EntrySerializer = kotlinx.serialization.builtins.ListSerializer(EntryDto.serializer())
+
+@kotlinx.serialization.Serializable
+private data class WorkspaceSearchMatch(val path: String, val line: Int, val snippet: String)
+private val WorkspaceSearchMatchSerializer = kotlinx.serialization.builtins.ListSerializer(WorkspaceSearchMatch.serializer())
