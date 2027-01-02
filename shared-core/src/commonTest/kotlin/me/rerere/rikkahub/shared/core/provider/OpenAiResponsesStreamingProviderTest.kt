@@ -168,6 +168,30 @@ class OpenAiResponsesStreamingProviderTest {
     }
 
     @Test
+    fun responsesInputPreservesMcpRasterDataUriMimeAndPayload() {
+        val client = HttpClient(MockEngine { error("No request expected") })
+        try {
+            val compatible = OpenAiCompatibleStreamingProvider(client)
+            val responses = OpenAiResponsesStreamingProvider(client)
+            val base = compatible.encodeRequestBody(OpenAiCompatibleRequest(
+                baseUrl = "https://api.example.test/v1",
+                apiKey = null,
+                model = "gpt-test",
+                messages = listOf(ChatMessage(
+                    role = ChatRole.USER,
+                    parts = listOf(ChatPart.Image("data:image/webp;base64,UklGRg==")),
+                    createdAtEpochMillis = 1,
+                )),
+            ))
+
+            val input = responses.encodeRequestBody(base)["input"]!!.jsonArray
+            val image = input.single().jsonObject["content"]!!.jsonArray.single().jsonObject
+            assertEquals("input_image", image["type"]!!.jsonPrimitive.content)
+            assertEquals("data:image/webp;base64,UklGRg==", image["image_url"]!!.jsonPrimitive.content)
+        } finally { client.close() }
+    }
+
+    @Test
     fun convertsMultipleParallelToolCallsAndTheirResultsInMatchingOrder() {
         val client = HttpClient(MockEngine { error("No request expected") })
         try {

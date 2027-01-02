@@ -5,6 +5,7 @@ import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
 import me.rerere.rikkahub.shared.core.tools.McpAuthorizationChallengeHints
 import me.rerere.rikkahub.shared.core.security.CredentialVault
+import me.rerere.rikkahub.shared.core.chat.ChatPart
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -25,16 +26,34 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
-    fun rejectsPromptResultsWithNonTextBlocksInsteadOfSilentlyDroppingThem() {
-        val imageOnly = McpRemotePromptResult(messages = listOf(
-            Json.parseToJsonElement("""{"role":"user","content":[{"type":"image","data":"ignored"}]}""").jsonObject,
-        ))
-        val mixed = McpRemotePromptResult(messages = listOf(
-            Json.parseToJsonElement("""{"role":"user","content":[{"type":"text","text":"Look at this"},{"type":"embeddedResource","resource":{"uri":"file:///image.png","mimeType":"image/png","blob":"AA=="}}]}""").jsonObject,
+    fun promptDraftPreservesImagesAndEmbeddedResourceText() {
+        val result = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"text","text":"Compare these"},{"type":"image","mimeType":"image/png","data":"AA=="},{"type":"resource","resource":{"uri":"file:///guide.md","mimeType":"text/markdown","text":"Use the setup guide"}},{"type":"embeddedResource","resource":{"uri":"file:///diagram.png","mimeType":"image/webp","blob":"AQID"}}]}""").jsonObject,
         ))
 
-        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(imageOnly) }
-        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(mixed) }
+        val content = mcpPromptDraftContent(result)
+        assertEquals("[user]\nCompare these\n[MCP resource: file:///guide.md]\nUse the setup guide", content?.text)
+        assertEquals(
+            listOf(
+                ChatPart.Image("data:image/png;base64,AA==", "image/png"),
+                ChatPart.Image("data:image/webp;base64,AQID", "image/webp"),
+            ),
+            content?.imageParts,
+        )
+        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(result) }
+    }
+
+    @Test
+    fun rejectsUnsupportedBinaryPromptContentAndImagesOver24MiB() {
+        val documentBlob = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"resource","resource":{"uri":"file:///data.bin","mimeType":"application/octet-stream","blob":"AA=="}}]}""").jsonObject,
+        ))
+        val oversizedImage = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"image","mimeType":"image/png","data":"${"A".repeat(24 * 1024 * 1024 + 4)}"}]}""").jsonObject,
+        ))
+
+        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftContent(documentBlob) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftContent(oversizedImage) }
     }
 
     @Test

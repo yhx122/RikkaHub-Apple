@@ -41,13 +41,13 @@ internal fun McpPromptPickerDialog(
     server: AndroidMcpServerConfigRecord,
     onListPrompts: suspend (AndroidMcpServerConfigRecord) -> List<McpRemotePrompt>,
     onGetPrompt: suspend (AndroidMcpServerConfigRecord, String, JsonObject) -> McpRemotePromptResult,
-    onUseDraft: (String) -> Unit,
+    onUseDraft: (McpPromptDraftContent) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var prompts by remember(server.id) { mutableStateOf<List<McpRemotePrompt>?>(null) }
     var selected by remember(server.id) { mutableStateOf<McpRemotePrompt?>(null) }
     var arguments by remember(server.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var draft by remember(server.id) { mutableStateOf<String?>(null) }
+    var draft by remember(server.id) { mutableStateOf<McpPromptDraftContent?>(null) }
     var error by remember(server.id) { mutableStateOf<String?>(null) }
     var loading by remember(server.id) { mutableStateOf(false) }
     var reloadAttempt by remember(server.id) { mutableStateOf(0) }
@@ -77,7 +77,10 @@ internal fun McpPromptPickerDialog(
     val missingRequiredArgument = selected?.arguments.orEmpty().firstOrNull { argument ->
         argument.required && arguments[argument.name].isNullOrBlank()
     }
-    val insertableDraft = mcpPromptInsertionText(draft)
+    val insertableDraft = draft?.let { content ->
+        val safeText = mcpPromptInsertionText(content.text)
+        if (safeText != null || content.imageParts.isNotEmpty()) content.copy(text = safeText.orEmpty()) else null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -144,12 +147,12 @@ internal fun McpPromptPickerDialog(
                                     val result = onGetPrompt(server, prompt.name, requestArguments)
                                     if (isCurrentMcpPromptPreviewRequest(request, selected?.name, arguments, previewRequestRevision)) {
                                         draft = try {
-                                            mcpPromptDraftText(result)
+                                            mcpPromptDraftContent(result)
                                         } catch (failure: IllegalArgumentException) {
                                             error = failure.message ?: "Prompt 内容超出可插入范围。"
                                             null
                                         }
-                                        if (draft == null && error == null) error = "Prompt 没有可插入的文本内容。"
+                                        if (draft == null && error == null) error = "Prompt 没有可插入的内容。"
                                     }
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
@@ -172,7 +175,10 @@ internal fun McpPromptPickerDialog(
                 draft?.let { preview ->
                     Text("预览", style = MaterialTheme.typography.titleSmall)
                     Card(Modifier.fillMaxWidth()) {
-                        Text(preview, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (preview.text.isNotBlank()) Text(preview.text, style = MaterialTheme.typography.bodySmall)
+                        if (preview.imageParts.isNotEmpty()) Text("包含 ${preview.imageParts.size} 张图片，将作为聊天附件发送。", style = MaterialTheme.typography.bodySmall)
+                    }
                     }
                 }
             }

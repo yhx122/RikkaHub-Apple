@@ -560,6 +560,7 @@ fun RikkaHubAppleRoot(
     }
     var skillsOpen by remember { mutableStateOf(false) }
     var skillsCatalogRevision by remember { mutableStateOf(0) }
+    var pendingMcpPromptImages by remember(library.activeId) { mutableStateOf<List<ChatPart.Image>>(emptyList()) }
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val latestAssistantCatalog = rememberUpdatedState(assistantCatalog)
@@ -1171,7 +1172,10 @@ fun RikkaHubAppleRoot(
                             onGetPrompt = { server, promptName, arguments ->
                                 mcpBoundary.getPrompt(server.id, promptName, arguments)
                             },
-                            onPromptSelected = { draft -> updateDraft(library.activeId, draft) },
+                            onPromptSelected = { prompt ->
+                                updateDraft(library.activeId, prompt.text)
+                                pendingMcpPromptImages = pendingMcpPromptImages + prompt.imageParts
+                            },
                             onListResources = { server -> mcpBoundary.listResources(server.id) },
                             onListResourceTemplates = { server -> mcpBoundary.listResourceTemplates(server.id) },
                             onReadResource = { server, uri -> mcpBoundary.readResource(server.id, uri) },
@@ -1418,7 +1422,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed, mcpToolDiscoveryWarning = mcpToolDiscoveryWarning)
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed, mcpToolDiscoveryWarning = mcpToolDiscoveryWarning, pendingMcpPromptImages = pendingMcpPromptImages, onPendingMcpPromptImagesChange = { pendingMcpPromptImages = it })
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -1434,7 +1438,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed, mcpToolDiscoveryWarning = mcpToolDiscoveryWarning)
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed, mcpToolDiscoveryWarning = mcpToolDiscoveryWarning, pendingMcpPromptImages = pendingMcpPromptImages, onPendingMcpPromptImagesChange = { pendingMcpPromptImages = it })
                     }
                 }
             }
@@ -2985,6 +2989,8 @@ private fun ChatPanel(
     onRecoverLegacyPrimary: () -> Unit,
     conversationRecoveryFailed: Boolean,
     mcpToolDiscoveryWarning: String?,
+    pendingMcpPromptImages: List<ChatPart.Image>,
+    onPendingMcpPromptImagesChange: (List<ChatPart.Image>) -> Unit,
 ) {
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
@@ -3149,6 +3155,33 @@ private fun ChatPanel(
                 }
             }
         }
+        if (pendingMcpPromptImages.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                pendingMcpPromptImages.forEachIndexed { index, image ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ChatImagePreview(
+                            uri = image.uri,
+                            contentDescription = "MCP Prompt 图片附件 ${index + 1}",
+                            modifier = Modifier.weight(1f).heightIn(max = 140.dp),
+                        )
+                        TextButton(
+                            modifier = Modifier.semantics {
+                                contentDescription = "移除 MCP Prompt 图片附件 ${index + 1}"
+                            },
+                            onClick = {
+                                onPendingMcpPromptImagesChange(
+                                    pendingMcpPromptImages.toMutableList().also { it.removeAt(index) },
+                                )
+                            },
+                        ) { Text("移除") }
+                    }
+                }
+            }
+        }
         attachmentPickerError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         val agentModeEnabled = snapshot.conversation.config?.agentModeEnabled == true
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -3167,12 +3200,13 @@ private fun ChatPanel(
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val canSend = !snapshot.isGenerating && !conversationLoadFailed && profile != null &&
-                (draft.isNotBlank() || pendingAttachments.isNotEmpty())
+                (draft.isNotBlank() || pendingAttachments.isNotEmpty() || pendingMcpPromptImages.isNotEmpty())
             val sendDraft = {
-                val parts = buildUserMessageParts(draft, pendingAttachments)
+                val parts = buildUserMessageParts(draft, pendingAttachments) + pendingMcpPromptImages
                 if (session.send(parts) != null) {
                     onDraftChange(chatId, "")
                     pendingAttachments = emptyList()
+                    onPendingMcpPromptImagesChange(emptyList())
                 }
             }
             OutlinedTextField(

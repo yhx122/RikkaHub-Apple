@@ -14,7 +14,8 @@ class ChatImagePreviewTest {
         assertEquals(false, isSupportedChatImageUri("file:///private/photo.png?token=x"))
         assertEquals(false, isSupportedChatImageUri("file:///private/photo.png#preview"))
         assertEquals(false, isSupportedChatImageUri("content://media/photo"))
-        assertEquals(false, isSupportedChatImageUri("data:image/png;base64,AAAA"))
+        assertEquals(true, isSupportedChatImageUri("data:image/png;base64,AAAA"))
+        assertEquals(false, isSupportedChatImageUri("data:image/svg+xml;base64,PHN2Zz4="))
         assertEquals(false, isSupportedChatImageUri("javascript:alert(1)"))
         assertEquals(false, isSupportedChatImageUri("/private/photo.png"))
     }

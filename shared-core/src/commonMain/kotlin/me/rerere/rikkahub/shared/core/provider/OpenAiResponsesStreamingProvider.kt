@@ -80,7 +80,12 @@ class OpenAiResponsesStreamingProvider(
                         put("output", message["content"] ?: JsonPrimitive(""))
                     })
                 } else {
-                    val contentIsEmpty = message["content"]?.jsonPrimitive?.contentOrNull.isNullOrBlank()
+                    val contentIsEmpty = when (val content = message["content"]) {
+                        null -> true
+                        is JsonPrimitive -> content.contentOrNull.isNullOrBlank()
+                        is kotlinx.serialization.json.JsonArray -> content.isEmpty()
+                        else -> false
+                    }
                     val hasToolCalls = message["tool_calls"]?.let { runCatching { it.jsonArray.isNotEmpty() }.getOrDefault(false) } == true
                     if (!(role == "assistant" && contentIsEmpty && hasToolCalls)) {
                         addResponsesMessage(this, message, role)

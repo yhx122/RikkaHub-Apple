@@ -140,6 +140,37 @@ data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"outpu
     }
 
     @Test
+    fun nativeProtocolsPreserveMcpRasterDataUriMimeAndPayload() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as TextContent).text
+            val sse = if (request.url.encodedPath.contains("models/")) {
+                "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n"
+            } else {
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n"
+            }
+            respond(ByteReadChannel(sse.encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        val dataUri = "data:image/webp;base64,UklGRg=="
+        val message = ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Image(dataUri)), createdAtEpochMillis = 1)
+        try {
+            for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
+                NativeChatTransport(client, Vault, profile(protocol, "https://native.test"))
+                    .stream(conversation(), listOf(message)).toList()
+            }
+            val anthropic = Json.parseToJsonElement(bodies[0]).jsonObject["messages"]!!.jsonArray.single()
+                .jsonObject["content"]!!.jsonArray.single().jsonObject["source"]!!.jsonObject
+            assertEquals("image/webp", anthropic["media_type"]!!.jsonPrimitive.content)
+            assertEquals("UklGRg==", anthropic["data"]!!.jsonPrimitive.content)
+
+            val gemini = Json.parseToJsonElement(bodies[1]).jsonObject["contents"]!!.jsonArray.single()
+                .jsonObject["parts"]!!.jsonArray.single().jsonObject["inlineData"]!!.jsonObject
+            assertEquals("image/webp", gemini["mimeType"]!!.jsonPrimitive.content)
+            assertEquals("UklGRg==", gemini["data"]!!.jsonPrimitive.content)
+        } finally { client.close() }
+    }
+
+    @Test
     fun nativeProtocolsEncodeValidatedLocalTextDocumentsAsText() = runTest {
         val bodies = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->

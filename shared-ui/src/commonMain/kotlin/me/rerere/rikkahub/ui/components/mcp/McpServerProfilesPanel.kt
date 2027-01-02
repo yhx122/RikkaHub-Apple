@@ -65,7 +65,7 @@ fun McpServerProfilesPanel(
     onTestConnection: suspend (AndroidMcpServerConfigRecord) -> McpProfileConnectionTestResult,
     onListPrompts: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemotePrompt>)? = null,
     onGetPrompt: (suspend (AndroidMcpServerConfigRecord, String, JsonObject) -> McpRemotePromptResult)? = null,
-    onPromptSelected: ((String) -> Unit)? = null,
+    onPromptSelected: ((McpPromptDraftContent) -> Unit)? = null,
     onListResources: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResource>)? = null,
     onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: (suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>)? = null,

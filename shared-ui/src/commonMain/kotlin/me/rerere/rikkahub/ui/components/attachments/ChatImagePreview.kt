@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import me.rerere.rikkahub.shared.core.attachments.decodeChatImageDataUri
 import me.rerere.rikkahub.shared.core.attachments.isSupportedChatImageUri
 
 /** Displays a local app-private image or an HTTP(S) image with real decode and failure states. */
@@ -58,13 +59,16 @@ fun ChatImagePreview(
     var retryAttempt by remember(uri) { mutableIntStateOf(0) }
     var fullScreen by remember(uri) { mutableStateOf(false) }
     val imageName = chatImageAccessibilityName(contentDescription)
-    if (!isSupportedChatImageUri(uri)) {
+    val decodedData = remember(uri) { decodeChatImageDataUri(uri) }
+    val imageModel: Any = decodedData?.bytes ?: uri
+    val supported = if (uri.startsWith("data:", ignoreCase = true)) decodedData != null else isSupportedChatImageUri(uri)
+    if (!supported) {
         ImagePreviewFailure(modifier, "不支持的图片地址", imageName)
         return
     }
     key(retryAttempt) {
         SubcomposeAsyncImage(
-            model = uri,
+            model = imageModel,
             contentDescription = imageName,
             modifier = modifier
                 .fillMaxWidth()
@@ -100,6 +104,7 @@ fun ChatImagePreview(
     if (fullScreen) {
         FullScreenChatImagePreview(
             uri = uri,
+            imageModel = imageModel,
             contentDescription = imageName,
             retryAttempt = retryAttempt,
             onRetry = { retryAttempt++ },
@@ -111,6 +116,7 @@ fun ChatImagePreview(
 @Composable
 private fun FullScreenChatImagePreview(
     uri: String,
+    imageModel: Any,
     contentDescription: String,
     retryAttempt: Int,
     onRetry: () -> Unit,
@@ -133,7 +139,7 @@ private fun FullScreenChatImagePreview(
                 }
                 key(retryAttempt) {
                     SubcomposeAsyncImage(
-                        model = uri,
+                        model = imageModel,
                         contentDescription = contentDescription,
                         modifier = Modifier.fillMaxSize()
                             .pointerInput(uri) {
