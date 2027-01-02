@@ -147,6 +147,28 @@ class McpFunctionToolAdapterTest {
     }
 
     @Test
+    fun structuredContentAndErrorFlagArePreservedForProviderToolResult() = runTest {
+        val registry = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject) = McpRemoteToolResult(
+                    content = emptyList(),
+                    isError = true,
+                    structuredContent = Json.parseToJsonElement("""{"code":"not_found","retryable":false}""").jsonObject,
+                )
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        ).createRegistry(listOf("server-a"))
+
+        val result = registry.execute(registry.prepare(ChatPart.Tool("structured-call", "mcp_0", "{}")), approved = true)
+            as ToolExecutionResult.Success
+        val payload = Json.parseToJsonElement(result.outputJson).jsonObject
+        assertEquals("true", payload.getValue("isError").jsonPrimitive.content)
+        assertEquals("not_found", payload.getValue("structuredContent").jsonObject.getValue("code").jsonPrimitive.content)
+        assertEquals("false", payload.getValue("structuredContent").jsonObject.getValue("retryable").jsonPrimitive.content)
+    }
+
+    @Test
     fun skipsMalformedRemoteToolsAndKeepsValidToolsAvailable() = runTest {
         val adapter = McpFunctionToolAdapter(
             session = object : McpSessionBoundary {

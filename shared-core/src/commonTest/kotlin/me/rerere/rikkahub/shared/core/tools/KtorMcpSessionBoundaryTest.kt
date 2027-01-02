@@ -678,7 +678,7 @@ class KtorMcpSessionBoundaryTest {
                 body.contains("\"method\":\"initialize\"") -> """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}"""
                 body.contains("notifications/initialized") -> ""
                 body.contains("tools/list") -> """{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","description":"Search","inputSchema":{"type":"object","properties":{"query":{"type":"string"}}}}]}}"""
-                else -> """{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"found"}]}}"""
+                else -> """{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"found"}],"structuredContent":{"count":1},"isError":true}}"""
             }
             respond(response, headers = headersOf(
                 HttpHeaders.ContentType to listOf("application/json"),
@@ -693,6 +693,8 @@ class KtorMcpSessionBoundaryTest {
         assertEquals("search", listed.single().name)
         assertTrue(listed.single().inputSchemaJson.contains("query"))
         assertEquals("found", result.content.single()["text"]?.jsonPrimitive?.content)
+        assertEquals("1", result.structuredContent?.get("count")?.jsonPrimitive?.content)
+        assertTrue(result.isError)
         assertEquals(4, requests.size)
         assertTrue(requests[0].contains("initialize"))
         assertTrue(requests[1].contains("notifications/initialized"))

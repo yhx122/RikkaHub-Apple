@@ -28,6 +28,14 @@ class AttachmentMimePolicyTest {
         assertNull(videoMimeTypeFromIsoBmffHeader("not ftyp".encodeToByteArray()))
     }
 
+    @Test
+    fun videoFallbackMimeTypesIdentifySupportedContainerExtensions() {
+        assertEquals("video/mp4", attachmentFallbackMimeType("clip.m4v"))
+        assertEquals("video/webm", attachmentFallbackMimeType("clip.webm"))
+        assertEquals("video/x-matroska", attachmentFallbackMimeType("clip.mkv"))
+        assertEquals("video/x-msvideo", attachmentFallbackMimeType("clip.avi"))
+    }
+
     private fun ftypHeader(brand: String): ByteArray = ByteArray(32).also { bytes ->
         "ftyp".encodeToByteArray().copyInto(bytes, destinationOffset = 4)
         brand.encodeToByteArray().copyInto(bytes, destinationOffset = 8)

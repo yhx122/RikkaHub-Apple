@@ -53,6 +53,11 @@ fun attachmentFallbackMimeType(fileName: String): String = when (fileName.substr
     "mp3" -> "audio/mpeg"
     "wav" -> "audio/wav"
     "mp4" -> "video/mp4"
+    "m4v" -> "video/mp4"
     "mov" -> "video/quicktime"
+    "webm" -> "video/webm"
+    "mkv" -> "video/x-matroska"
+    "avi" -> "video/x-msvideo"
+    "mpg", "mpeg" -> "video/mpeg"
     else -> "application/octet-stream"
 }

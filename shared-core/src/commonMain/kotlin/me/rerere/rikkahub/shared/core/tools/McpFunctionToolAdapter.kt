@@ -26,6 +26,7 @@ data class McpRemoteTool(
 data class McpRemoteToolResult(
     val content: List<JsonObject>,
     val isError: Boolean = false,
+    val structuredContent: JsonObject? = null,
 )
 
 /** Platform boundary for an authenticated, stateful MCP session. */
@@ -97,6 +98,7 @@ class McpFunctionToolAdapter(
                     buildJsonObject {
                         put("isError", result.isError)
                         put("content", buildJsonArray { result.content.forEach { add(it) } })
+                        result.structuredContent?.let { put("structuredContent", it) }
                     }
                 }
             }
