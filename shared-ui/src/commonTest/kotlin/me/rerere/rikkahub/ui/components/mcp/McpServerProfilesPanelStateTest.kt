@@ -12,28 +12,38 @@ import kotlin.test.assertEquals
 
 class McpServerProfilesPanelStateTest {
     @Test
-    fun convertsPromptTextBlocksIntoOrderedChatDraftAndSkipsNonTextBlocks() {
+    fun convertsTextOnlyPromptMessagesIntoOrderedChatDraft() {
         val result = McpRemotePromptResult(messages = listOf(
-            Json.parseToJsonElement("""{"role":"user","content":[{"type":"text","text":"Summarize this"},{"type":"image","data":"ignored"}]}""").jsonObject,
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"text","text":"Summarize this"},{"type":"text","text":"Keep the image context"}]}""").jsonObject,
             Json.parseToJsonElement("""{"role":"assistant","content":"Include the key points."}""").jsonObject,
         ))
 
         assertEquals(
-            "[user]\nSummarize this\n\n[assistant]\nInclude the key points.",
+            "[user]\nSummarize this\nKeep the image context\n\n[assistant]\nInclude the key points.",
             mcpPromptDraftText(result),
         )
     }
 
     @Test
-    fun rejectsPromptResultsWithoutTextAndBoundsInsertedDraftSize() {
+    fun rejectsPromptResultsWithNonTextBlocksInsteadOfSilentlyDroppingThem() {
         val imageOnly = McpRemotePromptResult(messages = listOf(
             Json.parseToJsonElement("""{"role":"user","content":[{"type":"image","data":"ignored"}]}""").jsonObject,
         ))
+        val mixed = McpRemotePromptResult(messages = listOf(
+            Json.parseToJsonElement("""{"role":"user","content":[{"type":"text","text":"Look at this"},{"type":"embeddedResource","resource":{"uri":"file:///image.png","mimeType":"image/png","blob":"AA=="}}]}""").jsonObject,
+        ))
+
+        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(imageOnly) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(mixed) }
+    }
+
+    @Test
+    fun rejectsPromptResultsWithoutTextAndBoundsInsertedDraftSize() {
         val longText = McpRemotePromptResult(messages = listOf(
             Json.parseToJsonElement("""{"role":"user","content":"abcdef"}""").jsonObject,
         ))
 
-        assertEquals(null, mcpPromptDraftText(imageOnly))
+        assertEquals(null, mcpPromptDraftText(McpRemotePromptResult(messages = emptyList())))
         kotlin.test.assertFailsWith<IllegalArgumentException> { mcpPromptDraftText(longText, maxCharacters = 5) }
     }
 

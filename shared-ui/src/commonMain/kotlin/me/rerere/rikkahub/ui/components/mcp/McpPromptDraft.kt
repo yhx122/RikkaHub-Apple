@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
 
-/** Converts the text parts of an MCP prompt result into a draft while keeping message order. */
+/** Converts text-only MCP prompt results into a draft while keeping message order. */
 fun mcpPromptDraftText(result: McpRemotePromptResult, maxCharacters: Int = 64_000): String? {
     require(maxCharacters > 0)
     val draft = buildString {
@@ -33,10 +33,14 @@ private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimi
 
 private fun JsonObject.textContent(): String? = when (val content = this["content"]) {
     is JsonPrimitive -> content.contentOrNull
-    is JsonArray -> content.mapNotNull { block ->
-        val objectBlock = block as? JsonObject ?: return@mapNotNull null
-        if (objectBlock.string("type") != "text") return@mapNotNull null
+    is JsonArray -> content.map { block ->
+        val objectBlock = block as? JsonObject
+            ?: throw IllegalArgumentException("MCP prompt contains a content block that cannot be inserted into chat.")
+        require(objectBlock.string("type") == "text") {
+            "MCP prompt contains non-text content that cannot be inserted into chat."
+        }
         objectBlock.string("text")
+            ?: throw IllegalArgumentException("MCP prompt contains a text block without text content.")
     }.joinToString("\n").takeIf(String::isNotBlank)
     else -> null
 }

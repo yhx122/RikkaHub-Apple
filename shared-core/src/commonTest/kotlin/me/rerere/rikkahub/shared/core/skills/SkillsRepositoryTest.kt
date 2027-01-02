@@ -247,6 +247,26 @@ class SkillsRepositoryTest {
     }
 
     @Test
+    fun failedCatalogRefreshInvalidatesCachedSkillsBeforeLaterMutation() = runTest {
+        val store = MemoryStore()
+        val repo = SkillsRepository(store)
+        assertIs<SkillRepositoryResult.Success>(repo.install(skill("research")))
+
+        val corruptedSnapshot = listOf(StoredSkill("not a skill"))
+        store.documents = corruptedSnapshot
+        assertEquals(
+            SkillRepositoryResult.Reason.INVALID_SKILL,
+            assertIs<SkillRepositoryResult.Failure>(repo.load()).reason,
+        )
+
+        assertEquals(
+            SkillRepositoryResult.Reason.PERSISTENCE_FAILED,
+            assertIs<SkillRepositoryResult.Failure>(repo.setEnabled("research", true)).reason,
+        )
+        assertEquals(corruptedSnapshot, store.documents)
+    }
+
+    @Test
     fun invalidOrDuplicatePersistedCatalogIsRejectedAsAWhole() = runTest {
         val invalidStore = MemoryStore().apply { documents = listOf(StoredSkill("not a skill")) }
         assertEquals(

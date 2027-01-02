@@ -50,11 +50,13 @@ class SkillsRepository(private val store: SkillStore) {
         val loaded = try {
             store.read()
         } catch (_: Exception) {
+            invalidateSnapshot()
             return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
         }
         if (loaded.any { it.validMetadata() == null || it.validPackage() == null } ||
             loaded.mapNotNull { it.validMetadata()?.name }.distinct().size != loaded.size
         ) {
+            invalidateSnapshot()
             return@withLock SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
         }
         documents = loaded.toList()
@@ -147,6 +149,11 @@ class SkillsRepository(private val store: SkillStore) {
         documents = loaded.toList()
         initialized = true
         return true
+    }
+
+    private fun invalidateSnapshot() {
+        documents = emptyList()
+        initialized = false
     }
 
     private suspend fun persist(next: List<StoredSkill>): SkillRepositoryResult {
