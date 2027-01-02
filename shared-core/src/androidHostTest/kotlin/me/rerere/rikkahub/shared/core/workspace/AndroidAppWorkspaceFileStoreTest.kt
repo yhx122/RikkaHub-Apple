@@ -23,6 +23,8 @@ class AndroidAppWorkspaceFileStoreTest {
             assertEquals("readme.txt", entry.name)
             assertEquals("notes/readme.txt", entry.path)
             assertFalse(entry.directory)
+            store.writeText("notes/readme.txt", "updated")
+            assertEquals("updated", store.readText("notes/readme.txt"))
         } finally {
             appFiles.deleteRecursively()
         }

@@ -2,20 +2,27 @@ package me.rerere.rikkahub.shared.core.workspace
 
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.usePinned
 import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSData
 import platform.Foundation.NSFileHandle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSFileType
 import platform.Foundation.NSFileTypeDirectory
 import platform.Foundation.NSFileTypeSymbolicLink
+import platform.Foundation.NSUUID
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
+import platform.posix.rename
 
-/** Read-only workspace in this app's Application Support directory. */
+/** App-private workspace in Application Support. */
 @OptIn(ExperimentalForeignApi::class)
 class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
     private val fileManager = NSFileManager.defaultManager
@@ -67,6 +74,30 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
             ?: error("Could not read workspace file")
         val text = raw.decodeToString(throwOnInvalidSequence = false)
         return text.take(maxChars + 1)
+    }
+
+    override suspend fun writeText(relativePath: String, content: String) {
+        require(content.length <= WorkspaceFileTools.MAX_WRITE_CHARS) { "Workspace content exceeds the size limit" }
+        val path = resolve(relativePath)
+        val parent = path.substringBeforeLast('/')
+        require(isDirectory(parent)) { "Workspace parent directory does not exist" }
+        val temporary = "$parent/.${path.substringAfterLast('/')}.${NSUUID().UUIDString}.tmp"
+        val bytes = content.encodeToByteArray()
+        val data = if (bytes.isEmpty()) {
+            NSData.dataWithBytes(bytes = null, length = 0u)
+        } else {
+            bytes.usePinned { pinned -> NSData.dataWithBytes(bytes = pinned.addressOf(0), length = bytes.size.toULong()) }
+        }
+        try {
+            check(fileManager.createFileAtPath(temporary, contents = data, attributes = null)) {
+                "Could not create temporary workspace file"
+            }
+            memScoped {
+                check(rename(temporary.cstr.ptr, path.cstr.ptr) == 0) { "Could not replace workspace file" }
+            }
+        } finally {
+            fileManager.removeItemAtPath(temporary, error = null)
+        }
     }
 
     private fun resolve(relativePath: String): String {

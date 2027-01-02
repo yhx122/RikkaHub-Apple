@@ -3,8 +3,11 @@ package me.rerere.rikkahub.shared.core.workspace
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
+import java.nio.file.AtomicMoveNotSupportedException
+import java.util.UUID
 
-/** Read-only workspace stored under the app's private files directory. */
+/** Workspace stored under the app's private files directory. */
 class AndroidAppWorkspaceFileStore(filesDir: File, workspaceId: String) : WorkspaceFileStore {
     private val appRoot = filesDir.canonicalFile
     private val workspaceContainer = File(appRoot, "Workspace")
@@ -54,6 +57,24 @@ class AndroidAppWorkspaceFileStore(filesDir: File, workspaceId: String) : Worksp
             output.toByteArray()
         }
         return String(bytes, Charsets.UTF_8).take(maxChars + 1)
+    }
+
+    override suspend fun writeText(relativePath: String, content: String) {
+        require(content.length <= WorkspaceFileTools.MAX_WRITE_CHARS) { "Workspace content exceeds the size limit" }
+        val target = resolve(relativePath)
+        val parent = target.parentFile ?: error("Workspace file has no parent directory")
+        require(parent.isDirectory) { "Workspace parent directory does not exist" }
+        val temporary = File(parent, ".${target.name}.${UUID.randomUUID()}.tmp")
+        try {
+            temporary.writeText(content, Charsets.UTF_8)
+            try {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            temporary.delete()
+        }
     }
 
     private fun resolve(relativePath: String): File {

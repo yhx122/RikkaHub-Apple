@@ -16,6 +16,8 @@ interface WorkspaceFileStore {
     suspend fun list(relativeDirectory: String): List<WorkspaceFileEntry>
     /** Implementations must stop reading after [maxChars] plus one character. */
     suspend fun readText(relativePath: String, maxChars: Int = WorkspaceFileTools.MAX_READ_CHARS): String
+/** Atomically replaces one UTF-8 workspace file and rejects symlinked paths. */
+    suspend fun writeText(relativePath: String, content: String)
 }
 
 data class WorkspaceFileEntry(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
@@ -23,8 +25,10 @@ data class WorkspaceFileEntry(val name: String, val path: String, val directory:
 object WorkspaceFileTools {
     const val LIST = "workspace_list_files"
     const val READ = "workspace_read_file"
+    const val WRITE = "workspace_write_file"
     const val MAX_ENTRIES = 200
     const val MAX_READ_CHARS = 32 * 1024
+    const val MAX_WRITE_CHARS = 32 * 1024
 
     /** Paths are deliberately canonical relative paths: no roots, dot segments, or platform separators. */
     fun isSafeRelativePath(path: String): Boolean = path.isEmpty() ||
@@ -40,6 +44,15 @@ object WorkspaceFileTools {
         })
         fun path(args: JsonObject): String? = (args["path"] as? JsonPrimitive)
             ?.takeIf { it.isString }?.content?.takeIf(::isSafeRelativePath)
+        val writeSchema = json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject {
+                put("path", buildJsonObject { put("type", "string"); put("description", "Relative file path.") })
+                put("content", buildJsonObject { put("type", "string"); put("description", "UTF-8 file contents, at most $MAX_WRITE_CHARS characters.") })
+            })
+            put("required", buildJsonArray { add(JsonPrimitive("path")); add(JsonPrimitive("content")) })
+            put("additionalProperties", false)
+        })
         return listOf(
             RegisteredFunctionTool(OpenAiToolDefinition(LIST, "List entries in the private app workspace directory.", schema("Relative directory; empty string means workspace root."))) { args ->
                 val relative = path(args) ?: return@RegisteredFunctionTool error("invalid_path")
@@ -51,6 +64,17 @@ object WorkspaceFileTools {
                 val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
                 val content = store.readText(relative, MAX_READ_CHARS)
                 buildJsonObject { put("path", relative); put("content", content.take(MAX_READ_CHARS)); put("truncated", content.length > MAX_READ_CHARS) }
+            },
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(WRITE, "Write a bounded UTF-8 text file in the private app workspace.", writeSchema),
+                requiresApproval = { true },
+            ) { args ->
+                val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
+                val content = (args["content"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?: return@RegisteredFunctionTool error("invalid_content")
+                if (content.length > MAX_WRITE_CHARS) return@RegisteredFunctionTool error("content_too_large")
+                store.writeText(relative, content)
+                buildJsonObject { put("path", relative); put("written", true) }
             },
         )
     }
