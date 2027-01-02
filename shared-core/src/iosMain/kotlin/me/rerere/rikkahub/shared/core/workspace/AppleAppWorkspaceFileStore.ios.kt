@@ -114,6 +114,15 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
         }
     }
 
+    override suspend fun createDirectory(relativePath: String) {
+        val path = resolve(relativePath)
+        val parent = path.substringBeforeLast('/')
+        require(isDirectory(parent)) { "Workspace parent directory does not exist" }
+        check(fileManager.createDirectoryAtPath(path, withIntermediateDirectories = false, attributes = null, error = null)) {
+            "Could not create workspace directory; the path may already exist"
+        }
+    }
+
     private fun resolve(relativePath: String): String {
         require(WorkspaceFileTools.isSafeRelativePath(relativePath)) { "Invalid workspace path" }
         var current = root

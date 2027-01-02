@@ -24,6 +24,7 @@ class WorkspaceFilesTest {
     fun registryExposesBoundedReadListAndApprovalGatedWrite() = runTest {
         var written: Pair<String, String>? = null
         val created = mutableListOf<String>()
+        val createdDirectories = mutableListOf<String>()
         val store = object : WorkspaceFileStore {
             override suspend fun list(relativeDirectory: String) = (0..WorkspaceFileTools.MAX_ENTRIES).map {
                 WorkspaceFileEntry("f$it", "f$it", false, 3)
@@ -31,9 +32,10 @@ class WorkspaceFilesTest {
             override suspend fun readText(relativePath: String, maxChars: Int) = "x".repeat(maxChars + 1)
             override suspend fun writeText(relativePath: String, content: String) { written = relativePath to content }
             override suspend fun createTextFile(relativePath: String) { created += relativePath }
+            override suspend fun createDirectory(relativePath: String) { createdDirectories += relativePath }
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
-        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.CREATE, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
+        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.CREATE, WorkspaceFileTools.CREATE_DIRECTORY, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
         val listed = registry.execute(ChatPart.Tool("1", WorkspaceFileTools.LIST, "{\"path\":\"\"}"))
         assertTrue(listed is ToolExecutionResult.Success)
         assertTrue((listed as ToolExecutionResult.Success).outputJson.contains("\"truncated\":true"))
@@ -59,6 +61,12 @@ class WorkspaceFilesTest {
         assertTrue(created.isEmpty())
         assertTrue(registry.execute(createPlan, approved = true) is ToolExecutionResult.Success)
         assertEquals(listOf("notes/new.md"), created)
+        val directoryPlan = registry.prepare(ChatPart.Tool("6", WorkspaceFileTools.CREATE_DIRECTORY, "{\"path\":\"notes/drafts\"}"))
+        assertTrue(directoryPlan is ToolExecutionPlan.RequiresApproval)
+        assertTrue(registry.execute(directoryPlan, approved = false) is ToolExecutionResult.Rejected)
+        assertTrue(createdDirectories.isEmpty())
+        assertTrue(registry.execute(directoryPlan, approved = true) is ToolExecutionResult.Success)
+        assertEquals(listOf("notes/drafts"), createdDirectories)
     }
 
     @Test
@@ -75,6 +83,7 @@ class WorkspaceFilesTest {
 
             override suspend fun writeText(relativePath: String, content: String) = Unit
             override suspend fun createTextFile(relativePath: String) = Unit
+            override suspend fun createDirectory(relativePath: String) = Unit
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
         val result = registry.execute(
@@ -103,6 +112,7 @@ class WorkspaceFilesTest {
 
             override suspend fun writeText(relativePath: String, content: String) = Unit
             override suspend fun createTextFile(relativePath: String) = Unit
+            override suspend fun createDirectory(relativePath: String) = Unit
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
         val invalid = registry.execute(

@@ -20,6 +20,8 @@ interface WorkspaceFileStore {
     suspend fun writeText(relativePath: String, content: String)
     /** Creates a new empty UTF-8 file and fails if an entry already exists. */
     suspend fun createTextFile(relativePath: String)
+    /** Creates a new workspace directory and fails if an entry already exists. */
+    suspend fun createDirectory(relativePath: String)
 }
 
 data class WorkspaceFileEntry(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
@@ -29,6 +31,7 @@ object WorkspaceFileTools {
     const val READ = "workspace_read_file"
     const val WRITE = "workspace_write_file"
     const val CREATE = "workspace_create_file"
+    const val CREATE_DIRECTORY = "workspace_create_directory"
     const val SEARCH = "workspace_search_files"
     const val MAX_ENTRIES = 200
     const val MAX_READ_CHARS = 32 * 1024
@@ -99,6 +102,14 @@ object WorkspaceFileTools {
             ) { args ->
                 val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
                 store.createTextFile(relative)
+                buildJsonObject { put("path", relative); put("created", true) }
+            },
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(CREATE_DIRECTORY, "Create a new directory in the private app workspace. Existing entries are never replaced.", schema("Relative path for the new directory; its parent directory must already exist.")),
+                requiresApproval = { true },
+            ) { args ->
+                val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
+                store.createDirectory(relative)
                 buildJsonObject { put("path", relative); put("created", true) }
             },
             RegisteredFunctionTool(OpenAiToolDefinition(SEARCH, "Find literal text in a bounded number of UTF-8 workspace files and return short matching lines.", searchSchema)) { args ->

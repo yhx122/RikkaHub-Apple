@@ -40,6 +40,8 @@ import platform.Foundation.NSData
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSItemProvider
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeSymbolicLink
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSUUID
@@ -344,6 +346,8 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
         var mimeType = attachmentFallbackMimeType(fileName).substringBefore(';').trim().lowercase()
         val sourceAttributes = NSFileManager.defaultManager.attributesOfItemAtPath(sourcePath, error = null)
             ?: error("Selected document is unavailable")
+        val sourceType = sourceAttributes[NSFileType] as? String
+        require(sourceType != NSFileTypeSymbolicLink) { "Symbolic links cannot be imported as attachments" }
         val sourceSize = (sourceAttributes["NSFileSize"] as? NSNumber)?.longLongValue
             ?: error("Selected document size is unavailable")
         require(isValidPickedAttachmentSize(sourceSize, mimeType)) { "Selected attachment is empty or too large" }

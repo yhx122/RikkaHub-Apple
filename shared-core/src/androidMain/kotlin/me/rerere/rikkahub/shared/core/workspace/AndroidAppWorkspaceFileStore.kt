@@ -84,6 +84,13 @@ class AndroidAppWorkspaceFileStore(filesDir: File, workspaceId: String) : Worksp
         Files.createFile(target.toPath())
     }
 
+    override suspend fun createDirectory(relativePath: String) {
+        val target = resolve(relativePath)
+        val parent = target.parentFile ?: error("Workspace directory has no parent")
+        require(parent.isDirectory) { "Workspace parent directory does not exist" }
+        Files.createDirectory(target.toPath())
+    }
+
     private fun resolve(relativePath: String): File {
         require(WorkspaceFileTools.isSafeRelativePath(relativePath)) { "Invalid workspace path" }
         val rootPath = root.canonicalPath

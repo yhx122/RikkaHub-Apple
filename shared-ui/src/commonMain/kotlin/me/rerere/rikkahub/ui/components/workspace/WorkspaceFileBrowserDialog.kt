@@ -55,6 +55,7 @@ fun WorkspaceFileBrowserDialog(
     var saving by remember(store) { mutableStateOf(false) }
     var creating by remember(store) { mutableStateOf(false) }
     var createMode by remember(store) { mutableStateOf(false) }
+    var createDirectoryMode by remember(store) { mutableStateOf(false) }
     var createName by remember(store) { mutableStateOf("") }
     var createError by remember(store) { mutableStateOf<String?>(null) }
     var saveError by remember(store) { mutableStateOf<String?>(null) }
@@ -154,16 +155,25 @@ fun WorkspaceFileBrowserDialog(
                         enabled = !listing && !busy && !dirty,
                         onClick = {
                             createMode = !createMode
+                            createDirectoryMode = false
                             createName = ""
                             createError = null
                         },
                     ) { Text(if (createMode) "取消新建" else "新建文件") }
                 }
                 if (createMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { createDirectoryMode = false; createError = null }, enabled = !creating) {
+                            Text(if (createDirectoryMode) "新建文件" else "文件")
+                        }
+                        TextButton(onClick = { createDirectoryMode = true; createError = null }, enabled = !creating) {
+                            Text(if (createDirectoryMode) "文件夹" else "新建文件夹")
+                        }
+                    }
                     OutlinedTextField(
                         value = createName,
                         onValueChange = { createName = it; createError = null },
-                        label = { Text("文件名") },
+                        label = { Text(if (createDirectoryMode) "文件夹名称" else "文件名") },
                         singleLine = true,
                         enabled = !creating,
                         modifier = Modifier.fillMaxWidth(),
@@ -183,9 +193,14 @@ fun WorkspaceFileBrowserDialog(
                                     creating = true
                                     createError = null
                                     try {
-                                        store.createTextFile(path)
+                                        if (createDirectoryMode) store.createDirectory(path) else store.createTextFile(path)
                                         createMode = false
-                                        selectedPath = path
+                                        if (createDirectoryMode) {
+                                            directory = path
+                                            selectedPath = null
+                                        } else {
+                                            selectedPath = path
+                                        }
                                         reloadRevision++
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
@@ -197,7 +212,13 @@ fun WorkspaceFileBrowserDialog(
                                 }
                             }
                         },
-                    ) { Text(if (creating) "创建中…" else "创建空文件") }
+                    ) {
+                        Text(
+                            if (creating) "创建中…"
+                            else if (createDirectoryMode) "创建文件夹"
+                            else "创建空文件",
+                        )
+                    }
                 }
                 when {
                     listing -> Text("正在读取目录…", style = MaterialTheme.typography.bodySmall)
