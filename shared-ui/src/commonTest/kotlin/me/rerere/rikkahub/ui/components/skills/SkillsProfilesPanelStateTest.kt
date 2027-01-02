@@ -108,6 +108,33 @@ class SkillsProfilesPanelStateTest {
     }
 
     @Test
+    fun bulkEnablementUpdatesEachUniqueSkillAndKeepsFailuresSelected() = runTest {
+        val calls = mutableListOf<Pair<String, Boolean>>()
+        val latest = listOf(IndexedSkill(SkillFrontmatter("beta", "test"), "", true))
+        val outcome = setSkillsEnabledInOrder(listOf("alpha", "beta", "alpha", "gamma"), true) { name, enabled ->
+            calls += name to enabled
+            if (name == "beta") SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+            else SkillRepositoryResult.Success(latest)
+        }
+
+        assertEquals(listOf("alpha" to true, "beta" to true, "gamma" to true), calls)
+        assertEquals(latest, outcome.latestSkills)
+        assertEquals(setOf("alpha", "gamma"), outcome.updatedNames)
+        assertEquals(setOf("beta"), outcome.failedNames)
+        assertEquals("已启用 2 个技能；1 个未能更新，仍保留在选择中。", skillBulkEnablementMessage(outcome))
+    }
+
+    @Test
+    fun bulkEnablementReportsWhenNoSelectedSkillCouldBeUpdated() = runTest {
+        val outcome = setSkillsEnabledInOrder(listOf("alpha"), false) { _, _ ->
+            SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+        }
+
+        assertEquals("所选技能未能停用，请重试。", skillBulkEnablementMessage(outcome))
+        assertEquals(setOf("alpha"), outcome.failedNames)
+    }
+
+    @Test
     fun platformStoreJsonPreservesSkillTextAndEnablement() {
         val stored = listOf(StoredSkill(
             "---\nname: demo\ndescription: test\n---\nbody",

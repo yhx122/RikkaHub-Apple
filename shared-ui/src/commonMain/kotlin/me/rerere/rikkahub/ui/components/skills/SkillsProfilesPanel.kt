@@ -59,10 +59,10 @@ fun SkillsProfilesPanel(
     var previewTarget by remember { mutableStateOf<IndexedSkill?>(null) }
     var replaceTarget by remember { mutableStateOf<String?>(null) }
     var pendingReplacement by remember { mutableStateOf<SkillPackage?>(null) }
-    var bulkRemovalMode by remember { mutableStateOf(false) }
-    var selectedForRemoval by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var bulkSelectionMode by remember { mutableStateOf(false) }
+    var selectedSkillNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkRemoval by remember { mutableStateOf(false) }
-    var bulkRemoving by remember { mutableStateOf(false) }
+    var bulkApplying by remember { mutableStateOf(false) }
     var searchQuery by remember(repository) { mutableStateOf("") }
     var enablementFilter by remember(repository) { mutableStateOf(SkillEnablementFilter.ALL) }
     val scope = rememberCoroutineScope()
@@ -128,13 +128,13 @@ fun SkillsProfilesPanel(
                     onSkillFilePicked = { content -> importSkill(SkillPackage(content)) },
                     onError = { status = it },
                     modifier = Modifier.weight(1f),
-                    enabled = !bulkRemoving,
+                    enabled = !bulkApplying,
                 )
                 SkillPackagePickerButton(
                     onSkillPackagePicked = ::importSkill,
                     onError = { status = it },
                     modifier = Modifier.weight(1f),
-                    enabled = !bulkRemoving,
+                    enabled = !bulkApplying,
                 )
             }
         }
@@ -179,30 +179,62 @@ fun SkillsProfilesPanel(
                     label = { Text("已停用 (${skills.count { !it.enabled }})") },
                 )
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                if (!bulkRemovalMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!bulkSelectionMode) {
                     TextButton(onClick = {
-                        selectedForRemoval = emptySet()
-                        bulkRemovalMode = true
-                    }) { Text("批量移除") }
+                        selectedSkillNames = emptySet()
+                        bulkSelectionMode = true
+                    }) { Text("批量管理") }
                 } else {
                     val allVisibleSelected = visibleSkills.isNotEmpty() &&
-                        visibleSkills.all { it.metadata.name in selectedForRemoval }
-                    TextButton(enabled = !bulkRemoving, onClick = {
-                        selectedForRemoval = if (allVisibleSelected) {
-                            selectedForRemoval - visibleSkills.map { it.metadata.name }.toSet()
+                        visibleSkills.all { it.metadata.name in selectedSkillNames }
+                    TextButton(enabled = !bulkApplying, onClick = {
+                        selectedSkillNames = if (allVisibleSelected) {
+                            selectedSkillNames - visibleSkills.map { it.metadata.name }.toSet()
                         } else {
-                            selectedForRemoval + visibleSkills.map { it.metadata.name }
+                            selectedSkillNames + visibleSkills.map { it.metadata.name }
                         }
                     }) { Text(if (allVisibleSelected) "取消全选结果" else "全选结果") }
-                    TextButton(enabled = !bulkRemoving, onClick = {
-                        selectedForRemoval = emptySet()
-                        bulkRemovalMode = false
+                    TextButton(
+                        enabled = !bulkApplying && selectedSkillNames.isNotEmpty(),
+                        onClick = {
+                            val names = skills.map { it.metadata.name }.filter { it in selectedSkillNames }
+                            bulkApplying = true
+                            scope.launch {
+                                val outcome = setSkillsEnabledInOrder(names, true, repository::setEnabled)
+                                outcome.latestSkills?.let { skills = it }
+                                selectedSkillNames = outcome.failedNames
+                                status = skillBulkEnablementMessage(outcome)
+                                bulkApplying = false
+                            }
+                        },
+                    ) { Text("启用所选") }
+                    TextButton(
+                        enabled = !bulkApplying && selectedSkillNames.isNotEmpty(),
+                        onClick = {
+                            val names = skills.map { it.metadata.name }.filter { it in selectedSkillNames }
+                            bulkApplying = true
+                            scope.launch {
+                                val outcome = setSkillsEnabledInOrder(names, false, repository::setEnabled)
+                                outcome.latestSkills?.let { skills = it }
+                                selectedSkillNames = outcome.failedNames
+                                status = skillBulkEnablementMessage(outcome)
+                                bulkApplying = false
+                            }
+                        },
+                    ) { Text("停用所选") }
+                    TextButton(enabled = !bulkApplying, onClick = {
+                        selectedSkillNames = emptySet()
+                        bulkSelectionMode = false
                     }) { Text("取消") }
                     TextButton(
-                        enabled = !bulkRemoving && selectedForRemoval.isNotEmpty(),
+                        enabled = !bulkApplying && selectedSkillNames.isNotEmpty(),
                         onClick = { confirmBulkRemoval = true },
-                    ) { Text("移除 (${selectedForRemoval.size})") }
+                    ) { Text("移除 (${selectedSkillNames.size})") }
                 }
             }
         }
@@ -228,27 +260,27 @@ fun SkillsProfilesPanel(
             items(visibleSkills, key = { it.metadata.name }) { skill ->
                 SkillCard(
                     skill = skill,
-                    bulkRemovalMode = bulkRemovalMode,
-                    selectedForRemoval = skill.metadata.name in selectedForRemoval,
-                    selectionEnabled = !bulkRemoving,
+                    bulkRemovalMode = bulkSelectionMode,
+                    selectedForRemoval = skill.metadata.name in selectedSkillNames,
+                    selectionEnabled = !bulkApplying,
                     onSelectionChange = { selected ->
-                        selectedForRemoval = if (selected) selectedForRemoval + skill.metadata.name
-                        else selectedForRemoval - skill.metadata.name
+                        selectedSkillNames = if (selected) selectedSkillNames + skill.metadata.name
+                        else selectedSkillNames - skill.metadata.name
                     },
                     onEnabledChange = { enabled ->
-                        if (!bulkRemoving) {
+                        if (!bulkApplying) {
                             updateSkill({ repository.setEnabled(skill.metadata.name, enabled) }, "技能状态已保存。")
                         }
                     },
-                    onPreview = { if (!bulkRemovalMode) previewTarget = skill },
-                    onRemove = { if (!bulkRemovalMode) deleteTarget = skill.metadata.name },
+                    onPreview = { if (!bulkSelectionMode) previewTarget = skill },
+                    onRemove = { if (!bulkSelectionMode) deleteTarget = skill.metadata.name },
                 )
             }
         }
         status?.let { message ->
             Text(
                 message,
-                color = if (message.contains("失败") || message.contains("无效") || message.contains("未保存") || message.contains("无法") || message.contains("未能移除")) {
+                color = if (message.contains("失败") || message.contains("无效") || message.contains("未保存") || message.contains("无法") || message.contains("未能")) {
                     MaterialTheme.colorScheme.error
                 } else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall,
@@ -273,26 +305,26 @@ fun SkillsProfilesPanel(
 
     if (confirmBulkRemoval) {
         AlertDialog(
-            onDismissRequest = { if (!bulkRemoving) confirmBulkRemoval = false },
+            onDismissRequest = { if (!bulkApplying) confirmBulkRemoval = false },
             title = { Text("批量移除技能") },
-            text = { Text("将从应用保存区移除选中的 ${selectedForRemoval.size} 个技能及其引用文件。助手中的选择记录会保留；之后可重新导入同名技能。") },
+            text = { Text("将从应用保存区移除选中的 ${selectedSkillNames.size} 个技能及其引用文件。助手中的选择记录会保留；之后可重新导入同名技能。") },
             confirmButton = {
-                TextButton(enabled = !bulkRemoving, onClick = {
-                    val names = skills.map { it.metadata.name }.filter { it in selectedForRemoval }
+                TextButton(enabled = !bulkApplying, onClick = {
+                    val names = skills.map { it.metadata.name }.filter { it in selectedSkillNames }
                     confirmBulkRemoval = false
-                    bulkRemoving = true
+                    bulkApplying = true
                     scope.launch {
                         val outcome = removeSkillsInOrder(names, repository::delete)
                         outcome.latestSkills?.let { skills = it }
-                        selectedForRemoval = outcome.failedNames
+                        selectedSkillNames = outcome.failedNames
                         status = skillBulkRemovalMessage(outcome)
-                        if (outcome.failedNames.isEmpty()) bulkRemovalMode = false
-                        bulkRemoving = false
+                        if (outcome.failedNames.isEmpty()) bulkSelectionMode = false
+                        bulkApplying = false
                     }
-                }) { Text(if (bulkRemoving) "正在移除…" else "移除所选") }
+                }) { Text(if (bulkApplying) "正在移除…" else "移除所选") }
             },
             dismissButton = {
-                TextButton(enabled = !bulkRemoving, onClick = { confirmBulkRemoval = false }) { Text("取消") }
+                TextButton(enabled = !bulkApplying, onClick = { confirmBulkRemoval = false }) { Text("取消") }
             },
         )
     }

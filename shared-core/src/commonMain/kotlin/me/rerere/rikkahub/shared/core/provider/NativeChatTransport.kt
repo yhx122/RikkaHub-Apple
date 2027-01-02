@@ -451,11 +451,11 @@ class NativeChatTransport(
         put("functionResponse", buildJsonObject {
             put("id", callId)
             put("name", name)
-            // Keep rejected tool results structured so Gemini can distinguish them from
-            // successful output text. Other tool results retain the established result field.
-            val errorResult = runCatching { json.parseToJsonElement(output).jsonObject }
-                .getOrNull()?.takeIf { it["error"] != null }
-            put("response", errorResult ?: buildJsonObject { put("result", output) })
+            // Function handlers already return JSON objects. Preserve that structure for Gemini
+            // instead of nesting the serialized JSON as a string; plain text still gets a result
+            // field, and rejected calls keep their structured error object.
+            val structuredResult = runCatching { json.parseToJsonElement(output).jsonObject }.getOrNull()
+            put("response", structuredResult ?: buildJsonObject { put("result", output) })
         })
     }
 

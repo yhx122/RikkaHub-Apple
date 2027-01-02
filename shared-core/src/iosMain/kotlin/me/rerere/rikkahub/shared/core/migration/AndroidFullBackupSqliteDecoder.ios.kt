@@ -144,15 +144,25 @@ actual object AndroidFullBackupSqliteDecoder {
             val memoryRows = if (hasMemoryTable) {
                 readRows(database!!, "SELECT * FROM memory_file ORDER BY assistant_id, path", budget).map { it.toMemoryRow() }
             } else emptyList()
+            val hasFavoritesTable = readRows(
+                database!!,
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'favorites'",
+                budget,
+            ).isNotEmpty()
+            val favoriteRows = if (hasFavoritesTable) {
+                readRows(database!!, "SELECT * FROM favorites ORDER BY created_at, id", budget).map { it.toFavoriteRow() }
+            } else emptyList()
             if (memoryRows.any { MemoryFile.normalizePath(it.path) == null || it.assistantId.isBlank() || it.content.encodeToByteArray().size > MemoryFile.MAX_BYTES } ||
                 memoryRows.map { it.assistantId to it.path }.distinct().size != memoryRows.size
             ) throw BackupSqliteDecodeFailure("backup database contains invalid memory file rows")
+            val mappedFavorites = AndroidFullBackupRoomRowsMapper.mapFavorites(favoriteRows)
+                ?: throw BackupSqliteDecodeFailure("backup database contains invalid or duplicate favorite rows")
             val mapped = AndroidFullBackupRoomRowsMapper.map(
                 conversations = conversationRows.map { it.toConversationEntityRow() },
                 messageNodes = nodeRows.map { it.toMessageNodeRow() },
                 folders = folderRows.map { it.toFolderRow() },
             ) ?: throw BackupSqliteDecodeFailure("backup database contains orphaned nodes or duplicate conversation IDs")
-            result = AndroidFullBackupSqliteDecodeResult.Valid(mapped, memoryRows)
+            result = AndroidFullBackupSqliteDecodeResult.Valid(mapped, memoryRows, mappedFavorites)
         } catch (failure: BackupSqliteDecodeFailure) {
             result = invalid(failure.message ?: "backup SQLite database is invalid")
         } catch (_: Exception) {
@@ -282,6 +292,21 @@ actual object AndroidFullBackupSqliteDecoder {
         content = requiredString("content"),
         updatedAt = requiredLong("updated_at"),
     )
+
+    private fun SqlRow.toFavoriteRow(): AndroidFullBackupFavoriteRow {
+        val known = setOf("id", "type", "ref_key", "ref_json", "snapshot_json", "meta_json", "created_at", "updated_at")
+        return AndroidFullBackupFavoriteRow(
+            id = requiredString("id"),
+            type = requiredString("type"),
+            refKey = requiredString("ref_key"),
+            refJson = requiredString("ref_json"),
+            snapshotJson = requiredString("snapshot_json"),
+            metaJson = optionalString("meta_json", "").let { if (values["meta_json"] == null || values["meta_json"] === JsonNull) null else it },
+            createdAt = requiredLong("created_at"),
+            updatedAt = requiredLong("updated_at"),
+            unknownFields = JsonObject(values.filterKeys { it !in known }),
+        )
+    }
 
     private data class SqlRow(val values: Map<String, JsonElement>) {
         fun requiredString(name: String): String {

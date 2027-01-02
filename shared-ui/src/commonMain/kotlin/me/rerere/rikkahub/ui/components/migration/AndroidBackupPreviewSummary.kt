@@ -19,6 +19,8 @@ data class AndroidBackupPreviewSummary(
     val ignoredEntryCount: Int,
     /** Folder names recovered from the decoded Room rows and retained in conversation metadata. */
     val importedFolderNames: List<String> = emptyList(),
+    /** Favorite rows decoded from the Android Room database; node favorites are restored with conversations. */
+    val favoriteCount: Int = 0,
 )
 
 fun summarizeAndroidFullBackup(

@@ -542,6 +542,59 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
+    fun geminiPreservesStructuredResultsForEveryOutOfOrderToolResponse() = runTest {
+        val history = listOf(
+            ChatMessage(
+                role = ChatRole.ASSISTANT,
+                parts = listOf(
+                    ChatPart.Tool("call-city", "lookup_city", "{}", output = "{\"city\":\"Paris\"}"),
+                    ChatPart.Tool("call-weather", "lookup_weather", "{}", output = "{\"temperature\":12}"),
+                ),
+                createdAtEpochMillis = 1,
+            ),
+            ChatMessage(
+                role = ChatRole.TOOL,
+                parts = listOf(ChatPart.Text("{\"temperature\":12}")),
+                createdAtEpochMillis = 2,
+                toolCallId = "call-weather",
+            ),
+            ChatMessage(
+                role = ChatRole.TOOL,
+                parts = listOf(ChatPart.Text("{\"city\":\"Paris\"}")),
+                createdAtEpochMillis = 3,
+                toolCallId = "call-city",
+            ),
+        )
+        var capturedBody = ""
+        val client = HttpClient(MockEngine { request ->
+            capturedBody = (request.body as TextContent).text
+            respond(
+                ByteReadChannel("data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n".encodeToByteArray()),
+                HttpStatusCode.OK,
+                headersOf(HttpHeaders.ContentType, "text/event-stream"),
+            )
+        })
+        try {
+            NativeChatTransport(client, Vault, profile(ProviderProtocol.GEMINI, "https://generativelanguage.googleapis.com"))
+                .stream(conversation(), history).toList()
+
+            val toolResults = Json.parseToJsonElement(capturedBody).jsonObject.getValue("contents").jsonArray
+                .flatMap { it.jsonObject["parts"]?.jsonArray.orEmpty() }
+                .mapNotNull { it.jsonObject["functionResponse"]?.jsonObject }
+            assertEquals(listOf("call-weather", "call-city"), toolResults.map { it.getValue("id").jsonPrimitive.content })
+            assertEquals(
+                listOf("12", "Paris"),
+                toolResults.map { result ->
+                    val response = result.getValue("response").jsonObject
+                    response["temperature"]?.jsonPrimitive?.content ?: response.getValue("city").jsonPrimitive.content
+                },
+            )
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun nativeProtocolsDeclareModelBuiltInSearchAlongsideFunctionTools() = runTest {
         for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
             val sse = if (protocol == ProviderProtocol.ANTHROPIC) {

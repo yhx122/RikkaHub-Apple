@@ -30,6 +30,9 @@ struct RikkaHubAppleApp: App {
                         }
                         return
                     }
+                    // Only the scheme registered for provider OAuth may consume the shared
+                    // one-shot pending session. Other app links must not burn its state.
+                    guard url.scheme?.caseInsensitiveCompare("rikkahub") == .orderedSame else { return }
                     receivedOAuthCallback = true
                     Task {
                         do {

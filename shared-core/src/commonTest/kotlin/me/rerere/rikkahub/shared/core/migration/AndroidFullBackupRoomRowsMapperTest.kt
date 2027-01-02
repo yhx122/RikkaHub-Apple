@@ -13,12 +13,37 @@ class AndroidFullBackupRoomRowsMapperTest {
     fun absentOptionalMemoryTableProducesAnEmptyTypedPayload() {
         val decoded = AndroidFullBackupSqliteDecodeResult.Valid(emptyList())
         assertEquals(emptyList(), decoded.memoryFiles)
+        assertEquals(emptyList(), decoded.favorites)
     }
 
     @Test
     fun memoryRowsPreserveRoomAssistantPathContentAndTimestamp() {
         val row = AndroidFullBackupMemoryRow(assistantId, "/profile.md", "# Profile\n", 123L)
         assertEquals("$assistantId|/profile.md|# Profile\n|123", "${row.assistantId}|${row.path}|${row.content}|${row.updatedAt}")
+    }
+
+    @Test
+    fun favoriteRowsPreserveRoomPayloadAndRejectDuplicateUniqueKeys() {
+        val favorite = AndroidFullBackupFavoriteRow(
+            id = "favorite-1",
+            type = "node",
+            refKey = "node:$conversationId:$nodeId",
+            refJson = "{\"conversationId\":\"$conversationId\",\"nodeId\":\"$nodeId\"}",
+            // NodeFavoriteAdapter intentionally stores an empty snapshot_json.
+            snapshotJson = "",
+            metaJson = "{\"title\":\"Saved\"}",
+            createdAt = 12L,
+            updatedAt = 13L,
+            unknownFields = kotlinx.serialization.json.Json.parseToJsonElement("{\"future_column\":\"kept\"}").jsonObject,
+        )
+
+        assertEquals(listOf(favorite), AndroidFullBackupRoomRowsMapper.mapFavorites(listOf(favorite)))
+        assertNull(AndroidFullBackupRoomRowsMapper.mapFavorites(listOf(favorite, favorite.copy(id = "favorite-2"))))
+        assertNull(AndroidFullBackupRoomRowsMapper.mapFavorites(listOf(favorite, favorite.copy(id = "favorite-2", refKey = " "))))
+        assertEquals(
+            listOf(favorite, favorite.copy(id = "favorite-2", refKey = "node:$conversationId:other")),
+            AndroidFullBackupRoomRowsMapper.mapFavorites(listOf(favorite, favorite.copy(id = "favorite-2", refKey = "node:$conversationId:other"))),
+        )
     }
 
     @Test

@@ -3,6 +3,8 @@ package me.rerere.rikkahub.shared.core.migration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 
@@ -30,6 +32,7 @@ object AndroidFullBackupConversationImportAdapter {
         filesDirFileUriPrefix: String,
         archiveRootPrefix: String,
         fileStore: ConversationCapsuleFileStore,
+        favorites: List<AndroidFullBackupFavoriteRow> = emptyList(),
     ): AndroidFullBackupConversationPrepareResult {
         // UUID text is case-insensitive. A backup can legally serialize the same UUID with
         // different hex casing across rows; treating those as distinct would stage the same
@@ -40,11 +43,29 @@ object AndroidFullBackupConversationImportAdapter {
                 rollbackFailed = false,
             )
         }
+        val validatedFavorites = AndroidFullBackupRoomRowsMapper.mapFavorites(favorites)
+            ?: return AndroidFullBackupConversationPrepareResult.Invalid(
+                issues = listOf("Android backup contains invalid or duplicate favorite rows"),
+                rollbackFailed = false,
+            )
 
+        val favoritesByConversation = validatedFavorites.asSequence()
+            .filter { it.type == "node" || it.type == "message" }
+            .mapNotNull { favorite -> favoriteNodeReference(favorite)?.let { it.first to it.second } }
+            .groupBy({ it.first.lowercase() }, { it.second.lowercase() })
+            .mapValues { (_, nodeIds) -> nodeIds.toSet() }
+        val rowsWithFavorites = rows.map { source ->
+            val favoriteNodeIds = favoritesByConversation[source.conversation.id.lowercase()].orEmpty()
+            if (favoriteNodeIds.isEmpty()) source
+            else source.copy(messageNodes = source.messageNodes.map { node ->
+                if (node.id.lowercase() !in favoriteNodeIds) node
+                else node.copy(unknownFields = JsonObject(node.unknownFields + ("isFavorite" to JsonPrimitive(true))))
+            })
+        }
         val prepared = mutableListOf<PreparedConversationLibraryImport>()
         val backupEntries = backupFiles.map { (path, bytes) -> AndroidBackupAttachmentEntry(path, bytes) }
         try {
-            for (source in rows) {
+            for (source in rowsWithFavorites) {
                 when (val validated = OriginalConversationJsonImporter.validate(source.conversation, source.messageNodes)) {
                     is OriginalConversationImportResult.Invalid -> return invalidAndRollback(validated.issues, prepared)
                     is OriginalConversationImportResult.Valid -> Unit
@@ -96,6 +117,15 @@ object AndroidFullBackupConversationImportAdapter {
         return AndroidFullBackupConversationPrepareResult.Prepared(prepared)
     }
 
+    private fun favoriteNodeReference(favorite: AndroidFullBackupFavoriteRow): Pair<String, String>? {
+        val parts = favorite.refKey.split(':', limit = 3)
+        if (parts.size != 3 || !parts[0].equals("node", ignoreCase = true)) return null
+        val conversationId = parts[1]
+        val nodeId = parts[2]
+        return (conversationId.takeIf(String::isNotBlank) to nodeId.takeIf(String::isNotBlank))
+            .let { (conversation, node) -> if (conversation == null || node == null) null else conversation to node }
+    }
+
     suspend fun import(
         current: ConversationLibrary,
         rows: List<AndroidFullBackupConversationRows>,
@@ -103,6 +133,7 @@ object AndroidFullBackupConversationImportAdapter {
         filesDirFileUriPrefix: String,
         archiveRootPrefix: String,
         fileStore: ConversationCapsuleFileStore,
+        favorites: List<AndroidFullBackupFavoriteRow> = emptyList(),
         persist: suspend (ConversationLibrary) -> Boolean,
     ): AndroidFullBackupConversationImportResult {
         // Room IDs are UUID text and therefore case-insensitive. Match an existing library ID's
@@ -114,7 +145,14 @@ object AndroidFullBackupConversationImportAdapter {
             if (existingId == null || existingId == sourceId) source
             else source.copy(conversation = source.conversation.copy(id = existingId))
         }
-        val preparation = prepare(rowsWithCanonicalConflicts, backupFiles, filesDirFileUriPrefix, archiveRootPrefix, fileStore)
+        val preparation = prepare(
+            rows = rowsWithCanonicalConflicts,
+            backupFiles = backupFiles,
+            filesDirFileUriPrefix = filesDirFileUriPrefix,
+            archiveRootPrefix = archiveRootPrefix,
+            fileStore = fileStore,
+            favorites = favorites,
+        )
         return when (preparation) {
             is AndroidFullBackupConversationPrepareResult.Invalid ->
                 AndroidFullBackupConversationImportResult.Invalid(preparation.issues, preparation.rollbackFailed)

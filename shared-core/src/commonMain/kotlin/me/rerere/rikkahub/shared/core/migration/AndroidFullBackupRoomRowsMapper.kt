@@ -16,6 +16,14 @@ data class AndroidFullBackupFolderRow(
 
 /** Joins Room conversation and message-node rows using UUID identity semantics. */
 object AndroidFullBackupRoomRowsMapper {
+    /** Preserves valid Room favorites and rejects rows that violate the table's unique keys. */
+    fun mapFavorites(rows: List<AndroidFullBackupFavoriteRow>): List<AndroidFullBackupFavoriteRow>? {
+        if (rows.any { it.id.isBlank() || it.type.isBlank() || it.refKey.isBlank() || it.refJson.isBlank() }) return null
+        if (rows.map { it.id }.distinct().size != rows.size) return null
+        if (rows.map { it.refKey }.distinct().size != rows.size) return null
+        return rows
+    }
+
     /** Returns null when IDs are ambiguous or a node references a missing conversation. */
     fun map(
         conversations: List<OriginalConversationEntityRow>,

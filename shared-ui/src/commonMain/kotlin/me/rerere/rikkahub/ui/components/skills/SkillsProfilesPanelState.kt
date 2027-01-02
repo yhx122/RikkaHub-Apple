@@ -80,3 +80,40 @@ internal fun skillBulkRemovalMessage(outcome: SkillBulkRemovalOutcome): String =
     outcome.failedNames.isEmpty() -> "已移除 ${outcome.removedNames.size} 个技能。"
     else -> "已移除 ${outcome.removedNames.size} 个技能；${outcome.failedNames.size} 个未能移除，仍保留在列表中。"
 }
+
+internal data class SkillBulkEnablementOutcome(
+    val latestSkills: List<IndexedSkill>?,
+    val updatedNames: Set<String>,
+    val failedNames: Set<String>,
+    val enabled: Boolean,
+)
+
+/** Apply each selected enablement change independently, retaining failures for retry. */
+internal suspend fun setSkillsEnabledInOrder(
+    names: List<String>,
+    enabled: Boolean,
+    update: suspend (String, Boolean) -> SkillRepositoryResult,
+): SkillBulkEnablementOutcome {
+    var latestSkills: List<IndexedSkill>? = null
+    val updated = linkedSetOf<String>()
+    val failed = linkedSetOf<String>()
+    names.distinct().forEach { name ->
+        when (val result = update(name, enabled)) {
+            is SkillRepositoryResult.Success -> {
+                latestSkills = result.skills
+                updated += name
+            }
+            is SkillRepositoryResult.Failure -> failed += name
+        }
+    }
+    return SkillBulkEnablementOutcome(latestSkills, updated, failed, enabled)
+}
+
+internal fun skillBulkEnablementMessage(outcome: SkillBulkEnablementOutcome): String {
+    val action = if (outcome.enabled) "启用" else "停用"
+    return when {
+        outcome.updatedNames.isEmpty() -> "所选技能未能$action，请重试。"
+        outcome.failedNames.isEmpty() -> "已$action ${outcome.updatedNames.size} 个技能。"
+        else -> "已$action ${outcome.updatedNames.size} 个技能；${outcome.failedNames.size} 个未能更新，仍保留在选择中。"
+    }
+}

@@ -95,6 +95,40 @@ class AndroidFullBackupConversationImportAdapterTest {
     }
 
     @Test
+    fun mapsAndroidNodeFavoritesIntoImportedConversationProjection() = runTest {
+        val favorite = AndroidFullBackupFavoriteRow(
+            id = "node:$conversationId:$nodeId",
+            type = "node",
+            refKey = "node:$conversationId:$nodeId",
+            refJson = "{\"conversationId\":\"$conversationId\",\"nodeId\":\"$nodeId\"}",
+            snapshotJson = "",
+            metaJson = null,
+            createdAt = 1,
+            updatedAt = 2,
+        )
+        val node = OriginalMessageNodeRow(
+            id = nodeId,
+            conversationId = conversationId,
+            nodeIndex = 0,
+            messagesJson = """[{"id":"$messageId","role":"assistant","parts":[{"type":"text","text":"saved"}]}]""",
+            selectIndex = 0,
+        )
+
+        val result = AndroidFullBackupConversationImportAdapter.prepare(
+            rows = listOf(AndroidFullBackupConversationRows(row(), listOf(node))),
+            backupFiles = emptyMap(),
+            filesDirFileUriPrefix = "file:///device/files/",
+            archiveRootPrefix = "",
+            fileStore = ConversationCapsuleFileStore { error("no attachments should be staged") },
+            favorites = listOf(favorite),
+        )
+
+        val imported = assertIs<AndroidFullBackupConversationPrepareResult.Prepared>(result).conversations.single().conversation
+        assertTrue(imported.nodes.single().isFavorite)
+        assertEquals("true", imported.androidRawPayload!!.nodes.single().unknownFields["isFavorite"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun canonicalizesImportedFolderIdToTheRoomFolderId() = runTest {
         val folderId = "44444444-4444-4444-8444-444444444444"
         val mapped = AndroidFullBackupRoomRowsMapper.map(

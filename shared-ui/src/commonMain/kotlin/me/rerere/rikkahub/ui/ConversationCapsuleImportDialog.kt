@@ -189,6 +189,7 @@ internal fun ConversationCapsuleImportDialog(
                                                                     ?: "file:///android/files/",
                                                                 archiveRootPrefix = "",
                                                                 fileStore = fileStore,
+                                                                favorites = decoded.favorites,
                                                             )
                                                         }) {
                                                             is AndroidFullBackupConversationPrepareResult.Invalid -> listOf(CapsuleReviewItem(
@@ -209,7 +210,10 @@ internal fun ConversationCapsuleImportDialog(
                                                                 listOf(CapsuleReviewItem(
                                                                     key = nextReviewKey++, archiveName = archive.displayName,
                                                                     conversation = null, stagedFiles = null,
-                                                                    androidBackupPreview = preview.copy(importedFolderNames = folderNames),
+                                                                    androidBackupPreview = preview.copy(
+                                                                        importedFolderNames = folderNames,
+                                                                        favoriteCount = decoded.favorites.size,
+                                                                    ),
                                                                     androidSettingsPlan = settingsPlan,
                                                                     androidMemoryFiles = memoryFiles,
                                                                 )) + imports
@@ -425,6 +429,7 @@ internal fun ConversationCapsuleImportDialog(
                                         Text("识别的设置项 ${preview.recognizedSettingsCount} 个，未知设置项 ${preview.unknownSettingsCount} 个")
                                         Text("数据库 ${preview.databaseSizeBytes?.let { "$it bytes" } ?: "未包含"} · WAL ${if (preview.hasWal) "已包含" else "未包含"}")
                                         Text("应用文件 ${preview.attachmentFileCount} 个 · 忽略条目 ${preview.ignoredEntryCount} 个")
+                                        Text("Android 收藏 ${preview.favoriteCount} 项（所选会话中的消息节点收藏会随会话恢复）")
                                         if (preview.importedFolderNames.isNotEmpty()) {
                                             Text("恢复的 Android 文件夹（元数据保留）：${preview.importedFolderNames.joinToString("、")}")
                                         }
