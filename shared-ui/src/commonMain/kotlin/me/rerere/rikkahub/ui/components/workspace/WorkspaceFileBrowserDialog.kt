@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileEntry
 import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileStore
 import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileTools
+import me.rerere.rikkahub.shared.core.workspace.WorkspaceSearchResult
 
 /** Browses the active private workspace and edits bounded UTF-8 text files. */
 @Composable
@@ -58,6 +59,10 @@ fun WorkspaceFileBrowserDialog(
     var createDirectoryMode by remember(store) { mutableStateOf(false) }
     var createName by remember(store) { mutableStateOf("") }
     var createError by remember(store) { mutableStateOf<String?>(null) }
+    var searchQuery by remember(store) { mutableStateOf("") }
+    var searchResult by remember(store) { mutableStateOf<WorkspaceSearchResult?>(null) }
+    var searching by remember(store) { mutableStateOf(false) }
+    var searchError by remember(store) { mutableStateOf<String?>(null) }
     var saveError by remember(store) { mutableStateOf<String?>(null) }
     var savedNotice by remember(store) { mutableStateOf<String?>(null) }
     var navigationNotice by remember(store) { mutableStateOf<String?>(null) }
@@ -118,7 +123,7 @@ fun WorkspaceFileBrowserDialog(
     }
 
     val dirty = originalContent != null && draft != originalContent
-    val busy = saving || creating
+    val busy = saving || creating || searching
     val canSave = loadedPath == selectedPath && dirty && !fileTooLarge && !reading && !busy &&
         draft.length <= WorkspaceFileTools.MAX_WRITE_CHARS
     val requestDismiss = {
@@ -145,6 +150,7 @@ fun WorkspaceFileBrowserDialog(
                         onClick = {
                             directory = directory.substringBeforeLast('/', "")
                             selectedPath = null
+                            searchResult = null
                         },
                     ) { Text("上级") }
                     TextButton(
@@ -161,6 +167,37 @@ fun WorkspaceFileBrowserDialog(
                         },
                     ) { Text(if (createMode) "取消新建" else "新建文件") }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it; searchError = null; searchResult = null },
+                        label = { Text("搜索 Workspace 文件") },
+                        singleLine = true,
+                        enabled = !busy && !dirty,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = !busy && !dirty && searchQuery.isNotBlank(),
+                        onClick = {
+                            val query = searchQuery
+                            scope.launch {
+                                searching = true
+                                searchError = null
+                                searchResult = null
+                                try {
+                                    searchResult = WorkspaceFileTools.search(store, directory, query)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    searchError = "搜索失败。请检查 Workspace 存储权限后重试。"
+                                } finally {
+                                    searching = false
+                                }
+                            }
+                        },
+                    ) { Text(if (searching) "搜索中…" else "搜索") }
+                }
+                searchError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (createMode) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { createDirectoryMode = false; createError = null }, enabled = !creating) {
@@ -198,6 +235,7 @@ fun WorkspaceFileBrowserDialog(
                                         if (createDirectoryMode) {
                                             directory = path
                                             selectedPath = null
+                                            searchResult = null
                                         } else {
                                             selectedPath = path
                                         }
@@ -221,6 +259,25 @@ fun WorkspaceFileBrowserDialog(
                     }
                 }
                 when {
+                    searching -> Text("正在搜索文件…", style = MaterialTheme.typography.bodySmall)
+                    searchResult != null -> {
+                        val result = searchResult!!
+                        Text("搜索到 ${result.matches.size} 条，检查了 ${result.filesScanned} 个文件。", style = MaterialTheme.typography.bodySmall)
+                        if (result.truncated) Text("结果已达到安全扫描上限。", style = MaterialTheme.typography.bodySmall)
+                        if (result.matches.isEmpty()) Text("没有找到匹配内容。", style = MaterialTheme.typography.bodySmall)
+                        result.matches.forEach { match ->
+                            Card(
+                                Modifier.fillMaxWidth().clickable(enabled = !busy && !dirty && !createMode) {
+                                    selectedPath = match.path
+                                },
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                    Text("${match.path}:${match.line}", style = MaterialTheme.typography.labelMedium)
+                                    Text(match.snippet, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
                     listing -> Text("正在读取目录…", style = MaterialTheme.typography.bodySmall)
                     listError != null -> {
                         Text(listError!!, color = MaterialTheme.colorScheme.error)
@@ -236,6 +293,7 @@ fun WorkspaceFileBrowserDialog(
                                     } else if (entry.directory) {
                                         directory = entry.path
                                         selectedPath = null
+                                        searchResult = null
                                     } else {
                                         selectedPath = entry.path
                                     }

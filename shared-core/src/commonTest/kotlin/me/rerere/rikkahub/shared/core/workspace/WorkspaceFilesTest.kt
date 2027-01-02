@@ -5,6 +5,7 @@ import me.rerere.rikkahub.shared.core.tools.FunctionToolRegistry
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionPlan
 import me.rerere.rikkahub.shared.core.tools.ToolExecutionResult
 import kotlinx.coroutines.test.runTest
+import kotlin.test.assertFailsWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -125,5 +126,53 @@ class WorkspaceFilesTest {
         ) as ToolExecutionResult.Success
         assertEquals(WorkspaceFileTools.MAX_SEARCH_FILES, reads)
         assertTrue(bounded.outputJson.contains("\"truncated\":true"))
+    }
+
+    @Test
+    fun reusableSearchApiReturnsTypedBoundedMatchesAndPropagatesStoreFailures() = runTest {
+        var reads = 0
+        val store = object : WorkspaceFileStore {
+            override suspend fun list(relativeDirectory: String) = when (relativeDirectory) {
+                "" -> listOf(
+                    WorkspaceFileEntry("docs", "docs", true, 0),
+                    WorkspaceFileEntry("unsafe", "../outside.txt", false, 12),
+                )
+                "docs" -> (0..WorkspaceFileTools.MAX_SEARCH_FILES).map {
+                    WorkspaceFileEntry("file-$it.txt", "docs/file-$it.txt", false, 20)
+                }
+                else -> emptyList()
+            }
+
+            override suspend fun readText(relativePath: String, maxChars: Int): String {
+                reads++
+                if (relativePath == "docs/file-0.txt") return "first\nNeedle in a long line ${"x".repeat(300)}"
+                return "no match"
+            }
+
+            override suspend fun writeText(relativePath: String, content: String) = Unit
+            override suspend fun createTextFile(relativePath: String) = Unit
+            override suspend fun createDirectory(relativePath: String) = Unit
+        }
+
+        assertFailsWith<IllegalArgumentException> { WorkspaceFileTools.search(store, "../outside", "needle") }
+        assertFailsWith<IllegalArgumentException> { WorkspaceFileTools.search(store, "", " ") }
+
+        val result = WorkspaceFileTools.search(store, "", "NEEDLE")
+        assertEquals(WorkspaceFileTools.MAX_SEARCH_FILES, result.filesScanned)
+        assertEquals(WorkspaceFileTools.MAX_SEARCH_FILES, reads)
+        assertTrue(result.truncated)
+        assertEquals(1, result.matches.size)
+        assertEquals("docs/file-0.txt", result.matches.single().path)
+        assertEquals(2, result.matches.single().line)
+        assertTrue(result.matches.first().snippet.length <= 242)
+
+        val failingStore = object : WorkspaceFileStore {
+            override suspend fun list(relativeDirectory: String) = listOf(WorkspaceFileEntry("bad.txt", "bad.txt", false, 0))
+            override suspend fun readText(relativePath: String, maxChars: Int): String = error("disk unavailable")
+            override suspend fun writeText(relativePath: String, content: String) = Unit
+            override suspend fun createTextFile(relativePath: String) = Unit
+            override suspend fun createDirectory(relativePath: String) = Unit
+        }
+        assertFailsWith<IllegalStateException> { WorkspaceFileTools.search(failingStore, "", "needle") }
     }
 }

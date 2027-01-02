@@ -25,6 +25,9 @@ interface WorkspaceFileStore {
 }
 
 data class WorkspaceFileEntry(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
+@kotlinx.serialization.Serializable
+data class WorkspaceSearchMatch(val path: String, val line: Int, val snippet: String)
+data class WorkspaceSearchResult(val matches: List<WorkspaceSearchMatch>, val filesScanned: Int, val truncated: Boolean)
 
 object WorkspaceFileTools {
     const val LIST = "workspace_list_files"
@@ -45,6 +48,53 @@ object WorkspaceFileTools {
     fun isSafeRelativePath(path: String): Boolean = path.isEmpty() ||
         (!path.contains('\u0000') && !path.startsWith('/') && !path.startsWith('\\') && !path.contains('\\') &&
             !path.contains(':') && path.split('/').all { it.isNotEmpty() && it != "." && it != ".." })
+
+    /** Searches bounded UTF-8 files recursively for a literal, case-insensitive text match. */
+    suspend fun search(store: WorkspaceFileStore, startPath: String, query: String): WorkspaceSearchResult {
+        require(isSafeRelativePath(startPath)) { "Workspace search path is invalid" }
+        require(query.isNotBlank() && query.length <= 256) { "Workspace search query is invalid" }
+
+        val pendingDirectories = mutableListOf(startPath)
+        val visitedDirectories = mutableSetOf<String>()
+        val matches = mutableListOf<WorkspaceSearchMatch>()
+        var filesScanned = 0
+        var truncated = false
+        while (pendingDirectories.isNotEmpty() && matches.size < MAX_SEARCH_MATCHES) {
+            val directory = pendingDirectories.removeAt(0)
+            if (!visitedDirectories.add(directory)) continue
+            if (visitedDirectories.size > MAX_SEARCH_DIRECTORIES) {
+                truncated = true
+                break
+            }
+            val entries = store.list(directory)
+            if (entries.size > MAX_ENTRIES) truncated = true
+            entries.take(MAX_ENTRIES).forEach { entry ->
+                if (entry.directory) {
+                    if (isSafeRelativePath(entry.path) && entry.path.isNotEmpty() &&
+                        visitedDirectories.size + pendingDirectories.size < MAX_SEARCH_DIRECTORIES
+                    ) {
+                        pendingDirectories += entry.path
+                    } else {
+                        truncated = true
+                    }
+                } else if (filesScanned < MAX_SEARCH_FILES && isSafeRelativePath(entry.path) && entry.path.isNotEmpty()) {
+                    filesScanned++
+                    val content = store.readText(entry.path, MAX_READ_CHARS)
+                    content.lineSequence().forEachIndexed { lineIndex, line ->
+                        if (line.contains(query, ignoreCase = true) && matches.size < MAX_SEARCH_MATCHES) {
+                            matches += WorkspaceSearchMatch(entry.path, lineIndex + 1, line.searchSnippet(query))
+                        }
+                    }
+                    if (content.length > MAX_READ_CHARS) truncated = true
+                } else {
+                    truncated = true
+                }
+            }
+            if (matches.size >= MAX_SEARCH_MATCHES) truncated = true
+            if (filesScanned >= MAX_SEARCH_FILES && pendingDirectories.isNotEmpty()) truncated = true
+        }
+        return WorkspaceSearchResult(matches, filesScanned, truncated)
+    }
 
     fun create(store: WorkspaceFileStore, json: Json = Json): List<RegisteredFunctionTool> {
         fun schema(description: String) = json.encodeToString(JsonObject.serializer(), buildJsonObject {
@@ -118,48 +168,11 @@ object WorkspaceFileTools {
                 val query = (args["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?.takeIf { it.isNotBlank() && it.length <= 256 }
                     ?: return@RegisteredFunctionTool error("invalid_query")
-
-                val pendingDirectories = mutableListOf(start)
-                val visitedDirectories = mutableSetOf<String>()
-                val matches = mutableListOf<WorkspaceSearchMatch>()
-                var filesScanned = 0
-                var truncated = false
-                while (pendingDirectories.isNotEmpty() && matches.size < MAX_SEARCH_MATCHES) {
-                    val directory = pendingDirectories.removeAt(0)
-                    if (!visitedDirectories.add(directory)) continue
-                    if (visitedDirectories.size > MAX_SEARCH_DIRECTORIES) {
-                        truncated = true
-                        break
-                    }
-                    val entries = store.list(directory)
-                    if (entries.size > MAX_ENTRIES) truncated = true
-                    entries.take(MAX_ENTRIES).forEach { entry ->
-                        if (entry.directory) {
-                            if (visitedDirectories.size + pendingDirectories.size < MAX_SEARCH_DIRECTORIES) {
-                                pendingDirectories += entry.path
-                            } else {
-                                truncated = true
-                            }
-                        } else if (filesScanned < MAX_SEARCH_FILES) {
-                            filesScanned++
-                            val content = store.readText(entry.path, MAX_READ_CHARS)
-                            content.lineSequence().forEachIndexed { lineIndex, line ->
-                                if (line.contains(query, ignoreCase = true) && matches.size < MAX_SEARCH_MATCHES) {
-                                    matches += WorkspaceSearchMatch(entry.path, lineIndex + 1, line.searchSnippet(query))
-                                }
-                            }
-                            if (content.length > MAX_READ_CHARS) truncated = true
-                        } else {
-                            truncated = true
-                        }
-                    }
-                    if (matches.size >= MAX_SEARCH_MATCHES) truncated = true
-                    if (filesScanned >= MAX_SEARCH_FILES && pendingDirectories.isNotEmpty()) truncated = true
-                }
+                val result = search(store, start, query)
                 buildJsonObject {
-                    put("matches", json.encodeToJsonElement(WorkspaceSearchMatchSerializer, matches))
-                    put("filesScanned", filesScanned)
-                    put("truncated", truncated)
+                    put("matches", json.encodeToJsonElement(WorkspaceSearchMatchSerializer, result.matches))
+                    put("filesScanned", result.filesScanned)
+                    put("truncated", result.truncated)
                 }
             },
         )
@@ -181,5 +194,4 @@ private data class EntryDto(val name: String, val path: String, val directory: B
 private val EntrySerializer = kotlinx.serialization.builtins.ListSerializer(EntryDto.serializer())
 
 @kotlinx.serialization.Serializable
-private data class WorkspaceSearchMatch(val path: String, val line: Int, val snippet: String)
 private val WorkspaceSearchMatchSerializer = kotlinx.serialization.builtins.ListSerializer(WorkspaceSearchMatch.serializer())
