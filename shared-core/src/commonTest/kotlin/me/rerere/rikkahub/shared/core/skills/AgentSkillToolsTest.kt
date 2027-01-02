@@ -89,6 +89,23 @@ class AgentSkillToolsTest {
     }
 
     @Test
+    fun publishesCompatibilityRequirementsAsEscapedSkillContext() {
+        val selected = skill("script-helper", "Instructions stay on-demand.", enabled = true).copy(
+            metadata = SkillFrontmatter(
+                name = "script-helper",
+                description = "Run repository scripts when requested.",
+                compatibility = "Requires a workspace with <tool> & python3.",
+            ),
+        )
+
+        val context = AgentSkillTools.promptContext(listOf(selected))
+
+        assertTrue(context.contains("<compatibility>Requires a workspace with &lt;tool&gt; &amp; python3.</compatibility>"))
+        assertFalse(context.contains("Instructions stay on-demand."))
+        assertTrue(context.length <= AgentSkillTools.MAX_PROMPT_CONTEXT_CHARS)
+    }
+
+    @Test
     fun activatesSkillWhenModelCopiesXmlEscapedNameFromPrompt() = kotlinx.coroutines.test.runTest {
         val selected = skill("research&verify", "Use primary sources.", enabled = true)
         val context = AgentSkillTools.promptContext(listOf(selected))

@@ -45,4 +45,5 @@ internal fun mcpResourceTextForDraft(
     }
 }
 
+
 private const val MAX_MCP_RESOURCE_DRAFT_CHARACTERS = 64 * 1024

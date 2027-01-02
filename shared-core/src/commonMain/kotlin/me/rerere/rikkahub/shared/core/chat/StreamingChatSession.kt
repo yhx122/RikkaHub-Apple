@@ -75,15 +75,25 @@ class StreamingChatSession(
     /** Rebuilds an interrupted tool batch from the persisted assistant message after process death. */
     private fun restorePendingToolBatch(registry: FunctionToolRegistry) {
         val conversation = mutableSnapshot.value.conversation
-        val candidate = conversation.nodes.asReversed().firstNotNullOfOrNull { node ->
+        val candidate = conversation.nodes.indices.reversed().firstNotNullOfOrNull { nodeIndex ->
+            val node = conversation.nodes[nodeIndex]
             val assistant = node.selected?.takeIf { it.role == ChatRole.ASSISTANT } ?: return@firstNotNullOfOrNull null
             val indexedTools = assistant.parts.withIndex().filter { it.value is ChatPart.Tool }
             if (indexedTools.isEmpty()) return@firstNotNullOfOrNull null
-            if (indexedTools.none { (_, part) ->
+            val hasIncompleteExecution = indexedTools.any { (_, part) ->
                     val output = (part as ChatPart.Tool).output
                     output == null || output == TOOL_EXECUTION_INTERRUPTED_JSON
                 }
-            ) {
+            // Persisting the assistant result and appending its TOOL transcript entry are two
+            // separate conversation updates. If the process dies between them, the final node
+            // has a completed call but no result message; repair that boundary on restoration.
+            val hasMissingTerminalResult = nodeIndex == conversation.nodes.lastIndex && indexedTools.any { (_, part) ->
+                val tool = part as ChatPart.Tool
+                tool.output != null && tool.callId.isNotBlank() && conversation.nodes.drop(nodeIndex + 1).none { next ->
+                    next.selected?.let { it.role == ChatRole.TOOL && it.toolCallId == tool.callId } == true
+                }
+            }
+            if (!hasIncompleteExecution && !hasMissingTerminalResult) {
                 return@firstNotNullOfOrNull null
             }
             val plans = indexedTools.map { (_, part) ->

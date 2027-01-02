@@ -37,6 +37,7 @@ import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerConfigRecord
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResource
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceTemplate
+import me.rerere.rikkahub.shared.core.tools.rasterImageDataUri
 
 @Composable
 internal fun McpResourceBrowserDialog(
@@ -60,6 +61,7 @@ internal fun McpResourceBrowserDialog(
     var reloadAttempt by remember(server.id) { mutableStateOf(0) }
     var readRequestRevision by remember(server.id) { mutableStateOf(0) }
     var copiedResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
+    var copiedImageResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
     var insertedResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -73,6 +75,7 @@ internal fun McpResourceBrowserDialog(
         uriDraft = ""
         contents = null
         copiedResourceUri = null
+        copiedImageResourceUri = null
         insertedResourceUri = null
         catalogLoading = true
         error = null
@@ -105,6 +108,7 @@ internal fun McpResourceBrowserDialog(
         selectedTemplate = null
         contents = null
         copiedResourceUri = null
+        copiedImageResourceUri = null
         insertedResourceUri = null
         error = null
         resourceLoading = true
@@ -173,6 +177,7 @@ internal fun McpResourceBrowserDialog(
                                 selectedUri = null
                                 contents = null
                                 copiedResourceUri = null
+                                copiedImageResourceUri = null
                                 resourceLoading = false
                                 error = null
                                 uriDraft = template.uriTemplate
@@ -250,7 +255,26 @@ internal fun McpResourceBrowserDialog(
                                 )
                             }
                         }
-                        if (content.hasBlob) Text("二进制资源已读取，当前仅显示文本预览。", style = MaterialTheme.typography.bodySmall)
+                        if (content.hasBlob) {
+                            val imageDataUri = content.rasterImageDataUri()
+                            if (imageDataUri != null) {
+                                TextButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(imageDataUri))
+                                        copiedImageResourceUri = content.uri
+                                    },
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                ) {
+                                    Text(if (copiedImageResourceUri == content.uri) "已复制图片数据 URI" else "复制图片数据 URI")
+                                }
+                            } else {
+                                Text(
+                                    if (content.blobTooLarge) "二进制资源超过安全复制上限，未保留其内容。"
+                                    else "二进制资源可用；当前仅支持复制有大小限制的 PNG、JPEG、GIF、WebP、AVIF 或 BMP 图片。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }

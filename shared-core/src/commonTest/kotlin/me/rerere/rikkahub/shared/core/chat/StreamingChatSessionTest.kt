@@ -1669,6 +1669,58 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun recreatedSessionRepairsCompletedToolWithoutPersistedResultMessage() = runTest {
+        var handlerCalls = 0
+        var providerTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("side-effect", "Side effect", "{}")) {
+                handlerCalls++
+                JsonObject(mapOf("done" to kotlinx.serialization.json.JsonPrimitive(true)))
+            }),
+        )
+        val user = ChatMessage(id = "user-message", role = ChatRole.USER, parts = listOf(ChatPart.Text("run")), createdAtEpochMillis = 1)
+        val assistant = ChatMessage(
+            id = "assistant-message",
+            role = ChatRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Tool(
+                    callId = "completed-call",
+                    name = "side-effect",
+                    inputJson = "{}",
+                    output = "{\"done\":true}",
+                    approval = ToolApproval.AUTO,
+                ),
+            ),
+            createdAtEpochMillis = 2,
+        )
+        val persisted = ChatConversation(
+            id = "restart-missing-result",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("user-node", listOf(user)), MessageNode("assistant-node", listOf(assistant))),
+            createdAtEpochMillis = 1,
+        )
+        val restored = StreamingChatSession(
+            initialConversation = persisted,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                providerTurns++
+                assertEquals(1, messages.count { it.role == ChatRole.TOOL && it.toolCallId == "completed-call" })
+                assertEquals("{\"done\":true}", messages.single { it.role == ChatRole.TOOL }.textContent())
+                flow { emit(ChatStreamEvent.TextDelta("Recovered continuation.")) }
+            },
+            toolRegistry = registry,
+        )
+        runCurrent()
+
+        assertEquals(0, handlerCalls)
+        assertEquals(1, providerTurns)
+        assertEquals(1, restored.snapshot.value.conversation.selectedMessages.count {
+            it.role == ChatRole.TOOL && it.toolCallId == "completed-call"
+        })
+        assertEquals("Recovered continuation.", restored.snapshot.value.conversation.selectedMessages.last().textContent())
+    }
+
+    @Test
     fun unknownToolIsReturnedAsDeniedWithoutExecutingHandler() = runTest {
         var handlerCalls = 0
         val registry = FunctionToolRegistry(

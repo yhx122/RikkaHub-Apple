@@ -520,7 +520,7 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
-    fun listsPagedResourcesAndReadsTextWithoutReturningBinaryPayload() = runTest {
+    fun listsPagedResourcesAndReturnsBoundedBinaryPayloadForUiExport() = runTest {
         val requests = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->
             val body = (request.body as TextContent).text
@@ -552,8 +552,35 @@ class KtorMcpSessionBoundaryTest {
         assertEquals("Read me", resources.first().description)
         assertEquals("# Guide", contents.first().text)
         assertTrue(contents.last().hasBlob)
+        assertEquals("AAECAw==", contents.last().blobBase64)
+        assertEquals(false, contents.last().blobTooLarge)
         assertEquals(null, contents.last().text)
         assertTrue(requests.last().contains("file:///guide.md"))
+        client.close()
+    }
+
+    @Test
+    fun oversizedResourceBlobIsMarkedButNotRetained() = runTest {
+        val largeBlob = "A".repeat(MAX_MCP_RESOURCE_BLOB_BASE64_CHARACTERS + 4)
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            val id = Json.parseToJsonElement(body).jsonObject["id"]
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("resources/read") -> respond(
+                    """{"jsonrpc":"2.0","id":$id,"result":{"contents":[{"uri":"file:///large.png","mimeType":"image/png","blob":"$largeBlob"}]}}""",
+                )
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val content = boundary.readResource("large-resource", "file:///large.png").single()
+
+        assertTrue(content.hasBlob)
+        assertEquals(null, content.blobBase64)
+        assertTrue(content.blobTooLarge)
         client.close()
     }
 

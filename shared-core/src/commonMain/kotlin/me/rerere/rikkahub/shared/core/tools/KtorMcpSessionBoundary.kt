@@ -35,6 +35,7 @@ private const val MAX_MCP_MESSAGE_BYTES = 1_048_576
 private const val MAX_MCP_PROMPT_MESSAGES = 100
 private const val MAX_MCP_RESOURCE_PAGES = 100
 private const val MAX_MCP_RESOURCE_CONTENTS = 100
+const val MAX_MCP_RESOURCE_BLOB_BASE64_CHARACTERS = 512 * 1024
 
 enum class McpHttpTransport { STREAMABLE_HTTP, SSE }
 
@@ -347,11 +348,15 @@ class KtorMcpSessionBoundary(
                     ?: throw McpProtocolException("MCP resource response is invalid")
                 val text = item["text"]?.jsonPrimitive?.takeIf(JsonPrimitive::isString)?.contentOrNull
                 val blob = item["blob"]?.jsonPrimitive?.takeIf(JsonPrimitive::isString)?.contentOrNull
+                val hasBlob = !blob.isNullOrEmpty()
+                val blobTooLarge = blob != null && blob.isNotEmpty() && blob.length > MAX_MCP_RESOURCE_BLOB_BASE64_CHARACTERS
                 McpRemoteResourceContent(
                     uri = resourceUri,
                     mimeType = item["mimeType"]?.jsonPrimitive?.contentOrNull,
                     text = text,
-                    hasBlob = !blob.isNullOrEmpty(),
+                    hasBlob = hasBlob,
+                    blobBase64 = blob?.takeIf { hasBlob && !blobTooLarge },
+                    blobTooLarge = blobTooLarge,
                 )
             }
             if (decodedContents.none { it.uri == uri }) {
