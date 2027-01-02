@@ -156,6 +156,7 @@ import me.rerere.rikkahub.shared.core.tools.McpChatToolRegistryFactory
 import me.rerere.rikkahub.shared.core.tools.McpProtocolException
 import me.rerere.rikkahub.shared.core.tools.McpFunctionToolAdapter
 import me.rerere.rikkahub.shared.core.tools.McpToolAuthorization
+import me.rerere.rikkahub.shared.core.tools.LocalTimeInfoFunctionTool
 import me.rerere.rikkahub.shared.core.tools.toMcpHttpServer
 import me.rerere.rikkahub.shared.core.provider.OAuthClientConfig
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthCredentialVaultStore
@@ -593,6 +594,12 @@ fun RikkaHubAppleRoot(
     }
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
     val activeAssistant = assistantCatalog.entries[snapshot.conversation.assistantId]?.assistant
+    val enabledLocalToolNames = (activeAssistant?.get("localTools") as? JsonArray)
+        ?.mapNotNull { option ->
+            (option as? JsonObject)?.get("type")?.let { (it as? JsonPrimitive)?.contentOrNull }
+        }
+        ?.toSet()
+        ?: setOf("time_info")
     val activeWorkspaceId = activeAssistant?.get("workspaceId")
         ?.let { (it as? JsonPrimitive)?.contentOrNull }
         ?.takeIf(::isSafeWorkspaceId)
@@ -617,6 +624,7 @@ fun RikkaHubAppleRoot(
             val config = snapshot.conversation.config
             val assistant = activeAssistant
             val baseTools = buildList {
+                if ("time_info" in enabledLocalToolNames) add(LocalTimeInfoFunctionTool.create())
                 if (config?.webSearchEnabled == true) addAll(activeSearchTools)
                 if (config?.agentModeEnabled == true) {
                     // The request path reports this failure through the chat session. Keep the

@@ -171,6 +171,12 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun loadedPromptAndResourceCatalogsCanRefreshOnlyWhenIdle() {
+        assertEquals(true, canRefreshMcpCatalog(loading = false))
+        assertEquals(false, canRefreshMcpCatalog(loading = true))
+    }
+
+    @Test
     fun resourceReadOffersInPlaceRetryAfterFailureOnly() {
         assertEquals(true, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = false, error = "offline"))
         assertEquals(false, shouldOfferMcpResourceReadRetry(loading = true, selectedUri = "file:///guide.md", hasLoadedContents = false, error = "offline"))

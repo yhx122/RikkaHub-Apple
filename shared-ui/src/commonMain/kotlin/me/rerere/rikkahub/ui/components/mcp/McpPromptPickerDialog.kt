@@ -87,6 +87,9 @@ internal fun McpPromptPickerDialog(
                 Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                TextButton(enabled = canRefreshMcpCatalog(loading), onClick = { reloadAttempt++ }) {
+                    Text(if (loading) "正在刷新 Prompts…" else "刷新 Prompts")
+                }
                 when {
                     loading && prompts == null -> Text("正在读取服务器 prompts…")
                     prompts?.isEmpty() == true -> Text("此服务器没有可用的 prompts。")

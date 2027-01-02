@@ -138,6 +138,9 @@ internal fun McpResourceBrowserDialog(
                 Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                TextButton(enabled = canRefreshMcpCatalog(loading), onClick = { reloadAttempt++ }) {
+                    Text(if (loading) "正在刷新资源…" else "刷新资源和模板")
+                }
                 when {
                     loading && resources == null -> Text("正在读取资源…")
                     !loading && resources?.isEmpty() == true && templates?.isEmpty() != false -> Text("服务器没有公开可读资源或资源模板。")

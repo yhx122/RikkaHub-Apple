@@ -91,6 +91,9 @@ fun isCurrentMcpConnectionTestResult(
 fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error: String?): Boolean =
     !loading && !hasLoadedResult && !error.isNullOrBlank()
 
+/** Loaded MCP catalogs are snapshots and need an explicit user action to observe server updates. */
+fun canRefreshMcpCatalog(loading: Boolean): Boolean = !loading
+
 data class McpPromptPreviewRequest(
     val promptName: String,
     val arguments: Map<String, String>,
