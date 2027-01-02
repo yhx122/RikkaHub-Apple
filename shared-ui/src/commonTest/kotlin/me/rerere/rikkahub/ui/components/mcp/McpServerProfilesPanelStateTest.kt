@@ -177,6 +177,13 @@ class McpServerProfilesPanelStateTest {
     }
 
     @Test
+    fun disabledServerCannotOpenLivePromptOrResourceBrowsers() {
+        assertEquals(true, canBrowseMcpServer(enabled = true, busy = false))
+        assertEquals(false, canBrowseMcpServer(enabled = false, busy = false))
+        assertEquals(false, canBrowseMcpServer(enabled = true, busy = true))
+    }
+
+    @Test
     fun resourceReadOffersInPlaceRetryAfterFailureOnly() {
         assertEquals(true, shouldOfferMcpResourceReadRetry(loading = false, selectedUri = "file:///guide.md", hasLoadedContents = false, error = "offline"))
         assertEquals(false, shouldOfferMcpResourceReadRetry(loading = true, selectedUri = "file:///guide.md", hasLoadedContents = false, error = "offline"))

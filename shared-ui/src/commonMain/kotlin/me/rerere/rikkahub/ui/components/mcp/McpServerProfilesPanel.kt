@@ -231,10 +231,16 @@ fun McpServerProfilesPanel(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (onListPrompts != null && onGetPrompt != null && onPromptSelected != null) {
-                            TextButton(enabled = !saving && testingServerId == null, onClick = { promptServer = server }) { Text("Prompts") }
+                            TextButton(
+                                enabled = !saving && canBrowseMcpServer(server.enabled, testingServerId != null),
+                                onClick = { promptServer = server },
+                            ) { Text("Prompts") }
                         }
                         if (onListResources != null && onReadResource != null) {
-                            TextButton(enabled = !saving && testingServerId == null, onClick = { resourceServer = server }) { Text("Resources") }
+                            TextButton(
+                                enabled = !saving && canBrowseMcpServer(server.enabled, testingServerId != null),
+                                onClick = { resourceServer = server },
+                            ) { Text("Resources") }
                         }
                         TextButton(enabled = !saving, onClick = { begin(server) }) { Text("编辑") }
                         TextButton(enabled = !saving, onClick = { deleting = server; deleteError = null }) { Text("删除") }

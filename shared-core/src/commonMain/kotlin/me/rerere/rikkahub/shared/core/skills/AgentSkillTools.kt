@@ -92,18 +92,31 @@ object AgentSkillTools {
                 if (pathElement != null && pathElement !is JsonPrimitive) return@RegisteredFunctionTool skillError("invalid_arguments")
                 val path = (pathElement as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (pathElement != null && path == null) return@RegisteredFunctionTool skillError("invalid_arguments")
+                var resolvedPath: String? = null
                 val body = if (path.isNullOrBlank()) {
                     extractInstructions(skill.content)
                 } else {
                     if (!SkillPackageValidator.isSafeRelativePath(path)) return@RegisteredFunctionTool skillError("invalid_resource_path")
-                    if (path.equals("SKILL.md", ignoreCase = true)) skill.content
-                    else skill.resources[path] ?: return@RegisteredFunctionTool skillError("resource_unavailable")
+                    if (path.equals("SKILL.md", ignoreCase = true)) {
+                        resolvedPath = "SKILL.md"
+                        skill.content
+                    } else {
+                        // Resource paths are XML-escaped in promptContext. Resolve a copied
+                        // escaped path back to the already validated package key without decoding
+                        // or interpreting it as a filesystem path.
+                        val resource = skill.resources.entries.firstOrNull { (storedPath, _) ->
+                            SkillPackageValidator.isSafeRelativePath(storedPath) &&
+                                (storedPath == path || storedPath.escapeXml() == path)
+                        } ?: return@RegisteredFunctionTool skillError("resource_unavailable")
+                        resolvedPath = resource.key
+                        resource.value
+                    }
                 }
                 val truncated = body.length > MAX_ACTIVATED_BODY_CHARS
                 val instructions = body.safePrefix(MAX_ACTIVATED_BODY_CHARS)
                 buildJsonObject {
                     put("name", skill.metadata.name)
-                    if (!path.isNullOrBlank()) put("path", path)
+                    resolvedPath?.let { put("path", it) }
                     put("instructions", instructions)
                     put("truncated", truncated)
                 }

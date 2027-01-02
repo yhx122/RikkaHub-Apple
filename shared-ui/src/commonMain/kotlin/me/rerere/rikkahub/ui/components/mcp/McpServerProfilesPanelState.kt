@@ -94,6 +94,9 @@ fun shouldOfferMcpBrowserRetry(loading: Boolean, hasLoadedResult: Boolean, error
 /** Loaded MCP catalogs are snapshots and need an explicit user action to observe server updates. */
 fun canRefreshMcpCatalog(loading: Boolean): Boolean = !loading
 
+/** Browsing uses the live server session and must stay unavailable while a profile is disabled. */
+fun canBrowseMcpServer(enabled: Boolean, busy: Boolean): Boolean = enabled && !busy
+
 data class McpPromptPreviewRequest(
     val promptName: String,
     val arguments: Map<String, String>,

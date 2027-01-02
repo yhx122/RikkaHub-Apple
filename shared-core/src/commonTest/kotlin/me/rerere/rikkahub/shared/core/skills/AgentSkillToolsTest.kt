@@ -179,6 +179,25 @@ class AgentSkillToolsTest {
     }
 
     @Test
+    fun activatesResourceWhenModelCopiesXmlEscapedPathFromPrompt() = kotlinx.coroutines.test.runTest {
+        val storedPath = "references/a&b<notes>.md"
+        val selected = skill("research", "Read the linked note.", enabled = true).copy(
+            resources = mapOf(storedPath to "Imported reference content."),
+        )
+        val context = AgentSkillTools.promptContext(listOf(selected))
+        val tool = AgentSkillTools.create(listOf(selected)).single()
+
+        assertTrue(context.contains("<resource>references/a&amp;b&lt;notes&gt;.md</resource>"))
+        val result = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "references/a&amp;b&lt;notes&gt;.md")
+        })
+
+        assertEquals(storedPath, result["path"]?.jsonPrimitive?.content)
+        assertEquals("Imported reference content.", result["instructions"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun publishesBoundedExactResourcePathsOnlyForSelectedEnabledSkills() {
         val selected = skill("research", "Read the linked reference.", enabled = true).copy(
             resources = mapOf(

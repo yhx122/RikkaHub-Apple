@@ -109,7 +109,7 @@ class AssistantConfigEditorStateTest {
         assertEquals(true, repository.create(source))
 
         val edited = AssistantConfigEditorState.from(repository.load().entries.getValue("assistant-a"))
-            .copy(systemPrompt = "new prompt", chatModelId = "", localTools = setOf("clipboard", "tts"))
+            .copy(systemPrompt = "new prompt", chatModelId = "")
         assertEquals(true, repository.update("assistant-a", edited.toPatchOrNull()!!))
 
         val restored = repository.load().entries.getValue("assistant-a")
@@ -117,7 +117,7 @@ class AssistantConfigEditorStateTest {
         assertEquals("new prompt", assistant["systemPrompt"]!!.jsonPrimitive.content)
         assertEquals(true, assistant["chatModelId"]!!.toString() == "null") // empty selects the global default
         assertEquals(
-            setOf("clipboard", "tts", "future_tool"),
+            setOf("time_info", "future_tool"),
             assistant["localTools"]!!.jsonArray.map { it.jsonObject["type"]!!.jsonPrimitive.content }.toSet(),
         )
         assertEquals("true", assistant["localTools"]!!.jsonArray.single { it.jsonObject["type"]!!.jsonPrimitive.content == "future_tool" }
@@ -126,6 +126,16 @@ class AssistantConfigEditorStateTest {
         assertEquals("model-b", restored.conversationConfig!!["chatModelId"]!!.jsonPrimitive.content)
         assertEquals("7", restored.conversationConfig!!["futureConfig"]!!.jsonPrimitive.content)
         assertEquals("mcp-a", assistant["mcpServers"]!!.jsonArray.single().jsonPrimitive.content)
+    }
+
+    @Test
+    fun unavailableAndroidLocalToolsRemainSelectedAndCannotBeChangedInAppleEditor() {
+        val original = setOf("time_info", "clipboard", "calendar")
+
+        assertEquals(original, updateAssistantLocalToolSelection(original, "clipboard", selected = false))
+        assertEquals(original, updateAssistantLocalToolSelection(original, "tts", selected = true))
+        assertEquals(setOf("clipboard", "calendar"), updateAssistantLocalToolSelection(original, "time_info", selected = false))
+        assertEquals(original, updateAssistantLocalToolSelection(original - "time_info", "time_info", selected = true))
     }
 
     private class MemoryAssistantProfileStore(var value: String? = null) : AssistantProfileStore {

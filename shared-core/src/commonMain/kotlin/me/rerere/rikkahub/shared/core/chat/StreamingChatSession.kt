@@ -770,7 +770,6 @@ class StreamingChatSession(
     private fun unavailableToolCallIds(batch: PendingToolBatch): Set<String> = batch.plans
         .filterIsInstance<ToolExecutionPlan.Rejected>()
         .filter { it.problem == ToolExecutionProblem.UNKNOWN_TOOL }
-        .filter { it.call.name.startsWith("mcp_") }
         .filter { it.call.output == null }
         .mapTo(mutableSetOf()) { it.call.callId }
 

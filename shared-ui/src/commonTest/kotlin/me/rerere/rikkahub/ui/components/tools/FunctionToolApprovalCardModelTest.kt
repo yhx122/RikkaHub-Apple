@@ -39,10 +39,10 @@ class FunctionToolApprovalCardModelTest {
             isToolAvailable = false,
         )
 
-        assertEquals("等待 MCP 服务器连接", pending.statusLabel)
+        assertEquals("等待工具可用", pending.statusLabel)
         assertTrue(pending.showDecisionButtons)
         assertFalse(pending.decisionButtonsEnabled)
-        assertEquals("已批准 · 等待 MCP 服务器连接", approved.statusLabel)
+        assertEquals("已批准 · 等待工具可用", approved.statusLabel)
         assertFalse(approved.showDecisionButtons)
     }
 

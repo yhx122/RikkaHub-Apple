@@ -346,33 +346,6 @@ class StreamingChatSessionTest {
     }
 
     @Test
-    fun restoredNonMcpUnknownToolIsRejectedInsteadOfWaitingForMcpReconnect() = runTest {
-        val conversation = ChatConversation(
-            id = "restored-removed-tool",
-            assistantId = "assistant",
-            nodes = listOf(MessageNode("assistant-node", listOf(ChatMessage(
-                "assistant", ChatRole.ASSISTANT,
-                listOf(ChatPart.Tool("removed-call", "removed_tool", "{}")),
-                2,
-            )))),
-            createdAtEpochMillis = 1,
-        )
-        val session = StreamingChatSession(
-            initialConversation = conversation,
-            scope = backgroundScope,
-            transport = ChatStreamTransport { _, _ -> flow { emit(ChatStreamEvent.TextDelta("safe")) } },
-            toolRegistry = FunctionToolRegistry(emptyList()),
-        )
-
-        runCurrent()
-
-        assertTrue(session.snapshot.value.unavailableToolCallIds.isEmpty())
-        val removedTool = session.snapshot.value.conversation.selectedMessages
-            .flatMap(ChatMessage::parts).filterIsInstance<ChatPart.Tool>().single()
-        assertEquals("{\"error\":\"tool_not_executed\"}", removedTool.output)
-    }
-
-    @Test
     fun toolRegistryCanBeReboundBetweenTurns() = runTest {
         val session = StreamingChatSession(
             initialConversation = ChatConversation("conversation", "assistant", createdAtEpochMillis = 1),

@@ -16,6 +16,17 @@ data class AssistantMcpServerOption(val id: String, val name: String)
 data class AssistantSkillOption(val name: String, val description: String)
 data class AssistantCustomBodyDraft(val key: String, val valueJson: String)
 
+/** Only time_info is currently connected to an Apple chat tool implementation. */
+internal fun isAssistantLocalToolAvailable(wireName: String): Boolean = wireName == "time_info"
+
+/** Keep Android-only selections intact while preventing users from enabling or disabling them here. */
+internal fun updateAssistantLocalToolSelection(
+    current: Set<String>,
+    wireName: String,
+    selected: Boolean,
+): Set<String> = if (!isAssistantLocalToolAvailable(wireName)) current
+else if (selected) current + wireName else current - wireName
+
 data class AssistantConfigEditorState(
     val name: String = "",
     val systemPrompt: String = "",

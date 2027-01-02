@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -175,17 +176,27 @@ fun AssistantConfigEditor(
         Text("本地工具")
         Text("工具是否可执行取决于当前平台及授权状态。")
         LOCAL_TOOL_OPTIONS.forEach { (wireName, label) ->
+            val available = isAssistantLocalToolAvailable(wireName)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Checkbox(
                     checked = wireName in state.localTools,
-                    enabled = !saving,
+                    enabled = !saving && available,
                     onCheckedChange = { checked ->
                         state = state.copy(
-                            localTools = if (checked) state.localTools + wireName else state.localTools - wireName,
+                            localTools = updateAssistantLocalToolSelection(state.localTools, wireName, checked),
                         )
                     },
                 )
-                Text(label)
+                Column {
+                    Text(label)
+                    if (!available) {
+                        Text(
+                            "当前平台不可用",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 

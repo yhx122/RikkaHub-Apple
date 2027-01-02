@@ -27,9 +27,9 @@ data class FunctionToolApprovalCardModel(
             isToolAvailable: Boolean = true,
         ): FunctionToolApprovalCardModel {
             val status = when (tool.approval) {
-                ToolApproval.PENDING -> if (isToolAvailable) "等待审批" else "等待 MCP 服务器连接"
+                ToolApproval.PENDING -> if (isToolAvailable) "等待审批" else "等待工具可用"
                 ToolApproval.APPROVED -> when {
-                    !isToolAvailable && tool.output == null -> "已批准 · 等待 MCP 服务器连接"
+                    !isToolAvailable && tool.output == null -> "已批准 · 等待工具可用"
                     tool.output.isInterruptedToolResult() -> "执行中断 · 结果不确定"
                     tool.output != null -> "已批准 · 已完成"
                     isGenerating -> "已批准 · 执行中"
@@ -37,7 +37,7 @@ data class FunctionToolApprovalCardModel(
                 }
                 ToolApproval.DENIED -> "已拒绝"
                 ToolApproval.AUTO -> when {
-                    !isToolAvailable && tool.output == null -> "等待 MCP 服务器连接"
+                    !isToolAvailable && tool.output == null -> "等待工具可用"
                     tool.output.isInterruptedToolResult() -> "执行中断 · 结果不确定"
                     tool.output != null -> "自动执行 · 已完成"
                     isGenerating -> "自动执行 · 执行中"

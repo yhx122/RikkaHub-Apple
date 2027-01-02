@@ -587,7 +587,7 @@ private fun ImportedOriginalConversationCapsule.toReviewItem(key: Int, archiveNa
     stagedFiles = stagedFiles,
 )
 
-private fun List<me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationRows>.attachmentFileUriPrefix(): String? {
+internal fun List<me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConversationRows>.attachmentFileUriPrefix(): String? {
     val urls = flatMap { conversation ->
         conversation.messageNodes.flatMap { node ->
             runCatching { Json.parseToJsonElement(node.messagesJson) as? JsonArray }
@@ -607,7 +607,9 @@ private fun List<me.rerere.rikkahub.shared.core.migration.AndroidFullBackupConve
     }.distinct()
     if (urls.isEmpty()) return null
     val prefixes = urls.map { url ->
-        val rootIndex = listOf("upload/", "fonts/").mapNotNull { root -> url.indexOf(root).takeIf { it >= 0 } }.minOrNull()
+        val rootIndex = listOf("upload/", "fonts/", "skills/", "media_creation/")
+            .mapNotNull { root -> url.indexOf(root).takeIf { it >= 0 } }
+            .minOrNull()
             ?: return null
         url.substring(0, rootIndex)
     }.distinct()
