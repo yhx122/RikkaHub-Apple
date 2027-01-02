@@ -154,13 +154,13 @@ actual fun AttachmentPickerButton(
                                 var copiedCount = 0
                                 var failedCount = 0
                                 pickerAnnouncement = "本次选择了 ${providers.size} 张照片，正在添加。"
-                                providers.forEach { provider ->
+                                providers.forEach { selection ->
                                     try {
-                                        val data = provider.loadImageData()
+                                        val data = selection.provider.loadImageData()
                                         // Do not let cancellation discard the result after bytes
                                         // have been copied; callback immediately transfers ownership.
                                         val attachment = withContext(NonCancellable + Dispatchers.Default) {
-                                            copyPhotoDataIntoPrivateStorage(data)
+                                            copyPhotoDataIntoPrivateStorage(data, selection.suggestedName)
                                         }
                                         if (attachment == null) {
                                             failedCount++
@@ -280,17 +280,22 @@ private class PickerDelegate(
 }
 
 private class PhotoPickerDelegate(
-    private val onPicked: (List<NSItemProvider>) -> Unit,
+    private val onPicked: (List<PhotoPickerSelection>) -> Unit,
     private val onCancelled: () -> Unit,
     private val clear: () -> Unit,
 ) : NSObject(), PHPickerViewControllerDelegateProtocol {
     override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
         picker.dismissViewControllerAnimated(true, completion = null)
-        val providers = didFinishPicking.mapNotNull { (it as? PHPickerResult)?.itemProvider }
-        if (providers.isEmpty()) onCancelled() else onPicked(providers)
+        val selections = didFinishPicking.mapNotNull { result ->
+            val provider = (result as? PHPickerResult)?.itemProvider ?: return@mapNotNull null
+            PhotoPickerSelection(provider, provider.suggestedName)
+        }
+        if (selections.isEmpty()) onCancelled() else onPicked(selections)
         clear()
     }
 }
+
+private data class PhotoPickerSelection(val provider: NSItemProvider, val suggestedName: String?)
 
 private class CameraPickerDelegate(
     private val onPicked: (UIImage) -> Unit,
@@ -385,7 +390,7 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
 }.getOrNull()
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-private fun copyPhotoDataIntoPrivateStorage(data: NSData): PickedAttachment? = runCatching {
+private fun copyPhotoDataIntoPrivateStorage(data: NSData, suggestedName: String?): PickedAttachment? = runCatching {
     require(data.length in 1uL..MAX_PICKED_IMAGE_BYTES.toULong())
     val bytes = readAttachmentDataBytes(data) ?: error("Selected photo is empty")
     val mimeType = StagedImageAttachment.sniffMediaType(bytes) ?: error("Unsupported photo format")
@@ -408,8 +413,9 @@ private fun copyPhotoDataIntoPrivateStorage(data: NSData): PickedAttachment? = r
     val manager = NSFileManager.defaultManager
     check(manager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null) ||
         manager.fileExistsAtPath(folder)) { "Could not create private attachment directory" }
-    val fileName = "Photo-${NSUUID().UUIDString.lowercase()}.$extension"
-    val destination = "$folder/$fileName"
+    val fileName = safePhotoAttachmentFileName(suggestedName, extension)
+    val storedName = "Photo-${NSUUID().UUIDString.lowercase()}.$extension"
+    val destination = "$folder/$storedName"
     try {
         val imageData = bytes.toNSData()
         check(manager.createFileAtPath(destination, contents = imageData, attributes = null)) {

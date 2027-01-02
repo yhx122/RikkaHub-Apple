@@ -518,14 +518,24 @@ class StreamingChatSession(
                                         }
                                         ToolCallBuffer()
                                     }
+                                    val callIdTooLarge = previous.callIdTooLarge ||
+                                        (event.callId != null && event.callId.length > MAX_TOOL_CALL_ID_CHARS)
+                                    val nameTooLarge = previous.nameTooLarge ||
+                                        event.name.orEmpty().length > MAX_TOOL_NAME_CHARS - previous.name.length
                                     val argumentsTooLarge = previous.argumentsTooLarge ||
                                         event.arguments.length > MAX_TOOL_ARGUMENT_CHARS - previous.arguments.length
                                     val callIdConflicted = previous.callIdConflicted ||
                                         (previous.callId != null && event.callId != null && previous.callId != event.callId)
                                     toolCalls[event.index] = previous.copy(
-                                        callId = previous.callId ?: event.callId,
-                                        name = previous.name + event.name.orEmpty(),
+                                        callId = when {
+                                            callIdTooLarge -> null
+                                            previous.callId != null -> previous.callId
+                                            else -> event.callId
+                                        },
+                                        name = if (nameTooLarge) previous.name else previous.name + event.name.orEmpty(),
                                         arguments = if (argumentsTooLarge) previous.arguments else previous.arguments + event.arguments,
+                                        callIdTooLarge = callIdTooLarge,
+                                        nameTooLarge = nameTooLarge,
                                         argumentsTooLarge = argumentsTooLarge,
                                         callIdConflicted = callIdConflicted,
                                     )
@@ -612,6 +622,8 @@ class StreamingChatSession(
                     .filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
                 val plans = bufferedCalls.map { (call, buffered) ->
                     when {
+                        buffered.callIdTooLarge -> ToolExecutionPlan.Rejected(call.copy(callId = ""), ToolExecutionProblem.INVALID_CALL_ID)
+                        buffered.nameTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
                         buffered.callIdConflicted -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
                         buffered.argumentsTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
                         call.callId in duplicateIds -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
@@ -846,6 +858,8 @@ class StreamingChatSession(
         val callId: String? = null,
         val name: String = "",
         val arguments: String = "",
+        val callIdTooLarge: Boolean = false,
+        val nameTooLarge: Boolean = false,
         val argumentsTooLarge: Boolean = false,
         val callIdConflicted: Boolean = false,
     )
@@ -862,6 +876,8 @@ class StreamingChatSession(
 
     private companion object {
         const val MAX_TOOL_CALLS_PER_ROUND = 32
+        const val MAX_TOOL_CALL_ID_CHARS = 1024
+        const val MAX_TOOL_NAME_CHARS = 1024
         const val MAX_TOOL_ARGUMENT_CHARS = 128 * 1024
         const val TRANSIENT_RETRY_DELAY_MILLIS = 250L
         val RETRYABLE_HTTP_STATUSES = setOf(408, 425, 429, 500, 502, 503, 504)

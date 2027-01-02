@@ -17,6 +17,14 @@ class PickedAttachmentTest {
     }
 
     @Test
+    fun photoAttachmentKeepsSuggestedDisplayNameButUsesDetectedFormatExtension() {
+        assertEquals("IMG_2048.jpg", safePhotoAttachmentFileName("IMG_2048.HEIC", "jpg"))
+        assertEquals("shared-photo.png", safePhotoAttachmentFileName("/unsafe/shared-photo.jpeg", "png"))
+        assertEquals("Photo.heic", safePhotoAttachmentFileName(null, "heic"))
+        assertEquals("Photo.jpg", safePhotoAttachmentFileName(".hidden", "jpg"))
+    }
+
+    @Test
     fun documentPickerEnforcesSharedDocumentAndImageSizeLimits() {
         assertEquals(false, isValidPickedAttachmentSize(0, "application/pdf"))
         assertEquals(true, isValidPickedAttachmentSize(MAX_PICKED_DOCUMENT_BYTES.toLong(), "application/pdf"))

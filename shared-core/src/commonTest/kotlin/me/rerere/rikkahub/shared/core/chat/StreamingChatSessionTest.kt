@@ -1132,6 +1132,57 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun oversizedStreamedToolNameAndCallIdAreRejectedWithoutUnboundedBuffering() = runTest {
+        val firstNameChunk = "n".repeat(600)
+        val secondNameChunk = "m".repeat(600)
+        val oversizedCallId = "c".repeat(1_025)
+        var handlerCalls = 0
+        var transportTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("write", "Write", "{\"type\":\"object\"}")) {
+                handlerCalls++
+                JsonObject(emptyMap())
+            }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("bounded-tool-metadata", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                transportTurns++
+                flow {
+                    if (transportTurns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "name-call", firstNameChunk, "{}"))
+                        emit(ChatStreamEvent.ToolCallDelta(0, null, secondNameChunk, ""))
+                        emit(ChatStreamEvent.ToolCallDelta(1, oversizedCallId, "write", "{}"))
+                    } else {
+                        val returned = messages.filter { it.role == ChatRole.TOOL }
+                        assertEquals(1, returned.size)
+                        assertEquals("name-call", returned.single().toolCallId)
+                        assertEquals("{\"error\":\"tool_not_executed\"}", returned.single().textContent())
+                        emit(ChatStreamEvent.TextDelta("The invalid tool calls were rejected."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        val toolParts = session.snapshot.value.conversation.selectedMessages
+            .flatMap(ChatMessage::parts)
+            .filterIsInstance<ChatPart.Tool>()
+        assertEquals(0, handlerCalls)
+        assertEquals(2, transportTurns)
+        assertEquals(2, toolParts.size)
+        assertEquals(firstNameChunk.length, toolParts[0].name.length)
+        assertEquals("name-call", toolParts[0].callId)
+        assertEquals("{\"error\":\"tool_not_executed\"}", toolParts[0].output)
+        assertEquals("", toolParts[1].callId)
+        assertEquals("write", toolParts[1].name)
+        assertEquals("{\"error\":\"tool_not_executed\"}", toolParts[1].output)
+    }
+
+    @Test
     fun oversizedToolCallBatchIsRejectedBeforeAnyToolExecutes() = runTest {
         var handlerCalls = 0
         var transportTurns = 0

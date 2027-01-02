@@ -214,8 +214,8 @@ class KtorMcpSessionBoundary(
     }
 
     override suspend fun listPrompts(serverId: String): List<McpRemotePrompt> = lockForServer(serverId).withLock {
-        val active = session(serverId)
         try {
+            val active = session(serverId)
             val prompts = linkedMapOf<String, McpRemotePrompt>()
             val seenCursors = mutableSetOf<String>()
             var cursor: String? = null
@@ -251,9 +251,11 @@ class KtorMcpSessionBoundary(
                 }
                 cursor = nextCursor
             } while (cursor != null)
+            markReachable(serverId)
             prompts.values.toList()
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }
@@ -264,8 +266,8 @@ class KtorMcpSessionBoundary(
         arguments: JsonObject,
     ): McpRemotePromptResult = lockForServer(serverId).withLock {
         require(promptName.isNotBlank()) { "MCP prompt name is required" }
-        val active = session(serverId)
         try {
+            val active = session(serverId)
             val result = rpc(active, "prompts/get", buildJsonObject {
                 put("name", promptName)
                 put("arguments", arguments)
@@ -274,16 +276,18 @@ class KtorMcpSessionBoundary(
                 ?: throw McpProtocolException("MCP prompts/get response is invalid")
             if (rawMessages.size > MAX_MCP_PROMPT_MESSAGES) throw McpProtocolException("MCP prompt response exceeded the message limit")
             val messages = rawMessages.map { it as? JsonObject ?: throw McpProtocolException("MCP prompt response is invalid") }
+            markReachable(serverId)
             McpRemotePromptResult(result["description"]?.jsonPrimitive?.contentOrNull, messages)
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }
 
     override suspend fun listResources(serverId: String): List<McpRemoteResource> = lockForServer(serverId).withLock {
-        val active = session(serverId)
         try {
+            val active = session(serverId)
             val resources = linkedMapOf<String, McpRemoteResource>()
             val seenCursors = mutableSetOf<String>()
             var cursor: String? = null
@@ -317,17 +321,19 @@ class KtorMcpSessionBoundary(
                 }
                 cursor = nextCursor
             } while (cursor != null)
+            markReachable(serverId)
             resources.values.toList()
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }
 
     override suspend fun readResource(serverId: String, uri: String): List<McpRemoteResourceContent> = lockForServer(serverId).withLock {
         require(uri.isNotBlank()) { "MCP resource URI is required" }
-        val active = session(serverId)
         try {
+            val active = session(serverId)
             val result = rpc(active, "resources/read", buildJsonObject { put("uri", uri) }, retryExpiredSession = true)
             val contents = result["contents"] as? JsonArray
                 ?: throw McpProtocolException("MCP resources/read response is invalid")
@@ -348,16 +354,18 @@ class KtorMcpSessionBoundary(
             if (decodedContents.none { it.uri == uri }) {
                 throw McpProtocolException("MCP resource response URI does not match request")
             }
+            markReachable(serverId)
             decodedContents
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }
 
     override suspend fun listResourceTemplates(serverId: String): List<McpRemoteResourceTemplate> = lockForServer(serverId).withLock {
-        val active = session(serverId)
         try {
+            val active = session(serverId)
             val templates = linkedMapOf<String, McpRemoteResourceTemplate>()
             val seenCursors = mutableSetOf<String>()
             var cursor: String? = null
@@ -393,9 +401,11 @@ class KtorMcpSessionBoundary(
                 }
                 cursor = nextCursor
             } while (cursor != null)
+            markReachable(serverId)
             templates.values.toList()
         } catch (failure: Exception) {
             discardSession(serverId)
+            markUnreachable(serverId)
             throw failure
         }
     }

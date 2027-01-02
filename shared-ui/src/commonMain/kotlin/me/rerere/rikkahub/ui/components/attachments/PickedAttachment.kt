@@ -18,6 +18,24 @@ internal fun isValidPickedAttachmentSize(sizeBytes: Long, mimeType: String): Boo
     return sizeBytes in 1L..maximumBytes.toLong()
 }
 
+/** Keep a Photos provider's display name while storing only a sanitized, MIME-matched filename. */
+internal fun safePhotoAttachmentFileName(suggestedName: String?, extension: String): String {
+    val safeName = suggestedName.orEmpty()
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .filter { it.code >= 32 && it.code !in 127..159 }
+        .trim()
+        .take(120)
+        .trimEnd('.', ' ')
+        .takeIf(String::isNotBlank)
+        ?: "Photo"
+    val baseName = (if (safeName.substringAfterLast('.', "").isNotEmpty()) safeName.substringBeforeLast('.') else safeName)
+        .trimEnd('.', ' ')
+        .takeIf(String::isNotBlank)
+        ?: "Photo"
+    return "$baseName.$extension"
+}
+
 internal fun attachmentPickerFailureMessage(copiedCount: Int, failedCount: Int): String =
     if (copiedCount == 0) {
         "所选附件未能读取或复制到应用存储。请检查文件访问权限和设备空间后重试。"

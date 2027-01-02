@@ -117,6 +117,46 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
+    fun resourceFailureAndPromptReconnectPublishToolCatalogReachabilityChanges() = runTest {
+        var initializations = 0
+        var failResourceList = false
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            val id = Json.parseToJsonElement(body).jsonObject["id"]
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializations++
+                    respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                }
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("tools/list") -> respond(
+                    """{"jsonrpc":"2.0","id":$id,"result":{"tools":[{"name":"tool-$initializations"}]}}""",
+                )
+                body.contains("resources/list") && failResourceList -> respond("resource server offline", HttpStatusCode.ServiceUnavailable)
+                body.contains("resources/list") -> respond("""{"jsonrpc":"2.0","id":$id,"result":{"resources":[]}}""")
+                body.contains("prompts/list") -> respond("""{"jsonrpc":"2.0","id":$id,"result":{"prompts":[]}}""")
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        assertEquals("tool-1", boundary.listTools("server").single().name)
+        val reachableRevision = boundary.toolCatalogRevision.value
+        failResourceList = true
+        assertFailsWith<McpProtocolException> { boundary.listResources("server") }
+        val disconnectedRevision = boundary.toolCatalogRevision.value
+        assertTrue(disconnectedRevision > reachableRevision)
+
+        failResourceList = false
+        assertTrue(boundary.listPrompts("server").isEmpty())
+        val reconnectedRevision = boundary.toolCatalogRevision.value
+        assertTrue(reconnectedRevision > disconnectedRevision)
+        assertEquals("tool-2", boundary.listTools("server").single().name)
+        assertEquals(2, initializations)
+        client.close()
+    }
+
+    @Test
     fun disconnectClosesLegacySseSessionAndReopensOnNextUse() = runTest {
         var sseOpens = 0
         val client = HttpClient(MockEngine { request ->
