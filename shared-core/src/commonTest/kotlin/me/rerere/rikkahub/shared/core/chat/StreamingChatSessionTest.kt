@@ -1548,6 +1548,53 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun failedToolInBatchDoesNotBlockSiblingToolOrLoseEitherResult() = runTest {
+        var failureCalls = 0
+        var successCalls = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("fail_lookup", "Fail lookup", "{}")) {
+                    failureCalls++
+                    error("private lookup detail")
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("load_record", "Load record", "{}")) {
+                    successCalls++
+                    JsonObject(mapOf("record" to kotlinx.serialization.json.JsonPrimitive("r-17")))
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("mixed-tool-batch", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                turns++
+                flow {
+                    if (turns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "fail-call", "fail_lookup", "{}"))
+                        emit(ChatStreamEvent.ToolCallDelta(1, "record-call", "load_record", "{}"))
+                    } else {
+                        val results = messages.filter { it.role == ChatRole.TOOL }
+                        assertEquals(listOf("fail-call", "record-call"), results.map { it.toolCallId })
+                        assertEquals("{\"error\":\"tool_execution_failed\"}", results[0].textContent())
+                        assertFalse(results[0].textContent().contains("private lookup detail"))
+                        assertEquals("{\"record\":\"r-17\"}", results[1].textContent())
+                        emit(ChatStreamEvent.TextDelta("The record was loaded; the optional lookup failed."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("Load the record and look it up")))!!.join()
+
+        assertEquals(1, failureCalls)
+        assertEquals(1, successCalls)
+        assertEquals(2, turns)
+        assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("record was loaded"))
+    }
+
+    @Test
     fun cancellingApprovedBatchDoesNotRepeatAnInterruptedTool() = runTest {
         var firstCalls = 0
         var secondCalls = 0
