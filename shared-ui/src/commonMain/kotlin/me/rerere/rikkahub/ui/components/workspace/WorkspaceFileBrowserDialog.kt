@@ -1,0 +1,283 @@
+package me.rerere.rikkahub.ui.components.workspace
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileEntry
+import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileStore
+import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileTools
+
+/** Browses the active private workspace and edits bounded UTF-8 text files. */
+@Composable
+fun WorkspaceFileBrowserDialog(
+    store: WorkspaceFileStore,
+    onDismiss: () -> Unit,
+) {
+    var directory by remember(store) { mutableStateOf("") }
+    var reloadRevision by remember(store) { mutableStateOf(0) }
+    var entries by remember(store) { mutableStateOf<List<WorkspaceFileEntry>?>(null) }
+    var listing by remember(store) { mutableStateOf(true) }
+    var listError by remember(store) { mutableStateOf<String?>(null) }
+    var selectedPath by remember(store) { mutableStateOf<String?>(null) }
+    var loadedPath by remember(store) { mutableStateOf<String?>(null) }
+    var draft by remember(store) { mutableStateOf("") }
+    var originalContent by remember(store) { mutableStateOf<String?>(null) }
+    var reading by remember(store) { mutableStateOf(false) }
+    var readError by remember(store) { mutableStateOf<String?>(null) }
+    var fileTooLarge by remember(store) { mutableStateOf(false) }
+    var saving by remember(store) { mutableStateOf(false) }
+    var saveError by remember(store) { mutableStateOf<String?>(null) }
+    var savedNotice by remember(store) { mutableStateOf<String?>(null) }
+    var navigationNotice by remember(store) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(store, directory, reloadRevision) {
+        listing = true
+        entries = null
+        listError = null
+        try {
+            entries = store.list(directory)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            listError = "无法读取此目录。请重试或返回上级目录。"
+        } finally {
+            listing = false
+        }
+    }
+
+    LaunchedEffect(store, selectedPath) {
+        val path = selectedPath ?: run {
+            loadedPath = null
+            draft = ""
+            originalContent = null
+            reading = false
+            readError = null
+            fileTooLarge = false
+            saveError = null
+            savedNotice = null
+            return@LaunchedEffect
+        }
+        loadedPath = null
+        draft = ""
+        originalContent = null
+        readError = null
+        saveError = null
+        savedNotice = null
+        fileTooLarge = false
+        if (!WorkspaceFileTools.isSafeRelativePath(path) || path.isBlank()) {
+            readError = "此文件路径不安全，无法读取。"
+            return@LaunchedEffect
+        }
+        reading = true
+        try {
+            val content = store.readText(path, WorkspaceFileTools.MAX_READ_CHARS)
+            loadedPath = path
+            fileTooLarge = content.length > WorkspaceFileTools.MAX_READ_CHARS
+            draft = content.take(WorkspaceFileTools.MAX_READ_CHARS)
+            if (!fileTooLarge) originalContent = content
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            readError = "无法读取此文件。它可能不是 UTF-8 文本，或已超出存储权限。"
+        } finally {
+            reading = false
+        }
+    }
+
+    val dirty = originalContent != null && draft != originalContent
+    val canSave = loadedPath == selectedPath && dirty && !fileTooLarge && !reading && !saving &&
+        draft.length <= WorkspaceFileTools.MAX_WRITE_CHARS
+    val requestDismiss = {
+        if (dirty) navigationNotice = "有未保存的修改。请先保存，或明确放弃编辑后再关闭。"
+        else onDismiss()
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) requestDismiss() },
+        title = { Text("Workspace 文件") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (directory.isBlank()) "Workspace 根目录" else "Workspace / $directory",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    TextButton(
+                        enabled = directory.isNotBlank() && !listing && !saving && !dirty,
+                        onClick = {
+                            directory = directory.substringBeforeLast('/', "")
+                            selectedPath = null
+                        },
+                    ) { Text("上级") }
+                    TextButton(
+                        enabled = !listing && !saving && !dirty,
+                        onClick = { selectedPath = null; reloadRevision++ },
+                    ) { Text("刷新") }
+                }
+                when {
+                    listing -> Text("正在读取目录…", style = MaterialTheme.typography.bodySmall)
+                    listError != null -> {
+                        Text(listError!!, color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { reloadRevision++ }) { Text("重试") }
+                    }
+                    entries.isNullOrEmpty() -> Text("此目录为空。", style = MaterialTheme.typography.bodySmall)
+                    else -> {
+                        entries.orEmpty().take(WorkspaceFileTools.MAX_ENTRIES).forEach { entry ->
+                            Card(
+                                Modifier.fillMaxWidth().clickable(enabled = !saving && !dirty) {
+                                    if (!WorkspaceFileTools.isSafeRelativePath(entry.path) || entry.path.isBlank()) {
+                                        listError = "存储返回了不安全的路径，已阻止打开。"
+                                    } else if (entry.directory) {
+                                        directory = entry.path
+                                        selectedPath = null
+                                    } else {
+                                        selectedPath = entry.path
+                                    }
+                                },
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(if (entry.directory) "文件夹" else "文件", style = MaterialTheme.typography.labelSmall)
+                                    Text(entry.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    if (!entry.directory) Text("${entry.sizeBytes} B", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        if (entries.orEmpty().size > WorkspaceFileTools.MAX_ENTRIES) {
+                            Text("目录项目超过 ${WorkspaceFileTools.MAX_ENTRIES} 项，仅显示前 ${WorkspaceFileTools.MAX_ENTRIES} 项。")
+                        }
+                    }
+                }
+
+                selectedPath?.let { path ->
+                    Text(path, style = MaterialTheme.typography.titleSmall)
+                    when {
+                        reading -> Text("正在读取文件…", style = MaterialTheme.typography.bodySmall)
+                        readError != null -> Text(readError!!, color = MaterialTheme.colorScheme.error)
+                        loadedPath == path -> {
+                            if (fileTooLarge) {
+                                Text(
+                                    "文件超过 ${WorkspaceFileTools.MAX_READ_CHARS} 字符，只显示安全预览；请使用其他工具处理完整文件。",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            OutlinedTextField(
+                                value = draft,
+                                onValueChange = { next ->
+                                    if (next.length <= WorkspaceFileTools.MAX_WRITE_CHARS) {
+                                        draft = next
+                                        saveError = null
+                                        savedNotice = null
+                                    }
+                                },
+                                label = { Text("UTF-8 文本") },
+                                enabled = !saving && !fileTooLarge,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 300.dp),
+                            )
+                            Text(
+                                "${draft.length} / ${WorkspaceFileTools.MAX_WRITE_CHARS} 字符",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    readError?.let { TextButton(enabled = !reading, onClick = { reloadRevision++ }) { Text("重试读取") } }
+                    saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                    savedNotice?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                }
+                if (dirty) {
+                    Text(
+                        navigationNotice ?: "有未保存的修改。保存后可继续浏览；如要放弃编辑，请先明确确认。",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(
+                        enabled = !saving,
+                        onClick = {
+                            draft = originalContent.orEmpty()
+                            navigationNotice = null
+                        },
+                    ) { Text("放弃未保存修改") }
+                } else {
+                    navigationNotice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        },
+        confirmButton = {
+            if (selectedPath != null) {
+                Button(
+                    enabled = canSave,
+                    onClick = {
+                        val path = selectedPath ?: return@Button
+                        val content = draft
+                        if (!WorkspaceFileTools.isSafeRelativePath(path) || path.isBlank()) {
+                            saveError = "此文件路径不安全，已阻止保存。"
+                        } else if (content.length > WorkspaceFileTools.MAX_WRITE_CHARS) {
+                            saveError = "内容超过 ${WorkspaceFileTools.MAX_WRITE_CHARS} 字符限制。"
+                        } else {
+                            scope.launch {
+                                saving = true
+                                saveError = null
+                                savedNotice = null
+                                try {
+                                    store.writeText(path, content)
+                                    if (selectedPath == path) {
+                                        originalContent = content
+                                        savedNotice = "文件已保存。"
+                                    }
+                                    reloadRevision++
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    saveError = "保存失败。请检查 Workspace 存储权限后重试。"
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        }
+                    },
+                ) { Text(if (saving) "保存中…" else "保存") }
+            } else {
+                TextButton(onClick = requestDismiss) { Text("关闭") }
+            }
+        },
+        dismissButton = {
+            if (selectedPath != null) TextButton(enabled = !saving, onClick = requestDismiss) { Text("关闭") }
+        },
+    )
+}

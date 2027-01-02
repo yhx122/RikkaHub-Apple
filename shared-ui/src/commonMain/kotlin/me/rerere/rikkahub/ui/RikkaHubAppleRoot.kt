@@ -225,6 +225,7 @@ import me.rerere.rikkahub.ui.settings.rememberLatexRenderingSetting
 import me.rerere.rikkahub.ui.settings.StringPreferenceStore
 import me.rerere.rikkahub.ui.settings.rememberPlatformStringPreferenceStore
 import me.rerere.rikkahub.ui.components.workspace.rememberPlatformWorkspaceFileStore
+import me.rerere.rikkahub.ui.components.workspace.WorkspaceFileBrowserDialog
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -727,6 +728,7 @@ fun RikkaHubAppleRoot(
     var installedAssistantSkills by remember(skillsRepository) { mutableStateOf<List<AssistantSkillOption>>(emptyList()) }
     var mcpServersOpen by remember { mutableStateOf(false) }
     var memoryOpen by remember { mutableStateOf(false) }
+    var workspaceOpen by remember { mutableStateOf(false) }
     var renameConversation by remember { mutableStateOf<ChatConversation?>(null) }
     var renameConversationTitle by remember { mutableStateOf("") }
     var deleteConversation by remember { mutableStateOf<ChatConversation?>(null) }
@@ -738,6 +740,9 @@ fun RikkaHubAppleRoot(
                 is SkillRepositoryResult.Failure -> emptyList()
             }
         }
+    }
+    LaunchedEffect(activeWorkspaceId) {
+        workspaceOpen = false
     }
     val base = library
     suspend fun persist(next: ConversationLibrary): Boolean = withContext(Dispatchers.Default) {
@@ -1204,6 +1209,12 @@ fun RikkaHubAppleRoot(
                 }
             }
         }
+        if (workspaceOpen && activeWorkspaceId != null) {
+            WorkspaceFileBrowserDialog(
+                store = workspaceFileStore,
+                onDismiss = { workspaceOpen = false },
+            )
+        }
         if (capsuleExportOpen) {
             ConversationCapsuleExportDialog(
                 conversation = library.active,
@@ -1387,7 +1398,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -1403,7 +1414,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
                     }
                 }
             }
@@ -2944,6 +2955,8 @@ private fun ChatPanel(
     onAssistants: () -> Unit,
     onMcpServers: () -> Unit,
     onSkills: () -> Unit,
+    onWorkspace: () -> Unit,
+    workspaceEnabled: Boolean,
     onMemory: () -> Unit,
     onForkMessage: (ChatMessage) -> Unit,
     onSetNodeFavorite: (String, Boolean) -> Unit,
@@ -3000,6 +3013,7 @@ private fun ChatPanel(
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onAssistants) { Text("助手") }
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMcpServers) { Text("MCP") }
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onSkills) { Text("Skills") }
+                TextButton(enabled = workspaceEnabled && !snapshot.isGenerating && !saving, onClick = onWorkspace) { Text("工作区") }
                 TextButton(enabled = !snapshot.isGenerating && !saving, onClick = onMemory) { Text("记忆") }
                 TextButton(enabled = !snapshot.isGenerating && !conversationLoadFailed && !saving, onClick = onImportCapsule) { Text("导入") }
                 TextButton(enabled = canExportCapsule && !snapshot.isGenerating && !saving, onClick = onExportCapsule) { Text("导出") }
