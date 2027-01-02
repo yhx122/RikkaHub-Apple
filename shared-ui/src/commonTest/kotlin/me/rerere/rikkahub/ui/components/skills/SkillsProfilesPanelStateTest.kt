@@ -49,7 +49,7 @@ class SkillsProfilesPanelStateTest {
     @Test
     fun installedSkillSearchMatchesNameOrDescriptionWithoutReordering() {
         val skills = listOf(
-            IndexedSkill(SkillFrontmatter("web-research", "Find primary sources"), "", true),
+            IndexedSkill(SkillFrontmatter("web-research", "Find and summarize primary sources"), "", true),
             IndexedSkill(SkillFrontmatter("translator", "Translate into Finnish"), "", false),
             IndexedSkill(SkillFrontmatter("summarizer", "Summarize a document"), "", true),
         )
