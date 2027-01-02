@@ -383,7 +383,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
     }
 
     @Test
-    fun nativeProtocolsGroupParallelToolResultsIntoOneUserTurn() = runTest {
+    fun nativeProtocolsGroupOutOfOrderParallelToolResultsAndPreserveCallIds() = runTest {
         val history = listOf(
             ChatMessage(role = ChatRole.USER, parts = listOf(ChatPart.Text("Find two cities")), createdAtEpochMillis = 1),
             ChatMessage(
@@ -394,8 +394,9 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                 ),
                 createdAtEpochMillis = 2,
             ),
-            ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Paris")), createdAtEpochMillis = 3, toolCallId = "call-a"),
-            ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Rome")), createdAtEpochMillis = 4, toolCallId = "call-b"),
+            // Parallel tools may finish in a different order than the assistant declared them.
+            ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Rome")), createdAtEpochMillis = 3, toolCallId = "call-b"),
+            ChatMessage(role = ChatRole.TOOL, parts = listOf(ChatPart.Text("Paris")), createdAtEpochMillis = 4, toolCallId = "call-a"),
         )
 
         for (protocol in listOf(ProviderProtocol.ANTHROPIC, ProviderProtocol.GEMINI)) {
@@ -439,7 +440,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                     val obj = if (protocol == ProviderProtocol.ANTHROPIC) block.jsonObject else block.jsonObject["functionResponse"]!!.jsonObject
                     obj[field]!!.jsonPrimitive.content
                 }
-                assertEquals(listOf("call-a", "call-b"), resultIds)
+                assertEquals(listOf("call-b", "call-a"), resultIds)
                 val resultValues = resultBlocks.map { block ->
                     if (protocol == ProviderProtocol.ANTHROPIC) {
                         block.jsonObject["content"]!!.jsonPrimitive.content
@@ -447,7 +448,7 @@ data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
                         block.jsonObject["functionResponse"]!!.jsonObject["response"]!!.jsonObject["result"]!!.jsonPrimitive.content
                     }
                 }
-                assertEquals(listOf("Paris", "Rome"), resultValues)
+                assertEquals(listOf("Rome", "Paris"), resultValues)
             } finally { client.close() }
         }
     }
