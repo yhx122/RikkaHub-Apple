@@ -85,13 +85,12 @@ class SkillsRepository(private val store: SkillStore) {
         ensureLoaded() ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
         val metadata = (SkillValidator.validate(skillPackage.skillMarkdown) as? SkillValidationResult.Valid)?.metadata
             ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
-        if (SkillPackageValidator.validate(skillPackage) !is SkillPackageValidationResult.Valid) {
-            return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
-        }
+        val normalizedPackage = SkillPackageValidator.normalize(skillPackage)
+            ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
         if (documents.any { it.validMetadata()?.name == metadata.name }) {
             return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.ALREADY_EXISTS)
         }
-        return persist(documents + StoredSkill(skillPackage.skillMarkdown, enabled, skillPackage.resources.toMap()))
+        return persist(documents + StoredSkill(skillPackage.skillMarkdown, enabled, normalizedPackage.resources))
     }
 
     /** Replaces an installed document with the same validated name, preserving its enablement state. */
@@ -108,15 +107,14 @@ class SkillsRepository(private val store: SkillStore) {
         ensureLoaded() ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
         val metadata = (SkillValidator.validate(skillPackage.skillMarkdown) as? SkillValidationResult.Valid)?.metadata
             ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
-        if (SkillPackageValidator.validate(skillPackage) !is SkillPackageValidationResult.Valid) {
-            return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
-        }
+        val normalizedPackage = SkillPackageValidator.normalize(skillPackage)
+            ?: return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.INVALID_SKILL)
         val targetIndex = documents.indexOfFirst { it.validMetadata()?.name == metadata.name }
         if (targetIndex < 0) return SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.NOT_FOUND)
         return persist(documents.toMutableList().also { existing ->
             existing[targetIndex] = existing[targetIndex].copy(
-                content = skillPackage.skillMarkdown,
-                resources = skillPackage.resources.toMap(),
+                content = normalizedPackage.skillMarkdown,
+                resources = normalizedPackage.resources,
             )
         })
     }
@@ -165,7 +163,9 @@ class SkillsRepository(private val store: SkillStore) {
 
     private fun index(source: List<StoredSkill>): List<IndexedSkill> = source.mapNotNull { stored ->
         val metadata = stored.validMetadata() ?: return@mapNotNull null
-        IndexedSkill(metadata, stored.content, stored.enabled, stored.resources.toMap())
+        val normalizedPackage = SkillPackageValidator.normalize(SkillPackage(stored.content, stored.resources))
+            ?: return@mapNotNull null
+        IndexedSkill(metadata, stored.content, stored.enabled, normalizedPackage.resources)
     }
 
     private fun StoredSkill.validMetadata(): SkillFrontmatter? =

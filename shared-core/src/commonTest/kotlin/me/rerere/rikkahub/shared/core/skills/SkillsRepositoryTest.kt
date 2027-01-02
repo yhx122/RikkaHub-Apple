@@ -74,18 +74,37 @@ class SkillsRepositoryTest {
         val store = MemoryStore()
         val repo = SkillsRepository(store)
         val markdown = skill("research", "Read [the rubric](references/rubric.md).")
-        val packageContent = SkillPackage(markdown, mapOf("references/rubric.md" to "Prefer primary sources."))
+        // Android's SkillPaths resolves this conventional Markdown-relative spelling safely.
+        val packageContent = SkillPackage(markdown, mapOf("./references/rubric.md" to "Prefer primary sources."))
 
         val installed = assertIs<SkillRepositoryResult.Success>(repo.install(packageContent, enabled = true)).skills.single()
         assertEquals("Prefer primary sources.", installed.resources["references/rubric.md"])
+        assertEquals(setOf("references/rubric.md"), installed.resources.keys)
         assertEquals(true, installed.enabled)
         assertEquals(installed.resources, assertIs<SkillRepositoryResult.Success>(repo.load()).skills.single().resources)
 
         val updated = assertIs<SkillRepositoryResult.Success>(repo.replace(
-            SkillPackage(skill("research", "Updated."), mapOf("references/rubric.md" to "Updated rubric.")),
+            SkillPackage(skill("research", "Updated."), mapOf("./references/rubric.md" to "Updated rubric.")),
         )).skills.single()
         assertEquals("Updated rubric.", updated.resources["references/rubric.md"])
         assertEquals(true, updated.enabled)
+    }
+
+    @Test
+    fun loadedAndroidRelativeResourcePathsAreExposedCanonically() = runTest {
+        val store = MemoryStore().apply {
+            documents = listOf(
+                StoredSkill(
+                    skill("research"),
+                    enabled = true,
+                    resources = mapOf("./references/rubric.md" to "Prefer primary sources."),
+                ),
+            )
+        }
+
+        val skill = assertIs<SkillRepositoryResult.Success>(SkillsRepository(store).load()).skills.single()
+
+        assertEquals(mapOf("references/rubric.md" to "Prefer primary sources."), skill.resources)
     }
 
     @Test
@@ -94,7 +113,7 @@ class SkillsRepositoryTest {
         val repo = SkillsRepository(store)
         val original = SkillPackage(skill("safe"), mapOf("guide.md" to "Existing guide"))
         assertIs<SkillRepositoryResult.Success>(repo.install(original, enabled = true))
-        val unsafePaths = listOf("../outside", "/absolute", "nested\\escape", "nested//empty", "./hidden", "bad\u0000path")
+        val unsafePaths = listOf("../outside", "/absolute", "nested\\escape", "nested//empty", "bad\u0000path")
         unsafePaths.forEach { path ->
             val result = repo.replace(SkillPackage(skill("safe", "Bad update"), mapOf(path to "x")))
             assertEquals(SkillRepositoryResult.Reason.INVALID_SKILL, assertIs<SkillRepositoryResult.Failure>(result).reason)
@@ -113,6 +132,18 @@ class SkillsRepositoryTest {
     fun rejectsResourcePathsThatCollideOnCaseInsensitiveAppleFilesystems() {
         val result = SkillPackageValidator.validate(
             SkillPackage(skill("portable"), mapOf("References/Guide.md" to "one", "references/guide.md" to "two")),
+        )
+
+        assertEquals(
+            SkillPackageValidationError.InvalidPath,
+            assertIs<SkillPackageValidationResult.Invalid>(result).error,
+        )
+    }
+
+    @Test
+    fun rejectsResourceAliasesThatNormalizeToTheSameAndroidPath() {
+        val result = SkillPackageValidator.validate(
+            SkillPackage(skill("portable"), mapOf("references/guide.md" to "one", "./references/guide.md" to "two")),
         )
 
         assertEquals(

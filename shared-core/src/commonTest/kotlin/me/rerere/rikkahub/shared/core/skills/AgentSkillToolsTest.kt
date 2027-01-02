@@ -154,6 +154,44 @@ class AgentSkillToolsTest {
     }
 
     @Test
+    fun longImportedResourceCanBeReadInUnicodeSafeContinuationChunks() = kotlinx.coroutines.test.runTest {
+        val limit = AgentSkillTools.MAX_ACTIVATED_BODY_CHARS
+        val resourceBody = "x".repeat(limit - 1) + "😀" + "tail"
+        val selected = skill("research", "Read the large reference.", enabled = true).copy(
+            resources = mapOf("references/large.md" to resourceBody),
+        )
+        val tool = AgentSkillTools.create(listOf(selected)).single()
+        val first = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "references/large.md")
+        })
+        val nextOffset = first["nextOffset"]?.jsonPrimitive?.content?.toInt()
+        val firstChunk = first["instructions"]?.jsonPrimitive?.content.orEmpty()
+
+        assertEquals(limit - 1, firstChunk.length)
+        assertEquals("true", first["truncated"]?.jsonPrimitive?.content)
+        assertEquals(limit - 1, nextOffset)
+
+        val second = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "references/large.md")
+            put("offset", nextOffset ?: -1)
+        })
+        val secondChunk = second["instructions"]?.jsonPrimitive?.content.orEmpty()
+
+        assertEquals("😀tail", secondChunk)
+        assertEquals("false", second["truncated"]?.jsonPrimitive?.content)
+        assertEquals(resourceBody, firstChunk + secondChunk)
+
+        val splitPairOffset = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "references/large.md")
+            put("offset", limit)
+        })
+        assertEquals("invalid_offset", splitPairOffset["error"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun promptContextBoundsXmlExpansionWithoutDroppingNextAvailableSkill() {
         val skills = (1..6).map { index ->
             skill("skill-$index", "unused", enabled = true).copy(

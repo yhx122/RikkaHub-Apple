@@ -55,7 +55,7 @@ class TavilySearchProviderTest {
     }
 
     @Test
-    fun invalidQueryAndTopicDoNotCallServiceAndScrapeIsNotAdvertised() = runTest {
+    fun invalidQueryTopicAndScrapeUrlDoNotCallService() = runTest {
         var requests = 0
         val client = HttpClient(MockEngine {
             requests++
@@ -69,14 +69,56 @@ class TavilySearchProviderTest {
             assertIs<SearchProviderResult.Failure>(provider.search(
                 SearchProviderRequest(buildJsonObject { put("query", "news"); put("topic", "unsupported") }),
             ))
+            assertIs<SearchProviderResult.Failure>(provider.scrape(
+                SearchProviderRequest(buildJsonObject { put("url", "file:///private/data") }),
+            ))
             assertEquals(0, requests)
-            assertEquals(null, provider.scrapeParameters)
-            assertEquals(
-                "Tavily scraping is not available in the shared provider",
-                assertIs<SearchProviderResult.Failure>(provider.scrape(
-                    SearchProviderRequest(buildJsonObject { put("url", "https://example.test") }),
-                )).message,
+            assertEquals("object", provider.scrapeParameters["type"]?.jsonPrimitive?.content)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun scrapeCallsExtractAndMapsPageMetadata() = runTest {
+        var request: HttpRequestData? = null
+        val client = HttpClient(MockEngine { data ->
+            request = data
+            respond(
+                """{"results":[{"url":"https://example.test/article","raw_content":"# Article\nBody","title":"Article","published_date":"2025-02-01"}],"failed_results":[]}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
+        })
+        try {
+            val provider = TavilySearchProvider(client, SearchCredentialProvider { "secret" })
+            val result = assertIs<SearchProviderResult.Success<ScrapedSearchResult>>(provider.scrape(
+                SearchProviderRequest(
+                    parameters = buildJsonObject { put("url", "https://example.test/article") },
+                    serviceOptions = buildJsonObject { put("depth", "advanced"); put("format", "text") },
+                ),
+            ))
+            assertEquals("https://api.tavily.com/extract", request?.url?.let { "${it.protocol.name}://${it.host}${it.encodedPath}" })
+            assertEquals("Bearer secret", request?.headers?.get(HttpHeaders.Authorization))
+            val body = Json.parseToJsonElement((request!!.body as TextContent).text) as kotlinx.serialization.json.JsonObject
+            assertEquals("https://example.test/article", body["urls"]?.let { (it as kotlinx.serialization.json.JsonArray).single().jsonPrimitive.content })
+            assertEquals("advanced", body["extract_depth"]?.jsonPrimitive?.content)
+            assertEquals("text", body["format"]?.jsonPrimitive?.content)
+            val page = result.value.urls.single()
+            assertEquals("# Article\nBody", page.content)
+            assertEquals("Article", page.metadata?.title)
+            assertEquals("2025-02-01", page.metadata?.publishedDate)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun scrapeReturnsFailureWhenTavilyCannotExtractUrl() = runTest {
+        val client = HttpClient(MockEngine {
+            respond("""{"results":[],"failed_results":[{"url":"https://example.test"}]}""")
+        })
+        try {
+            val result = assertIs<SearchProviderResult.Failure>(TavilySearchProvider(client, SearchCredentialProvider { "secret" }).scrape(
+                SearchProviderRequest(buildJsonObject { put("url", "https://example.test") }),
+            ))
+            assertEquals("Tavily could not extract the requested URL", result.message)
+            assertFalse(result.retryable)
         } finally { client.close() }
     }
 

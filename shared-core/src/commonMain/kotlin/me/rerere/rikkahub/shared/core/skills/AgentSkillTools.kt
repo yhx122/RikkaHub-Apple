@@ -90,6 +90,11 @@ object AgentSkillTools {
                     put("type", "string")
                     put("description", "Optional relative file path linked from this skill's SKILL.md. Omit to load the default instructions; do not guess paths.")
                 })
+                put("offset", buildJsonObject {
+                    put("type", "integer")
+                    put("minimum", 0)
+                    put("description", "Optional character offset returned as nextOffset when a long skill document was truncated.")
+                })
             })
             put("required", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("name")) })
             put("additionalProperties", false)
@@ -112,6 +117,16 @@ object AgentSkillTools {
                 if (pathElement != null && pathElement !is JsonPrimitive) return@RegisteredFunctionTool skillError("invalid_arguments")
                 val path = (pathElement as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (pathElement != null && path == null) return@RegisteredFunctionTool skillError("invalid_arguments")
+                val offsetElement = arguments["offset"]
+                val offset = if (offsetElement == null) {
+                    0
+                } else {
+                    val primitive = offsetElement as? JsonPrimitive
+                        ?: return@RegisteredFunctionTool skillError("invalid_arguments")
+                    if (primitive.isString) return@RegisteredFunctionTool skillError("invalid_arguments")
+                    primitive.content.toIntOrNull()?.takeIf { it >= 0 }
+                        ?: return@RegisteredFunctionTool skillError("invalid_arguments")
+                }
                 var resolvedPath: String? = null
                 val body = if (path.isNullOrBlank()) {
                     extractInstructions(skill.content)
@@ -137,13 +152,15 @@ object AgentSkillTools {
                         resource.value
                     }
                 }
-                val truncated = body.length > MAX_ACTIVATED_BODY_CHARS
-                val instructions = body.safePrefix(MAX_ACTIVATED_BODY_CHARS)
+                val chunk = body.chunkAt(offset)
+                    ?: return@RegisteredFunctionTool skillError("invalid_offset")
                 buildJsonObject {
                     put("name", skill.metadata.name)
                     resolvedPath?.let { put("path", it) }
-                    put("instructions", instructions)
-                    put("truncated", truncated)
+                    put("instructions", chunk.text)
+                    put("offset", offset)
+                    put("truncated", chunk.nextOffset != null)
+                    chunk.nextOffset?.let { put("nextOffset", it) }
                 }
             },
         )
@@ -171,12 +188,22 @@ object AgentSkillTools {
         return lines.drop(end + 1).joinToString("\n").trim()
     }
 
-    /** Keep the payload bound without cutting a UTF-16 surrogate pair in half. */
-    private fun String.safePrefix(maxChars: Int): String {
-        if (length <= maxChars) return this
-        val splitsPair = maxChars > 0 && this[maxChars - 1].code in 0xD800..0xDBFF && this[maxChars].code in 0xDC00..0xDFFF
-        val end = if (splitsPair) maxChars - 1 else maxChars
-        return take(end)
+    private data class SkillTextChunk(val text: String, val nextOffset: Int?)
+
+    /** Read a bounded continuation chunk without splitting UTF-16 surrogate pairs. */
+    private fun String.chunkAt(offset: Int): SkillTextChunk? {
+        if (offset > length) return null
+        if (offset > 0 && offset < length && this[offset - 1].code in 0xD800..0xDBFF && this[offset].code in 0xDC00..0xDFFF) {
+            return null
+        }
+        val requestedEnd = minOf(length, offset + MAX_ACTIVATED_BODY_CHARS)
+        val splitsPair = requestedEnd < length && requestedEnd > offset &&
+            this[requestedEnd - 1].code in 0xD800..0xDBFF && this[requestedEnd].code in 0xDC00..0xDFFF
+        val end = if (splitsPair) requestedEnd - 1 else requestedEnd
+        return SkillTextChunk(
+            text = substring(offset, end),
+            nextOffset = end.takeIf { it < length },
+        )
     }
 
     private fun String.escapeXml(): String = buildString(length) {

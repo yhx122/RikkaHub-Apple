@@ -472,6 +472,16 @@ class StreamingChatSession(
             }
         }
         activeGeneration = job
+        // A lazy job can be cancelled after this method publishes isGenerating=true but before
+        // its body starts. In that case no coroutine catch/finally block runs to clear the state.
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException && activeGeneration === job) {
+                activeGeneration = null
+                mutableSnapshot.update { state ->
+                    if (state.isGenerating) state.copy(isGenerating = false, wasStopped = true) else state
+                }
+            }
+        }
         job.start()
     }
 

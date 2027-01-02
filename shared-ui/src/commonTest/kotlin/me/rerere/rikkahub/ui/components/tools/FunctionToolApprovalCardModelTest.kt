@@ -114,4 +114,23 @@ class FunctionToolApprovalCardModelTest {
         assertFalse(model.readableOutput.orEmpty().contains("tool_execution_interrupted"))
         assertFalse(model.showDecisionButtons)
     }
+
+    @Test
+    fun failedExecutionIsNotPresentedAsAUserRejection() {
+        val model = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool(
+                callId = "call-failed",
+                name = "filesystem.write",
+                inputJson = "{}",
+                output = "{\"error\":\"tool_execution_failed\"}",
+                approval = ToolApproval.DENIED,
+            ),
+            isGenerating = false,
+        )
+
+        assertEquals("执行失败", model.statusLabel)
+        assertEquals("执行状态", model.outputLabel)
+        assertEquals("工具执行失败。模型可以根据此结果调整后续操作。", model.readableOutput)
+        assertFalse(model.showDecisionButtons)
+    }
 }

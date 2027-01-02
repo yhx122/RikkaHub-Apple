@@ -22,6 +22,12 @@ data class McpRemoteTool(
     val requiresApproval: Boolean = false,
 )
 
+/** Optional per-server policy restored from Android's persisted MCP tool settings. */
+data class McpRemoteToolPolicy(
+    val enabled: Boolean? = null,
+    val requiresApproval: Boolean? = null,
+)
+
 /** MCP content is kept opaque so text, image, resource, and future content blocks survive the bridge. */
 data class McpRemoteToolResult(
     val content: List<JsonObject>,
@@ -53,6 +59,7 @@ class McpFunctionToolAdapter(
     suspend fun createTools(
         serverIds: List<String>,
         reservedNames: Set<String> = emptySet(),
+        toolPoliciesByServer: Map<String, Map<String, McpRemoteToolPolicy>> = emptyMap(),
     ): List<RegisteredFunctionTool> {
         val registered = mutableListOf<RegisteredFunctionTool>()
         val usedNames = reservedNames.toMutableSet()
@@ -74,7 +81,9 @@ class McpFunctionToolAdapter(
                 }
                 emptyList()
             }
-            remoteTools.filter(McpRemoteTool::enabled).forEach remoteTool@{ remote ->
+            remoteTools.forEach remoteTool@{ remote ->
+                val policy = toolPoliciesByServer[serverId]?.get(remote.name)
+                if (!remote.enabled || policy?.enabled == false) return@remoteTool
                 if (remote.name.isBlank()) return@remoteTool
                 val sourceSchema = runCatching { json.parseToJsonElement(remote.inputSchemaJson).jsonObject }
                     .getOrNull() ?: return@remoteTool
@@ -85,10 +94,12 @@ class McpFunctionToolAdapter(
                 usedNames += alias
                 registered += RegisteredFunctionTool(
                     definition = OpenAiToolDefinition(alias, remote.description, json.encodeToString(JsonObject.serializer(), schema)),
-                    requiresApproval = { true },
+                    // Persisted Android settings override the remote default. Newly discovered
+                    // tools retain their server-provided approval policy.
+                    requiresApproval = { policy?.requiresApproval ?: remote.requiresApproval },
                 ) { arguments ->
                     val result = try {
-                        if (!authorization.authorize(serverId, remote.name, remote.requiresApproval)) {
+                        if (!authorization.authorize(serverId, remote.name, policy?.requiresApproval ?: remote.requiresApproval)) {
                             McpRemoteToolResult(
                                 content = listOf(buildJsonObject { put("type", "text"); put("text", "Tool permission was denied") }),
                                 isError = true,
@@ -104,15 +115,58 @@ class McpFunctionToolAdapter(
                             isError = true,
                         )
                     }
-                    buildJsonObject {
-                        put("isError", result.isError)
-                        put("content", buildJsonArray { result.content.forEach { add(it) } })
-                        result.structuredContent?.let { put("structuredContent", it) }
-                    }
+                    result.toChatToolPayload(json)
                 }
             }
         }
         return registered
+    }
+}
+
+/** Keeps MCP image results explicit when the chat registry's smaller output cap would drop them. */
+private fun McpRemoteToolResult.toChatToolPayload(json: Json): JsonObject {
+    fun payload(content: List<JsonObject>, truncated: Boolean, includeStructured: Boolean = true) = buildJsonObject {
+        put("isError", isError)
+        if (truncated) put("resultTruncated", true)
+        put("content", buildJsonArray { content.forEach { add(it) } })
+        if (includeStructured) structuredContent?.let { put("structuredContent", it) }
+    }
+
+    val original = payload(content, truncated = false)
+    if (json.encodeToString(JsonObject.serializer(), original).length <= MAX_TOOL_RESULT_CHARS) return original
+
+    val imageContent = content.filter { it["type"] == JsonPrimitive("image") }
+    if (imageContent.isEmpty()) return original
+
+    val safeContent = content.map { item ->
+        if (item["type"] != JsonPrimitive("image")) item
+        else {
+            val mimeType = (item["mimeType"] as? JsonPrimitive)?.content?.take(80)
+            buildJsonObject {
+                put("type", "text")
+                put(
+                    "text",
+                    "MCP image payload omitted because the tool result exceeded the chat size limit" +
+                        (mimeType?.let { " (mimeType=$it)" } ?: ""),
+                )
+            }
+        }
+    }
+    val withImageNotice = payload(safeContent, truncated = true)
+    if (json.encodeToString(JsonObject.serializer(), withImageNotice).length <= MAX_TOOL_RESULT_CHARS) return withImageNotice
+
+    val compactText = buildJsonObject {
+        put("type", "text")
+        put("text", "MCP tool result exceeded the chat size limit; large content and image payloads were omitted")
+    }
+    val compactStructured = structuredContent?.takeIf {
+        json.encodeToString(JsonObject.serializer(), it).length <= MAX_TOOL_RESULT_CHARS / 4
+    }
+    return buildJsonObject {
+        put("isError", isError)
+        put("resultTruncated", true)
+        put("content", buildJsonArray { add(compactText) })
+        compactStructured?.let { put("structuredContent", it) }
     }
 }
 

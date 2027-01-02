@@ -36,6 +36,15 @@ class AttachmentMimePolicyTest {
         assertEquals("video/x-msvideo", attachmentFallbackMimeType("clip.avi"))
     }
 
+    @Test
+    fun commonAudioExtensionsHaveFallbackTypesForDocumentRouting() {
+        assertEquals("audio/mp4", attachmentFallbackMimeType("recording.m4a"))
+        assertEquals("audio/mp4", attachmentFallbackMimeType("recording.mp4a"))
+        assertEquals("audio/aac", attachmentFallbackMimeType("recording.aac"))
+        assertEquals("audio/ogg", attachmentFallbackMimeType("recording.opus"))
+        assertEquals("audio/flac", attachmentFallbackMimeType("recording.flac"))
+    }
+
     private fun ftypHeader(brand: String): ByteArray = ByteArray(32).also { bytes ->
         "ftyp".encodeToByteArray().copyInto(bytes, destinationOffset = 4)
         brand.encodeToByteArray().copyInto(bytes, destinationOffset = 8)

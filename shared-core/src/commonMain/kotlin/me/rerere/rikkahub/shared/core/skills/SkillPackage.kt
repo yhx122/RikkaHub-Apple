@@ -34,16 +34,39 @@ object SkillPackageValidator {
         var totalBytes = packageContent.skillMarkdown.encodeToByteArray().size
         if (totalBytes > MAX_FILE_BYTES) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.FileTooLarge)
         for ((path, content) in packageContent.resources) {
-            if (!isSafeRelativePath(path)) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
-            if (path.equals("SKILL.md", ignoreCase = true)) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
+            val normalizedPath = normalizeRelativePath(path)
+                ?: return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
+            if (normalizedPath.equals("SKILL.md", ignoreCase = true)) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
             // Keep packages portable to the case-insensitive Apple filesystems used by iOS.
-            if (!normalizedPaths.add(path.lowercase())) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
+            if (!normalizedPaths.add(normalizedPath.lowercase())) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.InvalidPath)
             val size = content.encodeToByteArray().size
             if (size > MAX_FILE_BYTES) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.FileTooLarge)
             totalBytes += size
             if (totalBytes > MAX_PACKAGE_BYTES) return SkillPackageValidationResult.Invalid(SkillPackageValidationError.PackageTooLarge)
         }
         return SkillPackageValidationResult.Valid
+    }
+
+    /**
+     * Canonicalizes harmless `.` path segments like Android's canonical file resolver does.
+     * Parent traversal and all other unsafe forms remain invalid.
+     */
+    fun normalize(packageContent: SkillPackage): SkillPackage? {
+        if (validate(packageContent) !is SkillPackageValidationResult.Valid) return null
+        return packageContent.copy(
+            resources = packageContent.resources.entries.associate { (path, content) ->
+                normalizeRelativePath(path)!! to content
+            },
+        )
+    }
+
+    fun normalizeRelativePath(path: String): String? {
+        if (path.isEmpty() || path.length > MAX_PATH_LENGTH || path.startsWith('/') || '\\' in path) return null
+        if (path.any { it.code < 32 || it.code in 127..159 }) return null
+        val segments = path.split('/')
+        if (segments.any { it.isEmpty() || it == ".." }) return null
+        return segments.filterNot { it == "." }.joinToString("/")
+            .takeIf(::isSafeRelativePath)
     }
 
     fun isSafeRelativePath(path: String): Boolean {

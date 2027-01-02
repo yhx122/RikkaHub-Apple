@@ -4,8 +4,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,7 +81,9 @@ class McpFunctionToolAdapterTest {
     fun approvedRemoteCallStillPropagatesCoroutineCancellation() = runTest {
         val adapter = McpFunctionToolAdapter(
             session = object : McpSessionBoundary {
-                override suspend fun listTools(serverId: String) = listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                override suspend fun listTools(serverId: String) = listOf(
+                    McpRemoteTool("lookup", inputSchemaJson = "{}", requiresApproval = true),
+                )
                 override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult =
                     throw CancellationException("cancelled")
             },
@@ -194,7 +199,11 @@ class McpFunctionToolAdapterTest {
             session = object : McpSessionBoundary {
                 override suspend fun listTools(serverId: String) = listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
                 override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject) = McpRemoteToolResult(
-                    content = emptyList(),
+                    content = listOf(buildJsonObject {
+                        put("type", "image")
+                        put("mimeType", "image/png")
+                        put("data", "AAECAw==")
+                    }),
                     isError = true,
                     structuredContent = Json.parseToJsonElement("""{"code":"not_found","retryable":false}""").jsonObject,
                 )
@@ -206,8 +215,42 @@ class McpFunctionToolAdapterTest {
             as ToolExecutionResult.Success
         val payload = Json.parseToJsonElement(result.outputJson).jsonObject
         assertEquals("true", payload.getValue("isError").jsonPrimitive.content)
+        assertEquals("AAECAw==", payload.getValue("content").jsonArray.single().jsonObject.getValue("data").jsonPrimitive.content)
+        assertEquals(null, payload["resultTruncated"])
         assertEquals("not_found", payload.getValue("structuredContent").jsonObject.getValue("code").jsonPrimitive.content)
         assertEquals("false", payload.getValue("structuredContent").jsonObject.getValue("retryable").jsonPrimitive.content)
+    }
+
+    @Test
+    fun oversizedImageToolResultKeepsTextAndStructuredDataWithExplicitTruncation() = runTest {
+        val registry = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject) = McpRemoteToolResult(
+                    content = listOf(
+                        buildJsonObject { put("type", "text"); put("text", "Found one image") },
+                        buildJsonObject {
+                            put("type", "image")
+                            put("mimeType", "image/png")
+                            put("data", "A".repeat(MAX_TOOL_RESULT_CHARS + 1))
+                        },
+                    ),
+                    structuredContent = Json.parseToJsonElement("""{"count":1}""").jsonObject,
+                )
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        ).createRegistry(listOf("server-a"))
+
+        val result = registry.execute(registry.prepare(ChatPart.Tool("image-call", "mcp_0", "{}")), approved = true)
+            as ToolExecutionResult.Success
+        val payload = Json.parseToJsonElement(result.outputJson).jsonObject
+        val content = payload.getValue("content").jsonArray
+
+        assertEquals("true", payload.getValue("resultTruncated").jsonPrimitive.content)
+        assertEquals("Found one image", content.first().jsonObject.getValue("text").jsonPrimitive.content)
+        assertTrue(content.last().jsonObject.getValue("text").jsonPrimitive.content.contains("image/png"))
+        assertEquals("1", payload.getValue("structuredContent").jsonObject.getValue("count").jsonPrimitive.content)
+        assertTrue(result.outputJson.length <= MAX_TOOL_RESULT_CHARS)
     }
 
     @Test
@@ -235,7 +278,7 @@ class McpFunctionToolAdapterTest {
         val registry = McpFunctionToolAdapter(
             session = object : McpSessionBoundary {
                 override suspend fun listTools(serverId: String) = listOf(
-                    McpRemoteTool("read-public-data", inputSchemaJson = "{}", requiresApproval = false),
+                    McpRemoteTool("read-public-data", inputSchemaJson = "{}", requiresApproval = true),
                 )
                 override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult {
                     remoteCalls++

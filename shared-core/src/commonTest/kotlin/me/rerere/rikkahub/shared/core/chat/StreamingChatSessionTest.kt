@@ -1623,6 +1623,42 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun stoppingApprovedBatchBeforeItsLazyJobStartsClearsGeneratingState() = runTest {
+        var handlerCalls = 0
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(
+                    OpenAiToolDefinition("write", "Write", "{}"),
+                    requiresApproval = { true },
+                ) {
+                    handlerCalls++
+                    JsonObject(emptyMap())
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("lazy-approval-stop", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                flow { emit(ChatStreamEvent.ToolCallDelta(0, "write-call", "write", "{}")) }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("write")))!!.join()
+        assertTrue(session.resolveToolApproval("write-call", approved = true))
+        assertTrue(session.snapshot.value.isGenerating)
+
+        session.stop()
+        runCurrent()
+
+        assertFalse(session.snapshot.value.isGenerating)
+        assertTrue(session.snapshot.value.wasStopped)
+        assertTrue(session.canResumeApprovedToolCalls)
+        assertEquals(0, handlerCalls)
+    }
+
+    @Test
     fun recreatedSessionContinuesInterruptedBatchWithoutRepeatingTool() = runTest {
         var toolCalls = 0
         var resumedProviderTurns = 0

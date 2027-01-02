@@ -35,7 +35,7 @@ data class FunctionToolApprovalCardModel(
                     isGenerating -> "已批准 · 执行中"
                     else -> "已批准 · 未返回结果"
                 }
-                ToolApproval.DENIED -> "已拒绝"
+                ToolApproval.DENIED -> if (tool.output.isToolExecutionFailed()) "执行失败" else "已拒绝"
                 ToolApproval.AUTO -> when {
                     !isToolAvailable && tool.output == null -> "等待工具可用"
                     tool.output.isInterruptedToolResult() -> "执行中断 · 结果不确定"
@@ -50,12 +50,17 @@ data class FunctionToolApprovalCardModel(
                 toolName = tool.name,
                 readableInput = prettyPrintJson(tool.inputJson),
                 outputLabel = tool.output?.let {
-                    if (it.isInterruptedToolResult()) "恢复状态" else "工具结果"
+                    when {
+                        it.isInterruptedToolResult() -> "恢复状态"
+                        it.isToolExecutionFailed() -> "执行状态"
+                        else -> "工具结果"
+                    }
                 },
                 readableOutput = tool.output?.let {
                     when {
                         it.isInterruptedToolResult() ->
                             "执行期间任务被中断。操作可能已经完成；为避免重复副作用，应用没有自动重试。"
+                        it.isToolExecutionFailed() -> "工具执行失败。模型可以根据此结果调整后续操作。"
                         it.isEmpty() -> "（工具返回了空结果）"
                         else -> it
                     }
@@ -72,6 +77,13 @@ private fun String?.isInterruptedToolResult(): Boolean = this?.let { output ->
     runCatching {
         (Json.parseToJsonElement(output) as? JsonObject)?.get("error")?.jsonPrimitive?.content ==
             "tool_execution_interrupted"
+    }.getOrDefault(false)
+} == true
+
+private fun String?.isToolExecutionFailed(): Boolean = this?.let { output ->
+    runCatching {
+        (Json.parseToJsonElement(output) as? JsonObject)?.get("error")?.jsonPrimitive?.content ==
+            "tool_execution_failed"
     }.getOrDefault(false)
 } == true
 
