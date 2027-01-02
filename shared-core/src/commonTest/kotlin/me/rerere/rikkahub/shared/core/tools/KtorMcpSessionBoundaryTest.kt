@@ -735,4 +735,38 @@ class KtorMcpSessionBoundaryTest {
         McpAuthorizationChallengeRegistry.clear("server-retry")
         client.close()
     }
+
+    @Test
+    fun authorizationChallengeSurvivesTransientHttpFailureAndClearsAfterSuccess() = runTest {
+        var initializeCount = 0
+        val challenge = "Bearer resource_metadata=\"https://auth.example.test/.well-known/oauth-protected-resource\""
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializeCount++
+                    when (initializeCount) {
+                        1 -> respond("unauthorized", status = HttpStatusCode.Unauthorized, headers = headersOf("WWW-Authenticate", challenge))
+                        2 -> respond("temporary failure", status = HttpStatusCode.ServiceUnavailable)
+                        else -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                    }
+                }
+                body.contains("notifications/initialized") -> respond("")
+                else -> respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}""")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        assertFailsWith<McpProtocolException> { boundary.listTools("server-auth-retry") }
+        assertFailsWith<McpProtocolException> { boundary.listTools("server-auth-retry") }
+        assertEquals(
+            "https://auth.example.test/.well-known/oauth-protected-resource",
+            McpAuthorizationChallengeRegistry.challenges.value["server-auth-retry"]?.resourceMetadataUrl,
+        )
+
+        assertTrue(boundary.listTools("server-auth-retry").isEmpty())
+        assertEquals(null, McpAuthorizationChallengeRegistry.challenges.value["server-auth-retry"])
+        McpAuthorizationChallengeRegistry.clear("server-auth-retry")
+        client.close()
+    }
 }

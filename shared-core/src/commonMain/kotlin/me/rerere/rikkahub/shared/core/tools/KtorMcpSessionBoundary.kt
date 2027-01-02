@@ -534,8 +534,10 @@ class KtorMcpSessionBoundary(
     }
 
     private fun recordAuthorizationChallenge(session: Session, statusCode: Int, challenge: String?) {
-        if (statusCode == 401) McpAuthorizationChallengeRegistry.record(session.serverId, challenge)
-        else McpAuthorizationChallengeRegistry.clear(session.serverId)
+        when {
+            statusCode == 401 -> McpAuthorizationChallengeRegistry.record(session.serverId, challenge)
+            statusCode in 200..299 -> McpAuthorizationChallengeRegistry.clear(session.serverId)
+        }
     }
 }
 
