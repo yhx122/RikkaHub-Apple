@@ -6,6 +6,9 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,6 +16,69 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OAuthFlowCoordinatorTest {
+    @Test
+    fun pendingRegistryExpiresAbandonedTransactionsBeforeDeliveringCallback() = runTest {
+        var now = 100L
+        var requests = 0
+        var saves = 0
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val registry = OAuthPendingSessionRegistry(nowMillis = { now }, pendingSessionLifetimeMillis = 50)
+            val session = coordinator(client) { _, _ -> saves++; true }.begin(request())
+            registry.register(session)
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+
+            now = 149
+            assertTrue(registry.hasPendingSession)
+            now = 150
+            assertFalse(registry.hasPendingSession)
+            assertEquals(
+                OAuthFlowResult.InvalidCallback,
+                registry.deliver("app://callback/path?code=auth-code&state=$state"),
+            )
+            assertEquals(OAuthFlowResult.InvalidCallback, registry.lastResult.value)
+            assertEquals(0, requests)
+            assertEquals(0, saves)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun concurrentDuplicateCallbacksClaimOnePendingSessionAndExchangeOnce() = runTest {
+        var requests = 0
+        var saves = 0
+        val exchangeStarted = CompletableDeferred<Unit>()
+        val allowExchangeToFinish = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine {
+            requests++
+            exchangeStarted.complete(Unit)
+            allowExchangeToFinish.await()
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val registry = OAuthPendingSessionRegistry()
+            val session = coordinator(client) { _, _ -> saves++; true }.begin(request())
+            registry.register(session)
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+            val callback = "app://callback/path?code=auth-code&state=$state"
+
+            val first = async(Dispatchers.Default) { registry.deliver(callback) }
+            exchangeStarted.await()
+            val duplicate = async(Dispatchers.Default) { registry.deliver(callback) }
+            assertEquals(OAuthFlowResult.InvalidCallback, duplicate.await())
+            allowExchangeToFinish.complete(Unit)
+
+            assertEquals(OAuthFlowResult.Stored, first.await())
+            assertEquals(1, requests)
+            assertEquals(1, saves)
+        } finally {
+            allowExchangeToFinish.complete(Unit)
+            client.close()
+        }
+    }
+
     @Test
     fun cancellingPendingFlowPublishesOnceAndRejectsItsLaterCallback() = runTest {
         var requests = 0
