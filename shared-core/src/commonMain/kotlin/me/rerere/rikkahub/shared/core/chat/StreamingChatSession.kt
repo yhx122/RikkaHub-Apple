@@ -489,6 +489,7 @@ class StreamingChatSession(
                 val toolCalls = linkedMapOf<Int, ToolCallBuffer>()
                 var tooManyToolCalls = false
                 var transientRetryUsed = false
+                var requestUsage: ChatUsage? = null
                 while (true) {
                     var receivedEvent = false
                     try {
@@ -499,8 +500,7 @@ class StreamingChatSession(
                                 is ChatStreamEvent.TextDelta -> assistant = assistant.appendText(event.text)
                                 is ChatStreamEvent.ReasoningDelta -> assistant = assistant.appendReasoning(event.text)
                                 is ChatStreamEvent.Usage -> {
-                                    usage = event.usage
-                                    assistant = assistant.copy(usage = usage)
+                                    requestUsage = event.usage
                                 }
                                 is ChatStreamEvent.ToolCallDelta -> {
                                     val previous = toolCalls[event.index] ?: run {
@@ -533,6 +533,12 @@ class StreamingChatSession(
                         transientRetryUsed = true
                         delay(TRANSIENT_RETRY_DELAY_MILLIS)
                     }
+                }
+
+                requestUsage?.let { currentRequestUsage ->
+                    usage = usage?.let { aggregateUsage(it, currentRequestUsage) } ?: currentRequestUsage
+                    assistant = assistant.copy(usage = usage)
+                    conversation = conversation.upsert(nodeId, assistant, nowMillis())
                 }
 
                 if (toolCalls.isEmpty()) break
@@ -847,5 +853,12 @@ class StreamingChatSession(
         const val TOOL_NOT_EXECUTED_JSON = "{\"error\":\"tool_not_executed\"}"
         const val TOOL_EXECUTION_FAILED_JSON = "{\"error\":\"tool_execution_failed\"}"
         const val TOOL_EXECUTION_INTERRUPTED_JSON = "{\"error\":\"tool_execution_interrupted\",\"message\":\"The tool may have completed. It was not automatically repeated.\"}"
+
+        fun aggregateUsage(previous: ChatUsage, current: ChatUsage): ChatUsage = ChatUsage(
+            promptTokens = (previous.promptTokens.toLong() + current.promptTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            completionTokens = (previous.completionTokens.toLong() + current.completionTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            cachedTokens = (previous.cachedTokens.toLong() + current.cachedTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+            totalTokens = (previous.totalTokens.toLong() + current.totalTokens).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        )
     }
 }

@@ -1262,15 +1262,20 @@ class StreamingChatSessionTest {
                 turns++
                 flow {
                     when (turns) {
-                        1 -> emit(ChatStreamEvent.ToolCallDelta(0, "lookup-call", "lookup", "{\"city\":\"Paris\"}"))
+                        1 -> {
+                            emit(ChatStreamEvent.ToolCallDelta(0, "lookup-call", "lookup", "{\"city\":\"Paris\"}"))
+                            emit(ChatStreamEvent.Usage(ChatUsage(promptTokens = 10, completionTokens = 2, cachedTokens = 1, totalTokens = 12)))
+                        }
                         2 -> {
                             assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "lookup-call" && it.textContent().contains("Paris") })
                             emit(ChatStreamEvent.ToolCallDelta(0, "choose-call", "choose", "{\"weather\":\"cold\"}"))
+                            emit(ChatStreamEvent.Usage(ChatUsage(promptTokens = 20, completionTokens = 3, cachedTokens = 2, totalTokens = 23)))
                         }
                         3 -> {
                             assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "lookup-call" && it.textContent().contains("Paris") })
                             assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "choose-call" && it.textContent().contains("coat") })
                             emit(ChatStreamEvent.TextDelta("Wear a coat in Paris."))
+                            emit(ChatStreamEvent.Usage(ChatUsage(promptTokens = 30, completionTokens = 4, cachedTokens = 3, totalTokens = 34)))
                         }
                     }
                 }
@@ -1285,6 +1290,7 @@ class StreamingChatSessionTest {
         assertEquals(listOf("lookup", "choose"), handlerCalls)
         assertEquals(3, turns)
         assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("Wear a coat in Paris."))
+        assertEquals(ChatUsage(promptTokens = 60, completionTokens = 9, cachedTokens = 6, totalTokens = 69), session.snapshot.value.conversation.selectedMessages.last().usage)
     }
 
     @Test
