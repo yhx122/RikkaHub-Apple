@@ -88,6 +88,35 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
+    fun changedServerConfigPublishesCatalogRevisionWhenNewSessionIsReachable() = runTest {
+        var config = McpHttpServer("https://old.test/rpc")
+        val listedHosts = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("tools/list") -> {
+                    listedHosts += request.url.host
+                    val id = Json.parseToJsonElement(body).jsonObject.getValue("id")
+                    respond("""{"jsonrpc":"2.0","id":$id,"result":{"tools":[]}}""")
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, resolveServer = { config })
+
+        boundary.listTools("server")
+        val connectedRevision = boundary.toolCatalogRevision.value
+        config = McpHttpServer("https://new.test/rpc")
+        boundary.listTools("server")
+
+        assertEquals(listOf("old.test", "new.test"), listedHosts)
+        assertTrue(boundary.toolCatalogRevision.value > connectedRevision)
+        client.close()
+    }
+
+    @Test
     fun disconnectClosesLegacySseSessionAndReopensOnNextUse() = runTest {
         var sseOpens = 0
         val client = HttpClient(MockEngine { request ->

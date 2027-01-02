@@ -408,6 +408,7 @@ class KtorMcpSessionBoundary(
         }
         val existing = sessions[serverId]
         if (existing != null && existing.server == config) return existing
+        if (existing != null) markUnreachable(serverId)
         discardSession(serverId)
         val created = Session(serverId, config)
         try {
