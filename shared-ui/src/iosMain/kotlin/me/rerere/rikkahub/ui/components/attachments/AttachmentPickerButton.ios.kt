@@ -116,7 +116,7 @@ actual fun AttachmentPickerButton(
                         val delegate = CameraPickerDelegate(
                             onPicked = { image ->
                                 val data = UIImageJPEGRepresentation(image, 0.9)
-                                val attachment = data?.let(::copyPhotoDataIntoPrivateStorage)
+                                val attachment = data?.let { copyPhotoDataIntoPrivateStorage(it, suggestedName = null) }
                                 if (attachment == null) {
                                     pickerAnnouncement = "拍摄照片保存失败，未添加附件。"
                                     errorCallback("拍摄照片保存失败，请重试。")
