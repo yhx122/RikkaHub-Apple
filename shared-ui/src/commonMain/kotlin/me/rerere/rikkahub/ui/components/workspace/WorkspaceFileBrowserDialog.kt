@@ -54,6 +54,13 @@ fun WorkspaceFileBrowserDialog(
     var readError by remember(store) { mutableStateOf<String?>(null) }
     var fileTooLarge by remember(store) { mutableStateOf(false) }
     var saving by remember(store) { mutableStateOf(false) }
+    var deleting by remember(store) { mutableStateOf(false) }
+    var deleteTarget by remember(store) { mutableStateOf<String?>(null) }
+    var deleteError by remember(store) { mutableStateOf<String?>(null) }
+    var renameTarget by remember(store) { mutableStateOf<String?>(null) }
+    var renameName by remember(store) { mutableStateOf("") }
+    var renaming by remember(store) { mutableStateOf(false) }
+    var renameError by remember(store) { mutableStateOf<String?>(null) }
     var creating by remember(store) { mutableStateOf(false) }
     var createMode by remember(store) { mutableStateOf(false) }
     var createDirectoryMode by remember(store) { mutableStateOf(false) }
@@ -123,7 +130,7 @@ fun WorkspaceFileBrowserDialog(
     }
 
     val dirty = originalContent != null && draft != originalContent
-    val busy = saving || creating || searching
+    val busy = saving || deleting || renaming || creating || searching
     val canSave = loadedPath == selectedPath && dirty && !fileTooLarge && !reading && !busy &&
         draft.length <= WorkspaceFileTools.MAX_WRITE_CHARS
     val requestDismiss = {
@@ -316,7 +323,21 @@ fun WorkspaceFileBrowserDialog(
                 }
 
                 selectedPath?.let { path ->
-                    Text(path, style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(path, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        TextButton(
+                            enabled = !busy && !reading && !dirty,
+                            onClick = {
+                                renameTarget = path
+                                renameName = path.substringAfterLast('/')
+                                renameError = null
+                            },
+                        ) { Text("重命名") }
+                        TextButton(
+                            enabled = !busy && !reading && !dirty,
+                            onClick = { deleteTarget = path; deleteError = null },
+                        ) { Text("删除文件") }
+                    }
                     when {
                         reading -> Text("正在读取文件…", style = MaterialTheme.typography.bodySmall)
                         readError != null -> Text(readError!!, color = MaterialTheme.colorScheme.error)
@@ -412,4 +433,109 @@ fun WorkspaceFileBrowserDialog(
             if (selectedPath != null) TextButton(enabled = !busy, onClick = requestDismiss) { Text("关闭") }
         },
     )
+
+    deleteTarget?.let { path ->
+        AlertDialog(
+            onDismissRequest = { if (!deleting) deleteTarget = null },
+            title = { Text("删除 Workspace 文件？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("将永久删除 $path。此操作无法撤销，也不会删除文件夹。")
+                    deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !deleting,
+                    onClick = {
+                        if (!WorkspaceFileTools.isSafeRelativePath(path) || path.isBlank()) {
+                            deleteError = "此文件路径不安全，已阻止删除。"
+                        } else {
+                            scope.launch {
+                                deleting = true
+                                deleteError = null
+                                try {
+                                    store.deleteTextFile(path)
+                                    if (selectedPath == path) selectedPath = null
+                                    searchResult = null
+                                    reloadRevision++
+                                    deleteTarget = null
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    deleteError = "无法删除此文件。请检查 Workspace 存储权限后重试。"
+                                } finally {
+                                    deleting = false
+                                }
+                            }
+                        }
+                    },
+                ) { Text(if (deleting) "删除中…" else "永久删除") }
+            },
+            dismissButton = {
+                TextButton(enabled = !deleting, onClick = { deleteTarget = null }) { Text("取消") }
+            },
+        )
+    }
+
+    renameTarget?.let { path ->
+        val isValidName = WorkspaceFileTools.isSafeFileName(renameName) &&
+            renameName == renameName.trim() && renameName != path.substringAfterLast('/')
+        AlertDialog(
+            onDismissRequest = { if (!renaming) renameTarget = null },
+            title = { Text("重命名 Workspace 文件") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("文件仅会在当前目录内重命名，不会移动或覆盖其他项目。")
+                    OutlinedTextField(
+                        value = renameName,
+                        onValueChange = { renameName = it; renameError = null },
+                        label = { Text("新文件名") },
+                        singleLine = true,
+                        enabled = !renaming,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    renameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (!isValidName && renameError == null) {
+                        Text("请输入不同的文件名；不能包含路径分隔符或路径跳转。", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !renaming && isValidName,
+                    onClick = {
+                        val newName = renameName
+                        if (!WorkspaceFileTools.isSafeRelativePath(path) || path.isBlank() ||
+                            !WorkspaceFileTools.isSafeFileName(newName) || newName == path.substringAfterLast('/')
+                        ) {
+                            renameError = "文件路径或新文件名不安全，已阻止重命名。"
+                        } else {
+                            scope.launch {
+                                renaming = true
+                                renameError = null
+                                try {
+                                    store.renameTextFile(path, newName)
+                                    val parent = path.substringBeforeLast('/', "")
+                                    selectedPath = if (parent.isEmpty()) newName else "$parent/$newName"
+                                    searchResult = null
+                                    reloadRevision++
+                                    renameTarget = null
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    renameError = "无法重命名此文件。目标名称可能已存在，或 Workspace 存储不可写。"
+                                } finally {
+                                    renaming = false
+                                }
+                            }
+                        }
+                    },
+                ) { Text(if (renaming) "重命名中…" else "确认重命名") }
+            },
+            dismissButton = {
+                TextButton(enabled = !renaming, onClick = { renameTarget = null }) { Text("取消") }
+            },
+        )
+    }
 }

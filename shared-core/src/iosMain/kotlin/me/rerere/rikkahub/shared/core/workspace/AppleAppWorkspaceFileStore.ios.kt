@@ -15,6 +15,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSFileType
 import platform.Foundation.NSFileTypeDirectory
+import platform.Foundation.NSFileTypeRegular
 import platform.Foundation.NSFileTypeSymbolicLink
 import platform.Foundation.NSUUID
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -120,6 +121,27 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
         require(isDirectory(parent)) { "Workspace parent directory does not exist" }
         check(fileManager.createDirectoryAtPath(path, withIntermediateDirectories = false, attributes = null, error = null)) {
             "Could not create workspace directory; the path may already exist"
+        }
+    }
+
+    override suspend fun deleteTextFile(relativePath: String) {
+        val path = resolve(relativePath)
+        val fileType = fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) as? String
+        require(fileType == NSFileTypeRegular) { "Workspace path is not an existing regular file" }
+        check(fileManager.removeItemAtPath(path, error = null)) { "Could not delete workspace file" }
+    }
+
+    override suspend fun renameTextFile(relativePath: String, newName: String) {
+        require(WorkspaceFileTools.isSafeFileName(newName)) { "Invalid workspace filename" }
+        val source = resolve(relativePath)
+        val sourceType = fileManager.attributesOfItemAtPath(source, error = null)?.get(NSFileType) as? String
+        require(sourceType == NSFileTypeRegular) { "Workspace path is not an existing regular file" }
+        require(relativePath.substringAfterLast('/') != newName) { "Workspace filename is unchanged" }
+        val parentPath = relativePath.substringBeforeLast('/', "")
+        val destinationRelativePath = if (parentPath.isEmpty()) newName else "$parentPath/$newName"
+        val destination = resolve(destinationRelativePath)
+        check(fileManager.moveItemAtPath(source, destination, null)) {
+            "Could not rename workspace file; the destination may already exist"
         }
     }
 

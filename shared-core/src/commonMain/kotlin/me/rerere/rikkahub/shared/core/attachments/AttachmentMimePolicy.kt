@@ -1,5 +1,28 @@
 package me.rerere.rikkahub.shared.core.attachments
 
+/** Classifies supported ISO-BMFF video brands from a file prefix without platform APIs. */
+fun videoMimeTypeFromIsoBmffHeader(header: ByteArray): String? {
+    if (header.size < 16 || header.ascii(4, 8) != "ftyp") return null
+
+    fun mimeFor(brand: String): String? = when (brand) {
+        "qt  " -> "video/quicktime"
+        "mp4 ", "mp41", "mp42", "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "iso7", "iso8", "avc1", "dash", "M4V " -> "video/mp4"
+        else -> null
+    }
+
+    mimeFor(header.ascii(8, 12))?.let { return it }
+    // ftyp stores a four-byte minor version at 12..15, followed by compatible brands.
+    var offset = 16
+    while (offset + 4 <= header.size) {
+        mimeFor(header.ascii(offset, offset + 4))?.let { return it }
+        offset += 4
+    }
+    return null
+}
+
+private fun ByteArray.ascii(start: Int, end: Int): String =
+    copyOfRange(start, end).decodeToString()
+
 /** MIME fallback for Android imports and platform viewers when a document provider omitted metadata. */
 fun attachmentFallbackMimeType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
     "txt", "md", "csv", "log" -> "text/plain"

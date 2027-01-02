@@ -2,6 +2,7 @@ package me.rerere.rikkahub.shared.core.attachments
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class AttachmentMimePolicyTest {
     @Test
@@ -11,5 +12,24 @@ class AttachmentMimePolicyTest {
         assertEquals("application/epub+zip", attachmentFallbackMimeType("book.epub"))
         assertEquals("application/zip", attachmentFallbackMimeType("archive.zip"))
         assertEquals("application/octet-stream", attachmentFallbackMimeType("unknown.bin"))
+    }
+
+    @Test
+    fun isoBmffHeaderClassifierRecognizesSupportedVideoBrands() {
+        assertEquals("video/mp4", videoMimeTypeFromIsoBmffHeader(ftypHeader("isom")))
+        assertEquals("video/mp4", videoMimeTypeFromIsoBmffHeader(ftypHeader("M4V ")))
+        assertEquals("video/quicktime", videoMimeTypeFromIsoBmffHeader(ftypHeader("qt  ")))
+    }
+
+    @Test
+    fun isoBmffHeaderClassifierRejectsNonFtypAndUnsupportedBrands() {
+        assertNull(videoMimeTypeFromIsoBmffHeader(ByteArray(32)))
+        assertNull(videoMimeTypeFromIsoBmffHeader(ftypHeader("nope")))
+        assertNull(videoMimeTypeFromIsoBmffHeader("not ftyp".encodeToByteArray()))
+    }
+
+    private fun ftypHeader(brand: String): ByteArray = ByteArray(32).also { bytes ->
+        "ftyp".encodeToByteArray().copyInto(bytes, destinationOffset = 4)
+        brand.encodeToByteArray().copyInto(bytes, destinationOffset = 8)
     }
 }

@@ -22,6 +22,10 @@ interface WorkspaceFileStore {
     suspend fun createTextFile(relativePath: String)
     /** Creates a new workspace directory and fails if an entry already exists. */
     suspend fun createDirectory(relativePath: String)
+    /** Removes one regular file. Directories and symlinked paths must be rejected. */
+    suspend fun deleteTextFile(relativePath: String)
+    /** Renames one regular file within its existing parent directory; destinations are never replaced. */
+    suspend fun renameTextFile(relativePath: String, newName: String)
 }
 
 data class WorkspaceFileEntry(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
@@ -35,6 +39,8 @@ object WorkspaceFileTools {
     const val WRITE = "workspace_write_file"
     const val CREATE = "workspace_create_file"
     const val CREATE_DIRECTORY = "workspace_create_directory"
+    const val DELETE = "workspace_delete_file"
+    const val RENAME = "workspace_rename_file"
     const val SEARCH = "workspace_search_files"
     const val MAX_ENTRIES = 200
     const val MAX_READ_CHARS = 32 * 1024
@@ -48,6 +54,10 @@ object WorkspaceFileTools {
     fun isSafeRelativePath(path: String): Boolean = path.isEmpty() ||
         (!path.contains('\u0000') && !path.startsWith('/') && !path.startsWith('\\') && !path.contains('\\') &&
             !path.contains(':') && path.split('/').all { it.isNotEmpty() && it != "." && it != ".." })
+
+    /** Validates one filename segment; nested paths are never accepted as rename targets. */
+    fun isSafeFileName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." &&
+        '/' !in name && '\\' !in name && isSafeRelativePath(name)
 
     /** Searches bounded UTF-8 files recursively for a literal, case-insensitive text match. */
     suspend fun search(store: WorkspaceFileStore, startPath: String, query: String): WorkspaceSearchResult {
@@ -161,6 +171,32 @@ object WorkspaceFileTools {
                 val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
                 store.createDirectory(relative)
                 buildJsonObject { put("path", relative); put("created", true) }
+            },
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(DELETE, "Delete one text file from the private app workspace. Directories cannot be deleted.", schema("Relative path to one existing file.")),
+                requiresApproval = { true },
+            ) { args ->
+                val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
+                store.deleteTextFile(relative)
+                buildJsonObject { put("path", relative); put("deleted", true) }
+            },
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(RENAME, "Rename one text file inside its existing workspace directory. Existing files and directories are never replaced.", json.encodeToString(JsonObject.serializer(), buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject {
+                        put("path", buildJsonObject { put("type", "string"); put("description", "Relative path to the existing file.") })
+                        put("newName", buildJsonObject { put("type", "string"); put("description", "New filename in the same directory; do not include a path.") })
+                    })
+                    put("required", buildJsonArray { add(JsonPrimitive("path")); add(JsonPrimitive("newName")) })
+                    put("additionalProperties", false)
+                })),
+                requiresApproval = { true },
+            ) { args ->
+                val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
+                val newName = (args["newName"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?.takeIf(::isSafeFileName) ?: return@RegisteredFunctionTool error("invalid_name")
+                store.renameTextFile(relative, newName)
+                buildJsonObject { put("path", relative); put("newName", newName); put("renamed", true) }
             },
             RegisteredFunctionTool(OpenAiToolDefinition(SEARCH, "Find literal text in a bounded number of UTF-8 workspace files and return short matching lines.", searchSchema)) { args ->
                 val start = (args["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()

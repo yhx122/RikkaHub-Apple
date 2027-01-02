@@ -36,10 +36,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import me.rerere.rikkahub.shared.core.document.StagedImageAttachment
 import me.rerere.rikkahub.shared.core.attachments.attachmentFallbackMimeType
+import me.rerere.rikkahub.shared.core.attachments.videoMimeTypeFromIsoBmffHeader
 import platform.Foundation.NSData
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSItemProvider
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileHandle
 import platform.Foundation.NSFileType
 import platform.Foundation.NSFileTypeSymbolicLink
 import platform.Foundation.NSNumber
@@ -54,6 +56,7 @@ import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
 import platform.UniformTypeIdentifiers.UTTypeImage
+import platform.UniformTypeIdentifiers.UTTypeMovie
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
@@ -138,7 +141,7 @@ actual fun AttachmentPickerButton(
             )
             DropdownMenuItem(
                 text = { Text("从照片选择") },
-                modifier = Modifier.semantics { contentDescription = "从系统照片图库多选图片附件" },
+                modifier = Modifier.semantics { contentDescription = "从系统照片图库多选图片或视频附件" },
                 onClick = {
                     showPickerOptions = false
                     val presenter = topPresenter() ?: run {
@@ -147,7 +150,9 @@ actual fun AttachmentPickerButton(
                         return@DropdownMenuItem
                     }
                     val configuration = PHPickerConfiguration()
-                    configuration.filter = PHPickerFilter.imagesFilter
+                    configuration.filter = PHPickerFilter.anyFilterMatchingSubfilters(
+                        listOf(PHPickerFilter.imagesFilter, PHPickerFilter.videosFilter),
+                    )
                     configuration.selectionLimit = 0
                     val picker = PHPickerViewController(configuration = configuration)
                     val delegate = PhotoPickerDelegate(
@@ -155,14 +160,19 @@ actual fun AttachmentPickerButton(
                             scope.launch {
                                 var copiedCount = 0
                                 var failedCount = 0
-                                pickerAnnouncement = "本次选择了 ${providers.size} 张照片，正在添加。"
+                                val videoCount = providers.count(PhotoPickerSelection::video)
+                                val photoCount = providers.size - videoCount
+                                pickerAnnouncement = "本次选择了 $photoCount 张照片和 $videoCount 个视频，正在添加。"
                                 providers.forEach { selection ->
                                     try {
-                                        val data = selection.provider.loadImageData()
-                                        // Do not let cancellation discard the result after bytes
-                                        // have been copied; callback immediately transfers ownership.
-                                        val attachment = withContext(NonCancellable + Dispatchers.Default) {
-                                            copyPhotoDataIntoPrivateStorage(data, selection.suggestedName)
+                                        val attachment = if (selection.video) {
+                                            selection.provider.loadVideoAttachment(selection.suggestedName)
+                                        } else {
+                                            val data = selection.provider.loadImageData()
+                                            // Keep a selected item once its bytes are in our app-owned store.
+                                            withContext(NonCancellable + Dispatchers.Default) {
+                                                copyPhotoDataIntoPrivateStorage(data, selection.suggestedName)
+                                            }
                                         }
                                         if (attachment == null) {
                                             failedCount++
@@ -170,7 +180,7 @@ actual fun AttachmentPickerButton(
                                             copiedCount++
                                             callback(attachment)
                                         }
-                                        pickerAnnouncement = "本次照片选择：已添加 $copiedCount / ${providers.size} 张。"
+                                        pickerAnnouncement = "本次媒体选择：已添加 $copiedCount / ${providers.size} 个。"
                                         coroutineContext.ensureActive()
                                     } catch (cancelled: CancellationException) {
                                         throw cancelled
@@ -179,9 +189,9 @@ actual fun AttachmentPickerButton(
                                     }
                                 }
                                 pickerAnnouncement = if (failedCount > 0) {
-                                    "本次照片选择：已添加 $copiedCount 张，$failedCount 张失败。"
+                                    "本次媒体选择：已添加 $copiedCount 个，$failedCount 个失败。"
                                 } else {
-                                    "本次照片选择：已添加 $copiedCount 张。"
+                                    "本次媒体选择：已添加 $copiedCount 个。"
                                 }
                                 if (failedCount > 0) errorCallback(attachmentPickerFailureMessage(copiedCount, failedCount))
                             }
@@ -290,14 +300,25 @@ private class PhotoPickerDelegate(
         picker.dismissViewControllerAnimated(true, completion = null)
         val selections = didFinishPicking.mapNotNull { result ->
             val provider = (result as? PHPickerResult)?.itemProvider ?: return@mapNotNull null
-            PhotoPickerSelection(provider, provider.suggestedName)
+            PhotoPickerSelection(
+                provider = provider,
+                suggestedName = provider.suggestedName,
+                video = provider.isVideoPickerResult(),
+            )
         }
         if (selections.isEmpty()) onCancelled() else onPicked(selections)
         clear()
     }
 }
 
-private data class PhotoPickerSelection(val provider: NSItemProvider, val suggestedName: String?)
+private data class PhotoPickerSelection(val provider: NSItemProvider, val suggestedName: String?, val video: Boolean)
+
+private fun NSItemProvider.isVideoPickerResult(): Boolean {
+    if (!hasItemConformingToTypeIdentifier(UTTypeMovie.identifier)) return false
+    val extension = suggestedName.orEmpty().substringAfterLast('.', "").lowercase()
+    if (extension in setOf("mp4", "mov", "m4v")) return true
+    return !hasItemConformingToTypeIdentifier(UTTypeImage.identifier)
+}
 
 private class CameraPickerDelegate(
     private val onPicked: (UIImage) -> Unit,
@@ -329,6 +350,28 @@ private suspend fun NSItemProvider.loadImageData(): NSData = suspendCancellableC
         }
     }
 }
+
+/** Copies the provider's ephemeral video file before its completion handler returns. */
+private suspend fun NSItemProvider.loadVideoAttachment(suggestedName: String?): PickedAttachment =
+    suspendCancellableCoroutine { continuation ->
+        val progress = loadFileRepresentationForTypeIdentifier(UTTypeMovie.identifier) { temporaryUrl, error ->
+            if (continuation.isActive) {
+                val attachment = temporaryUrl?.let { copyVideoIntoPrivateStorage(it, suggestedName) }
+                if (attachment == null) {
+                    continuation.resumeWithException(
+                        IllegalStateException(error?.localizedDescription ?: "Selected video is unavailable or unsupported"),
+                    )
+                } else if (!continuation.isActive) {
+                    deletePrivatePickedAttachment(attachment)
+                } else {
+                    continuation.resume(attachment) { _, cancelledAttachment, _ ->
+                        deletePrivatePickedAttachment(cancelledAttachment)
+                    }
+                }
+            }
+        }
+        continuation.invokeOnCancellation { progress?.cancel() }
+    }
 
 private fun topPresenter(): UIViewController? {
     var controller = UIApplication.sharedApplication.keyWindow?.rootViewController ?: return null
@@ -392,6 +435,86 @@ private fun copyIntoPrivateStorage(source: NSURL): PickedAttachment? = runCatchi
         if (startedAccess) source.stopAccessingSecurityScopedResource()
     }
 }.getOrNull()
+
+/** The temporary URL supplied by NSItemProvider is valid only during its callback. */
+private fun copyVideoIntoPrivateStorage(source: NSURL, suggestedName: String?): PickedAttachment? = runCatching {
+    val sourcePath = source.path ?: error("Selected video has no filesystem path")
+    require(!source.hasDirectoryPath)
+    val sourceAttributes = NSFileManager.defaultManager.attributesOfItemAtPath(sourcePath, error = null)
+        ?: error("Selected video is unavailable")
+    require((sourceAttributes[NSFileType] as? String) != NSFileTypeSymbolicLink) {
+        "Symbolic links cannot be imported as videos"
+    }
+    require((sourceAttributes[NSFileType] as? String) == "NSFileTypeRegular") {
+        "Selected video is not a regular file"
+    }
+    val sourceSize = (sourceAttributes["NSFileSize"] as? NSNumber)?.longLongValue
+        ?: error("Selected video size is unavailable")
+    val sourceName = suggestedName?.takeIf(String::isNotBlank) ?: source.lastPathComponent.orEmpty()
+    val mimeType = detectVideoMimeType(sourcePath)
+        ?: error("Selected video content is invalid or unsupported")
+    require(isValidPickedAttachmentSize(sourceSize, mimeType)) { "Selected video is empty or too large" }
+    val extension = if (mimeType == "video/mp4") "mp4" else "mov"
+    val supportPath = NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory,
+        NSUserDomainMask,
+        true,
+    ).firstOrNull() as? String ?: error("Application Support directory is unavailable")
+    val folder = "$supportPath/RikkaHub/Attachments"
+    val manager = NSFileManager.defaultManager
+    check(manager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null) ||
+        manager.fileExistsAtPath(folder)) { "Could not create private attachment directory" }
+    val destination = "$folder/Video-${NSUUID().UUIDString.lowercase()}.$extension"
+    try {
+        check(manager.copyItemAtPath(sourcePath, toPath = destination, error = null)) {
+            "Could not copy selected video into app storage"
+        }
+        val destinationAttributes = manager.attributesOfItemAtPath(destination, error = null)
+            ?: error("Copied video is unavailable")
+        require((destinationAttributes[NSFileType] as? String) == "NSFileTypeRegular") {
+            "Copied video is not a regular file"
+        }
+        val destinationSize = (destinationAttributes["NSFileSize"] as? NSNumber)?.longLongValue
+            ?: error("Copied video size is unavailable")
+        require(isValidPickedAttachmentSize(destinationSize, mimeType)) { "Copied video is empty or too large" }
+        PickedAttachment(
+            uri = NSURL.fileURLWithPath(destination).absoluteString.orEmpty(),
+            fileName = safePhotoAttachmentFileName(sourceName, extension),
+            mimeType = mimeType,
+        )
+    } catch (failure: Exception) {
+        if (manager.fileExistsAtPath(destination)) manager.removeItemAtPath(destination, error = null)
+        throw failure
+    }
+}.getOrNull()
+
+private fun detectVideoMimeType(path: String): String? {
+    val handle = NSFileHandle.fileHandleForReadingAtPath(path) ?: return null
+    val data = try {
+        handle.readDataOfLength(32uL)
+    } finally {
+        handle.closeFile()
+    }
+    val prefix = readAttachmentDataBytes(data) ?: return null
+    return videoMimeTypeFromIsoBmffHeader(prefix)
+}
+
+/** Delete only a file URI created inside this app's private attachment directory. */
+private fun deletePrivatePickedAttachment(attachment: PickedAttachment) {
+    val path = NSURL.URLWithString(attachment.uri)?.path ?: return
+    val supportPath = NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory,
+        NSUserDomainMask,
+        true,
+    ).firstOrNull() as? String ?: return
+    val folder = "$supportPath/RikkaHub/Attachments/"
+    if (!path.startsWith(folder)) return
+    val manager = NSFileManager.defaultManager
+    val attributes = manager.attributesOfItemAtPath(path, error = null) ?: return
+    if ((attributes[NSFileType] as? String) == NSFileTypeRegular) {
+        manager.removeItemAtPath(path, error = null)
+    }
+}
 
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 private fun copyPhotoDataIntoPrivateStorage(data: NSData, suggestedName: String?): PickedAttachment? = runCatching {

@@ -91,6 +91,23 @@ class AndroidAppWorkspaceFileStore(filesDir: File, workspaceId: String) : Worksp
         Files.createDirectory(target.toPath())
     }
 
+    override suspend fun deleteTextFile(relativePath: String) {
+        val target = resolve(relativePath)
+        require(target.isFile) { "Workspace path is not a regular file" }
+        Files.delete(target.toPath())
+    }
+
+    override suspend fun renameTextFile(relativePath: String, newName: String) {
+        require(WorkspaceFileTools.isSafeFileName(newName)) { "Invalid workspace filename" }
+        val source = resolve(relativePath)
+        require(source.isFile) { "Workspace path is not a regular file" }
+        require(source.name != newName) { "Workspace filename is unchanged" }
+        val parentPath = relativePath.substringBeforeLast('/', "")
+        val destinationPath = if (parentPath.isEmpty()) newName else "$parentPath/$newName"
+        val destination = resolve(destinationPath)
+        Files.move(source.toPath(), destination.toPath())
+    }
+
     private fun resolve(relativePath: String): File {
         require(WorkspaceFileTools.isSafeRelativePath(relativePath)) { "Invalid workspace path" }
         val rootPath = root.canonicalPath
