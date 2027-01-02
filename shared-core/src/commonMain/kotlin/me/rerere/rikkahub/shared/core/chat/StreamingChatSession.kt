@@ -106,7 +106,36 @@ class StreamingChatSession(
                 }
             }
             Triple(node.id, assistant, indexedTools.map { it.index } to plans)
-        } ?: return
+        } ?: run {
+            // If every result was persisted but the app died before creating the next assistant
+            // node/provider request, the TOOL messages form the transcript tail. Resume only
+            // that complete terminal batch; completedPlanIndices prevents executing its tools.
+            val trailingToolNodes = conversation.nodes.asReversed().takeWhile { it.selected?.role == ChatRole.TOOL }
+            if (trailingToolNodes.isEmpty()) return
+            val assistantIndex = conversation.nodes.lastIndex - trailingToolNodes.size
+            val node = conversation.nodes.getOrNull(assistantIndex) ?: return
+            val assistant = node.selected?.takeIf { it.role == ChatRole.ASSISTANT } ?: return
+            val indexedTools = assistant.parts.withIndex().filter { it.value is ChatPart.Tool }
+            if (indexedTools.isEmpty() || indexedTools.any { (_, part) ->
+                    val tool = part as ChatPart.Tool
+                    tool.output == null || tool.callId.isBlank() ||
+                        trailingToolNodes.none { it.selected?.toolCallId == tool.callId }
+                }
+            ) return
+            val expectedIds = indexedTools.map { (_, part) -> (part as ChatPart.Tool).callId }.toSet()
+            val resultIds = trailingToolNodes.mapNotNull { it.selected?.toolCallId }
+            if (resultIds.size != indexedTools.size || resultIds.toSet() != expectedIds) return
+            val plans = indexedTools.map { (_, part) ->
+                val tool = part as ChatPart.Tool
+                val plan = registry.prepare(tool)
+                if (tool.approval == ToolApproval.PENDING && plan is ToolExecutionPlan.Automatic) {
+                    ToolExecutionPlan.RequiresApproval(tool, plan.tool, plan.arguments)
+                } else {
+                    plan
+                }
+            }
+            Triple(node.id, assistant, indexedTools.map { it.index } to plans)
+        }
 
         val (nodeId, assistant, indexedPlans) = candidate
         val (toolPartIndices, plans) = indexedPlans

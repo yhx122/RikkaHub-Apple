@@ -1804,6 +1804,54 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun recreatedSessionContinuesAfterCompletedTerminalToolBatch() = runTest {
+        var handlerCalls = 0
+        var providerTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("lookup", "Lookup", "{}")) {
+                handlerCalls++
+                JsonObject(emptyMap())
+            }),
+        )
+        val assistant = ChatMessage(
+            id = "assistant-message",
+            role = ChatRole.ASSISTANT,
+            parts = listOf(
+                ChatPart.Tool("completed-call", "lookup", "{}", output = "{\"found\":true}", approval = ToolApproval.AUTO),
+            ),
+            createdAtEpochMillis = 2,
+        )
+        val result = ChatMessage(
+            id = "tool-result-message",
+            role = ChatRole.TOOL,
+            parts = listOf(ChatPart.Text("{\"found\":true}")),
+            createdAtEpochMillis = 3,
+            toolCallId = "completed-call",
+        )
+        val conversation = ChatConversation(
+            id = "restart-after-tool-results",
+            assistantId = "assistant",
+            nodes = listOf(MessageNode("assistant-node", listOf(assistant)), MessageNode("result-node", listOf(result))),
+            createdAtEpochMillis = 1,
+        )
+        val restored = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                providerTurns++
+                assertEquals(1, messages.count { it.role == ChatRole.TOOL && it.toolCallId == "completed-call" })
+                flow { emit(ChatStreamEvent.TextDelta("Recovered final answer.")) }
+            },
+            toolRegistry = registry,
+        )
+        runCurrent()
+
+        assertEquals(0, handlerCalls)
+        assertEquals(1, providerTurns)
+        assertEquals("Recovered final answer.", restored.snapshot.value.conversation.selectedMessages.last().textContent())
+    }
+
+    @Test
     fun unknownToolIsReturnedAsDeniedWithoutExecutingHandler() = runTest {
         var handlerCalls = 0
         val registry = FunctionToolRegistry(
