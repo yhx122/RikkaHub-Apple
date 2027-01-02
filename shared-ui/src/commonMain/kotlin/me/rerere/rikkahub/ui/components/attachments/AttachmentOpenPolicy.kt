@@ -24,6 +24,14 @@ internal fun isVideoDocumentAttachment(mimeType: String?, fileName: String): Boo
     return attachmentFallbackMimeType(fileName).startsWith("video/")
 }
 
+/** Routes audio files selected as ordinary documents to the native media player. */
+internal fun isAudioDocumentAttachment(mimeType: String?, fileName: String): Boolean {
+    val declared = mimeType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    if (declared.startsWith("audio/")) return true
+    if (declared.isNotEmpty() && declared != "application/octet-stream") return false
+    return attachmentFallbackMimeType(fileName).startsWith("audio/")
+}
+
 /** Resolves a safe playback type from picker/import metadata or a conservative local extension map. */
 internal fun resolveLocalMediaMimeType(mimeType: String?, extension: String, isVideo: Boolean): String? {
     val supplied = mimeType?.substringBefore(';')?.trim()?.lowercase()?.takeIf(String::isNotEmpty)

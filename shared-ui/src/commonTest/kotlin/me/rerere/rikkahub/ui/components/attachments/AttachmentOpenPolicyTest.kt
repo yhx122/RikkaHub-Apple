@@ -17,6 +17,15 @@ class AttachmentOpenPolicyTest {
     }
 
     @Test
+    fun audioDocumentsRouteToPlayerByMimeOrKnownFilename() {
+        assertTrue(isAudioDocumentAttachment("audio/mpeg", "recording.bin"))
+        assertTrue(isAudioDocumentAttachment("application/octet-stream", "recording.m4a"))
+        assertTrue(isAudioDocumentAttachment(null, "recording.wav"))
+        assertFalse(isAudioDocumentAttachment("application/pdf", "recording.m4a"))
+        assertFalse(isAudioDocumentAttachment(null, "report.pdf"))
+    }
+
+    @Test
     fun onlyFileUrlsReachNativeCanonicalRootValidation() {
         assertTrue(isLocalAttachmentFileUri("file:///private/app/Attachments/item.pdf"))
         assertFalse(isLocalAttachmentFileUri("https://example.test/item.pdf"))
