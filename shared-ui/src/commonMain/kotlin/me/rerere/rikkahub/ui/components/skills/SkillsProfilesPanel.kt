@@ -50,6 +50,7 @@ import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 fun SkillsProfilesPanel(
     repository: SkillsRepository,
     modifier: Modifier = Modifier,
+    onCatalogChanged: () -> Unit = {},
 ) {
     var skills by remember(repository) { mutableStateOf<List<IndexedSkill>>(emptyList()) }
     var status by remember(repository) { mutableStateOf<String?>(null) }
@@ -92,6 +93,7 @@ fun SkillsProfilesPanel(
                 is SkillRepositoryResult.Success -> {
                     skills = result.skills
                     status = success
+                    onCatalogChanged()
                 }
                 is SkillRepositoryResult.Failure -> status = skillRepositoryFailureMessage(result)
             }
@@ -112,6 +114,7 @@ fun SkillsProfilesPanel(
                         is SkillRepositoryResult.Success -> {
                             skills = result.skills
                             status = "已导入技能。"
+                            onCatalogChanged()
                         }
                         is SkillRepositoryResult.Failure -> status = skillRepositoryFailureMessage(result)
                     }
@@ -315,7 +318,10 @@ fun SkillsProfilesPanel(
                     bulkApplying = true
                     scope.launch {
                         val outcome = removeSkillsInOrder(names, repository::delete)
-                        outcome.latestSkills?.let { skills = it }
+                        outcome.latestSkills?.let {
+                            skills = it
+                            onCatalogChanged()
+                        }
                         selectedSkillNames = outcome.failedNames
                         status = skillBulkRemovalMessage(outcome)
                         if (outcome.failedNames.isEmpty()) bulkSelectionMode = false

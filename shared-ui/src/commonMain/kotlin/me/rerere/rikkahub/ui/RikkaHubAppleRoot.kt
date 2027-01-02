@@ -559,6 +559,7 @@ fun RikkaHubAppleRoot(
         mutableStateOf(activeSearchTools.takeIf { initialConversation.config?.webSearchEnabled == true }.orEmpty().map { it.definition })
     }
     var skillsOpen by remember { mutableStateOf(false) }
+    var skillsCatalogRevision by remember { mutableStateOf(0) }
     val capsuleArchiveSaver = rememberPlatformCapsuleArchiveSaver()
     val capsuleAttachmentReader = rememberPlatformCapsuleAttachmentByteReader()
     val latestAssistantCatalog = rememberUpdatedState(assistantCatalog)
@@ -633,6 +634,7 @@ fun RikkaHubAppleRoot(
         session,
         snapshot.conversation.config?.agentModeEnabled,
         snapshot.conversation.config?.enabledSkills,
+        skillsCatalogRevision,
         snapshot.conversation.config?.webSearchEnabled,
         snapshot.conversation.config?.mcpServerIds,
         skillsOpen,
@@ -1192,7 +1194,11 @@ fun RikkaHubAppleRoot(
                             Text("Skills", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                             TextButton(onClick = { skillsOpen = false }) { Text("完成") }
                         }
-                        SkillsProfilesPanel(repository = skillsRepository, modifier = Modifier.weight(1f))
+                        SkillsProfilesPanel(
+                            repository = skillsRepository,
+                            modifier = Modifier.weight(1f),
+                            onCatalogChanged = { skillsCatalogRevision++ },
+                        )
                     }
                 }
             }
