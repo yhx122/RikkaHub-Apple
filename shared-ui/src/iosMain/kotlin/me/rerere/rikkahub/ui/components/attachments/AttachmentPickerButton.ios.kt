@@ -125,7 +125,6 @@ actual fun AttachmentPickerButton(
                             },
                             onCancelled = {
                                 pickerAnnouncement = "已取消拍摄，未添加照片。"
-                                errorCallback(pickerAnnouncement)
                             },
                             clear = { activeCameraDelegate = null },
                         )
@@ -187,7 +186,6 @@ actual fun AttachmentPickerButton(
                         },
                         onCancelled = {
                             pickerAnnouncement = "未选择照片，已取消添加。"
-                            errorCallback(pickerAnnouncement)
                         },
                         clear = { activePhotoDelegate = null },
                     )
@@ -243,7 +241,6 @@ actual fun AttachmentPickerButton(
                         },
                         onCancelled = {
                             pickerAnnouncement = "未选择文件，已取消添加。"
-                            errorCallback(pickerAnnouncement)
                         },
                         clear = { activeDelegate = null },
                     )
