@@ -95,6 +95,26 @@ class AndroidFullBackupConversationImportAdapterTest {
     }
 
     @Test
+    fun canonicalizesImportedFolderIdToTheRoomFolderId() = runTest {
+        val folderId = "44444444-4444-4444-8444-444444444444"
+        val mapped = AndroidFullBackupRoomRowsMapper.map(
+            conversations = listOf(row().copy(folderId = folderId.uppercase())),
+            messageNodes = emptyList(),
+            folders = listOf(AndroidFullBackupFolderRow(folderId, assistantId, "Research", 0, 1)),
+        )!!.single()
+        val prepared = AndroidFullBackupConversationImportAdapter.prepare(
+            rows = listOf(mapped),
+            backupFiles = emptyMap(),
+            filesDirFileUriPrefix = "file:///device/files/",
+            archiveRootPrefix = "",
+            fileStore = ConversationCapsuleFileStore { error("no attachments should be staged") },
+        )
+
+        val conversation = assertIs<AndroidFullBackupConversationPrepareResult.Prepared>(prepared).conversations.single().conversation
+        assertEquals(folderId, conversation.folderId)
+    }
+
+    @Test
     fun importedLibraryBatchStagesRewritesAndCommitsAndroidAttachment() = runTest {
         val sourceUrl = "file:///device/files/upload/note.txt"
         val row = row()

@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ConversationFolder
 import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import me.rerere.rikkahub.ui.components.chat.ConversationHistorySection
 import me.rerere.rikkahub.ui.components.chat.ConversationHistorySortOrder
@@ -56,6 +58,8 @@ fun ConversationHistoryList(
     onRename: ((ChatConversation) -> Unit)? = null,
     onDelete: ((ChatConversation) -> Unit)? = null,
     onPinnedChange: ((ChatConversation, Boolean) -> Unit)? = null,
+    folders: List<ConversationFolder> = emptyList(),
+    onMoveToFolder: ((ChatConversation, String?) -> Unit)? = null,
 ) {
     // The history surface can be opened by an external search shortcut. Keep the
     // field editable while also honoring a new query supplied by that caller.
@@ -63,6 +67,7 @@ fun ConversationHistoryList(
     var messageSearch by remember { mutableStateOf(false) }
     var sortOrder by remember { mutableStateOf(ConversationHistorySortOrder.UPDATE_TIME) }
     var nextScrollRequestId by remember { mutableStateOf(0L) }
+    var movingConversation by remember { mutableStateOf<ChatConversation?>(null) }
     val sections = remember(conversations, query, sortOrder) {
         conversationHistorySections(conversations, query, sortOrder = sortOrder)
     }
@@ -202,11 +207,47 @@ fun ConversationHistoryList(
                                     onClick = { delete(conversation) },
                                 ) { Text("删除") }
                             }
+                            if (onMoveToFolder != null) {
+                                TextButton(
+                                    enabled = enabled,
+                                    modifier = Modifier.semantics { contentDescription = "移动${title}到文件夹" },
+                                    onClick = { movingConversation = conversation },
+                                ) { Text("移动") }
+                            }
                         }
                     }
                 }
             }
             if (sections.isEmpty()) item { Text("没有匹配的会话", modifier = Modifier.padding(12.dp)) }
         }
+    }
+    movingConversation?.let { conversation ->
+        val targetFolders = folders.filter { it.assistantId == conversation.assistantId }
+        AlertDialog(
+            onDismissRequest = { movingConversation = null },
+            title = { Text("移动会话") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(
+                        enabled = enabled,
+                        onClick = {
+                            onMoveToFolder?.invoke(conversation, null)
+                            movingConversation = null
+                        },
+                    ) { Text("未归档") }
+                    targetFolders.forEach { folder ->
+                        TextButton(
+                            enabled = enabled,
+                            onClick = {
+                                onMoveToFolder?.invoke(conversation, folder.id)
+                                movingConversation = null
+                            },
+                        ) { Text(folder.name) }
+                    }
+                    if (targetFolders.isEmpty()) Text("该助手还没有文件夹。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { movingConversation = null }) { Text("取消") } },
+        )
     }
 }

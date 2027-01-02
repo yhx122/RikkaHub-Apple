@@ -26,6 +26,34 @@ import me.rerere.rikkahub.shared.core.chat.MessageNode
 
 class AndroidConversationProjectionTest {
     @Test
+    fun exportPreservesRawFolderIdUnlessUserExplicitlyMovesConversationOut() {
+        val conversation = ChatConversation(
+            id = conversationId,
+            assistantId = assistantId,
+            createdAtEpochMillis = 1,
+            androidRawPayload = AndroidConversationRawPayload(
+                row = AndroidConversationRowPayload(
+                    id = conversationId, assistantId = assistantId, title = "Imported", legacyNodesJson = "[]",
+                    createAtEpochMillis = 1, updateAtEpochMillis = 1, chatSuggestionsJson = "[]", isPinned = false,
+                    customSystemPrompt = "", modeInjectionIdsJson = "[]", lorebookIdsJson = "[]", workspaceCwd = "",
+                    folderId = "22222222-2222-4222-8222-222222222222", configJson = "{}", preview = "",
+                ),
+                nodes = emptyList(),
+            ),
+        )
+
+        fun exportedFolderId(chat: ChatConversation): String = assertIs<OriginalConversationCapsuleExportResult.Valid>(
+            OriginalConversationCapsuleExporter.exportAndroidProjection(chat, emptyList()),
+        ).capsule.manifestJson.let { manifest ->
+            Json.parseToJsonElement(manifest).jsonObject.getValue("conversation").jsonObject
+                .getValue("folderId").jsonPrimitive.content
+        }
+
+        assertEquals("22222222-2222-4222-8222-222222222222", exportedFolderId(conversation))
+        assertEquals("", exportedFolderId(conversation.copy(folderId = null, folderAssignmentModified = true)))
+    }
+
+    @Test
     fun exportPersistsNewFavoriteWhenSourceNodeHadNoFavoriteExtension() {
         val conversation = ChatConversation(
             id = conversationId,

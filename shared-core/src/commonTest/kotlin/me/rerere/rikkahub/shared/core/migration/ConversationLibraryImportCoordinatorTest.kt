@@ -13,6 +13,7 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
+import me.rerere.rikkahub.shared.core.chat.ConversationFolder
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
 import me.rerere.rikkahub.shared.core.chat.ConversationSnapshotStore
 import me.rerere.rikkahub.shared.core.chat.MessageNode
@@ -22,6 +23,7 @@ class ConversationLibraryImportCoordinatorTest {
     fun importsBatchKeepsIdConflictsSelectsLastNewAndRoundTripsLibrary() = runTest {
         val events = mutableListOf<String>()
         val current = ConversationLibrary(listOf(chat("collision", "Existing")), "collision")
+            .createFolder(ConversationFolder("saved-folder", "assistant", "Saved", createdAt = 1))
         val firstImported = androidFixture("imported-a", "Imported A")
         val secondImported = androidFixture("imported-b", "Imported B")
         val prepared = listOf(
@@ -42,6 +44,7 @@ class ConversationLibraryImportCoordinatorTest {
         assertEquals(listOf("collision", "imported-a"), committed.skippedConflictingIds)
         assertEquals("imported-b", committed.library.activeId)
         assertEquals("Existing", committed.library.conversations.first().title)
+        assertEquals(current.folders, committed.library.folders)
         assertEquals(
             listOf("rollback:duplicate", "rollback:conflict", "commit:a", "commit:b"),
             events,

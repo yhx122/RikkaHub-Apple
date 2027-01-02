@@ -2,16 +2,35 @@ package me.rerere.rikkahub.shared.core.chat
 
 import kotlinx.serialization.Serializable
 
+@Serializable
+data class ConversationFolder(
+    val id: String,
+    val assistantId: String,
+    val name: String,
+    val sortIndex: Int = 0,
+    val createdAt: Long,
+)
+
 /** The ordered set of conversations and the conversation currently shown by the chat UI. */
 @Serializable
 data class ConversationLibrary(
     val conversations: List<ChatConversation>,
     val activeId: String,
+    val folders: List<ConversationFolder> = emptyList(),
 ) {
     init {
         require(conversations.isNotEmpty()) { "A conversation library must contain a conversation" }
         require(conversations.map { it.id }.toSet().size == conversations.size) { "Conversation IDs must be unique" }
         require(activeId in conversations.map { it.id }) { "The active conversation must exist in the library" }
+        require(folders.all { it.id.isNotBlank() }) { "Folder ID must not be blank" }
+        require(folders.map { it.id }.toSet().size == folders.size) { "Folder IDs must be unique" }
+        require(folders.all { it.assistantId.isNotBlank() }) { "Folder assistant ID must not be blank" }
+        require(folders.all { it.name.isNotBlank() }) { "Folder name must not be blank" }
+        require(conversations.all { conversation ->
+            conversation.folderId == null || folders.any { folder ->
+                folder.id == conversation.folderId && folder.assistantId == conversation.assistantId
+            }
+        }) { "Conversation folder must exist and belong to the same assistant" }
         conversations.forEach(::validateConversation)
     }
 
@@ -39,6 +58,46 @@ data class ConversationLibrary(
         require(conversations.none { it.id == chat.id }) { "Conversation already exists" }
         validateConversation(chat)
         return copy(conversations = conversations + chat, activeId = chat.id)
+    }
+
+    fun createFolder(folder: ConversationFolder): ConversationLibrary {
+        require(folder.id.isNotBlank()) { "Folder ID must not be blank" }
+        require(folder.name.isNotBlank()) { "Folder name must not be blank" }
+        require(folder.assistantId.isNotBlank()) { "Folder assistant ID must not be blank" }
+        require(folders.none { it.id == folder.id }) { "Folder already exists" }
+        require(conversations.any { it.assistantId == folder.assistantId }) { "Assistant was not found" }
+        return copy(folders = folders + folder)
+    }
+
+    fun renameFolder(id: String, name: String): ConversationLibrary {
+        require(name.isNotBlank()) { "Folder name must not be blank" }
+        val folderIndex = folders.indexOfFirst { it.id == id }
+        require(folderIndex >= 0) { "Folder was not found" }
+        if (folders[folderIndex].name == name) return this
+        return copy(folders = folders.toMutableList().also { it[folderIndex] = it[folderIndex].copy(name = name) })
+    }
+
+    fun deleteFolder(id: String): ConversationLibrary {
+        require(folders.any { it.id == id }) { "Folder was not found" }
+        return copy(
+            folders = folders.filterNot { it.id == id },
+            conversations = conversations.map { conversation ->
+                if (conversation.folderId == id) conversation.copy(folderId = null, folderAssignmentModified = true) else conversation
+            },
+        )
+    }
+
+    fun moveToFolder(conversationId: String, folderId: String?): ConversationLibrary {
+        val conversation = conversations.firstOrNull { it.id == conversationId }
+            ?: error("Conversation was not found")
+        if (folderId != null) {
+            val folder = folders.firstOrNull { it.id == folderId } ?: error("Folder was not found")
+            require(folder.assistantId == conversation.assistantId) {
+                "Conversation can only move to a folder owned by the same assistant"
+            }
+        }
+        return if (conversation.folderId == folderId && conversation.folderAssignmentModified) this
+        else update(conversation.copy(folderId = folderId, folderAssignmentModified = true))
     }
 
     /**

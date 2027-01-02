@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.booleanOrNull
@@ -19,6 +20,8 @@ import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.ConversationFolder
+import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationConfig
 import me.rerere.rikkahub.shared.core.chat.MessageNode
 import me.rerere.rikkahub.shared.core.chat.ToolApproval
@@ -75,8 +78,42 @@ fun ImportedOriginalConversationCapsule.toChatConversation(): ChatConversation {
         pinned = source.isPinned,
         config = config,
         systemPrompt = source.customSystemPrompt,
+        folderId = source.folderId.takeIf(String::isNotBlank)?.let { folderId ->
+            androidConversationFolderRows(source.unknownFields).firstOrNull {
+                it.id.equals(folderId, ignoreCase = true) && it.assistantId == source.assistantId
+            }?.id
+        },
         androidRawPayload = rawPayload,
     )
+}
+
+/** Reads preserved Android 3.4.1 folder metadata without changing its raw JSON payload. */
+fun androidConversationFoldersFrom(conversations: List<ChatConversation>): List<ConversationFolder> =
+    conversations.flatMap { conversation ->
+        androidConversationFolderRows(conversation.androidRawPayload?.row?.unknownFields ?: JsonObject(emptyMap()))
+    }.distinctBy(ConversationFolder::id)
+
+/** Adds the backed-up Room folder catalog to a library before native folder links are applied. */
+fun ConversationLibrary.withAndroidConversationFolders(): ConversationLibrary {
+    val recovered = androidConversationFoldersFrom(conversations)
+    if (recovered.isEmpty()) return this
+    val existingIds = folders.mapTo(mutableSetOf(), ConversationFolder::id)
+    return copy(folders = folders + recovered.filterNot { it.id in existingIds })
+}
+
+private fun androidConversationFolderRows(fields: JsonObject): List<ConversationFolder> {
+    val catalog = (fields["androidConversationFolders"] as? JsonArray).orEmpty()
+    val linkedFolder = fields["androidConversationFolder"]
+    return (catalog + listOfNotNull(linkedFolder)).mapNotNull { value ->
+        val folder = value as? JsonObject ?: return@mapNotNull null
+        val id = (folder["id"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        val assistantId = (folder["assistantId"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+            ?: return@mapNotNull null
+        val name = (folder["name"] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+        val sortIndex = (folder["sortIndex"] as? JsonPrimitive)?.intOrNull ?: 0
+        val createdAt = (folder["createAt"] as? JsonPrimitive)?.longOrNull ?: 0L
+        ConversationFolder(id, assistantId, name, sortIndex, createdAt)
+    }
 }
 
 /** Re-exports the retained Android data rather than reconstructing it from the UI projection. */
@@ -101,7 +138,7 @@ fun OriginalConversationCapsuleExporter.exportAndroidProjection(
             modeInjectionIdsJson = row.modeInjectionIdsJson,
             lorebookIdsJson = row.lorebookIdsJson,
             workspaceCwd = row.workspaceCwd,
-            folderId = row.folderId,
+            folderId = if (conversation.folderAssignmentModified) conversation.folderId.orEmpty() else row.folderId,
             configJson = row.configJson,
             preview = row.preview,
             unknownFields = row.unknownFields,

@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
+import me.rerere.rikkahub.shared.core.chat.ConversationFolder
+import me.rerere.rikkahub.ui.components.chat.ConversationFolderControls
 import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -25,6 +27,7 @@ internal fun ConversationHistory(
     var editing by remember { mutableStateOf<ChatConversation?>(null) }
     var deleting by remember { mutableStateOf<ChatConversation?>(null) }
     var title by remember { mutableStateOf("") }
+    var selectedFolderId by remember(library.active.assistantId) { mutableStateOf<String?>(null) }
     val edit = editing
     val remove = deleting
     fun back() {
@@ -54,26 +57,52 @@ internal fun ConversationHistory(
                         label = { Text("会话名称") }, enabled = !saving)
                     remove != null -> Text("将删除「${remove.title.ifBlank { "新对话" }}」及全部消息分支。此操作无法撤销。")
                     else -> {
-                        ConversationHistoryList(
-                            conversations = library.conversations,
-                            selectedId = library.activeId,
-                            enabled = !saving,
-                            enableMessageSearch = true,
-                            onMessageSelect = { chat, target ->
-                                commit(library.update(chat).select(chat.id))
-                                onMessageSelected(target)
-                                dismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            onSelect = { chat ->
-                                val selected = library.update(chat).select(chat.id)
-                                commit(selected)
-                                dismiss()
-                            },
-                            onRename = { chat -> editing = chat; title = chat.title },
-                            onDelete = { chat -> deleting = chat },
-                            onPinnedChange = { chat, pinned -> commit(library.setPinned(chat.id, pinned)) },
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ConversationFolderControls(
+                                folders = library.folders,
+                                assistantId = library.active.assistantId,
+                                selectedFolderId = selectedFolderId,
+                                enabled = !saving,
+                                onSelect = { selectedFolderId = it },
+                                onCreate = { name ->
+                                    val folder = ConversationFolder(
+                                        id = Uuid.random().toString(),
+                                        assistantId = library.active.assistantId,
+                                        name = name,
+                                        sortIndex = library.folders.count { it.assistantId == library.active.assistantId },
+                                        createdAt = Clock.System.now().toEpochMilliseconds(),
+                                    )
+                                    commit(library.createFolder(folder))
+                                },
+                                onRename = { id, name -> commit(library.renameFolder(id, name)) },
+                                onDelete = { id ->
+                                    commit(library.deleteFolder(id))
+                                    if (selectedFolderId == id) selectedFolderId = null
+                                },
+                            )
+                            ConversationHistoryList(
+                                conversations = library.conversations.filter { selectedFolderId == null || it.folderId == selectedFolderId },
+                                selectedId = library.activeId,
+                                enabled = !saving,
+                                enableMessageSearch = true,
+                                folders = library.folders,
+                                onMoveToFolder = { chat, folderId -> commit(library.moveToFolder(chat.id, folderId)) },
+                                onMessageSelect = { chat, target ->
+                                    commit(library.update(chat).select(chat.id))
+                                    onMessageSelected(target)
+                                    dismiss()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                onSelect = { chat ->
+                                    val selected = library.update(chat).select(chat.id)
+                                    commit(selected)
+                                    dismiss()
+                                },
+                                onRename = { chat -> editing = chat; title = chat.title },
+                                onDelete = { chat -> deleting = chat },
+                                onPinnedChange = { chat, pinned -> commit(library.setPinned(chat.id, pinned)) },
+                            )
+                        }
                     }
                 }
                 if (failed) Text("保存失败，当前会话仍保留。请检查存储空间后重试。", color = MaterialTheme.colorScheme.error)

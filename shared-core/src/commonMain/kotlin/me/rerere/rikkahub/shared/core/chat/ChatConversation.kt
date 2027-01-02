@@ -214,6 +214,10 @@ data class ChatConversation(
     val draftText: String = "",
     /** Original Android Room data kept alongside this UI projection for lossless export. */
     val androidRawPayload: AndroidConversationRawPayload? = null,
+    /** Optional Apple-side conversation folder; default keeps older snapshots readable. */
+    val folderId: String? = null,
+    /** True only after an explicit Apple-side folder move; keeps imported raw IDs lossless otherwise. */
+    val folderAssignmentModified: Boolean = false,
 ) {
     val selectedMessages: List<ChatMessage>
         get() = nodes.mapNotNull(MessageNode::selected)

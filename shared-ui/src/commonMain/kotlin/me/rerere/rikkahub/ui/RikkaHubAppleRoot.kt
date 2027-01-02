@@ -86,8 +86,10 @@ import me.rerere.rikkahub.ui.components.chat.ChatMessageScrollTarget
 import me.rerere.rikkahub.ui.components.chat.chatKeyboardShortcuts
 import me.rerere.rikkahub.ui.components.chat.messageNodeIndex
 import me.rerere.rikkahub.ui.components.chat.FavoriteMessagesPanel
+import me.rerere.rikkahub.ui.components.chat.ConversationFolderControls
 import me.rerere.rikkahub.shared.core.chat.ConversationLibrary
 import me.rerere.rikkahub.shared.core.chat.ConversationLibraryRepository
+import me.rerere.rikkahub.shared.core.chat.ConversationFolder
 import me.rerere.rikkahub.shared.core.chat.mergeOutgoingSessionBeforeSwitch
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportCoordinator
 import me.rerere.rikkahub.shared.core.migration.ConversationLibraryImportResult
@@ -95,6 +97,7 @@ import me.rerere.rikkahub.shared.core.migration.PreparedConversationLibraryImpor
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportAdapter
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsImportPlan
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupMemoryImportCoordinator
+import me.rerere.rikkahub.shared.core.migration.androidConversationFoldersFrom
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsApplyResult
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalog
 import me.rerere.rikkahub.shared.core.migration.AndroidMcpServerCatalogRepository
@@ -681,6 +684,7 @@ fun RikkaHubAppleRoot(
     var renameConversation by remember { mutableStateOf<ChatConversation?>(null) }
     var renameConversationTitle by remember { mutableStateOf("") }
     var deleteConversation by remember { mutableStateOf<ChatConversation?>(null) }
+    var selectedFolderId by remember(library.active.assistantId) { mutableStateOf<String?>(null) }
     LaunchedEffect(assistantSettingsOpen, skillsRepository) {
         if (assistantSettingsOpen) {
             installedAssistantSkills = when (val result = skillsRepository.load()) {
@@ -706,7 +710,7 @@ fun RikkaHubAppleRoot(
                         persistenceFailed = !persist(committed)
                         if (!persistenceFailed) {
                             library = committed
-                            historyOpen = false
+                            if (committed.activeId != base.activeId) historyOpen = false
                         }
                     }
                 } finally {
@@ -733,11 +737,34 @@ fun RikkaHubAppleRoot(
                 assistantId = assistantId,
                 createdAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
                 config = config,
+                folderId = active.folderId.takeIf { active.assistantId == assistantId },
                 systemPrompt = assistant?.assistant?.get("systemPrompt")
                     ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull },
             )
             commitLibrary(library.create(fresh))
         }
+    }
+    val createConversationFolder: (String) -> Unit = { name ->
+        val assistantId = library.active.assistantId
+        if (!saving && !session.snapshot.value.isGenerating && name.isNotBlank()) {
+            commitLibrary(library.createFolder(
+                ConversationFolder(
+                    id = Uuid.random().toString(),
+                    assistantId = assistantId,
+                    name = name.trim(),
+                    sortIndex = library.folders.count { it.assistantId == assistantId },
+                    createdAt = Clock.System.now().toEpochMilliseconds(),
+                ),
+            ))
+        }
+    }
+    val renameConversationFolder: (String, String) -> Unit = { id, name ->
+        if (!saving && !session.snapshot.value.isGenerating && name.isNotBlank()) {
+            commitLibrary(library.renameFolder(id, name.trim()))
+        }
+    }
+    val deleteConversationFolder: (String) -> Unit = { id ->
+        if (!saving && !session.snapshot.value.isGenerating) commitLibrary(library.deleteFolder(id))
     }
     val forkMessage: (ChatMessage) -> Unit = { message ->
         if (!saving && !session.snapshot.value.isGenerating) {
@@ -816,9 +843,35 @@ fun RikkaHubAppleRoot(
         try {
             writer.withLock {
                 val current = latestLibrary.value
+                val incomingFolders = androidConversationFoldersFrom(prepared.map { it.conversation })
+                val folderIds = mutableMapOf<String, String>()
+                val foldersToAdd = mutableListOf<ConversationFolder>()
+                incomingFolders.forEach { incoming ->
+                    val existing = current.folders.firstOrNull { it.id == incoming.id }
+                    when {
+                        existing == null -> foldersToAdd += incoming
+                        existing.assistantId == incoming.assistantId && existing.name == incoming.name -> Unit
+                        else -> {
+                            val remapped = incoming.copy(id = Uuid.random().toString())
+                            folderIds[incoming.id] = remapped.id
+                            foldersToAdd += remapped
+                        }
+                    }
+                }
+                val normalizedPrepared = prepared.map { item ->
+                    val oldFolderId = item.conversation.folderId
+                    val newFolderId = oldFolderId?.let { folderIds[it] } ?: oldFolderId
+                    if (newFolderId == oldFolderId) item else item.copy(
+                        conversation = item.conversation.copy(
+                            folderId = newFolderId,
+                            folderAssignmentModified = true,
+                        ),
+                    )
+                }
+                val currentWithImportedFolders = current.copy(folders = current.folders + foldersToAdd)
                 val result = ConversationLibraryImportCoordinator.importBatch(
-                    current = current,
-                    prepared = prepared,
+                    current = currentWithImportedFolders,
+                    prepared = normalizedPrepared,
                     persist = { next ->
                         val committed = next.mergeOutgoingSessionBeforeSwitch(
                             previousActiveId = current.activeId,
@@ -1235,11 +1288,26 @@ fun RikkaHubAppleRoot(
                                     onClick = createNewConversation,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("新建会话") }
+                                ConversationFolderControls(
+                                    folders = library.folders,
+                                    assistantId = library.active.assistantId,
+                                    selectedFolderId = selectedFolderId,
+                                    enabled = !saving && !snapshot.isGenerating && !conversationLoadFailed,
+                                    onSelect = { selectedFolderId = it },
+                                    onCreate = createConversationFolder,
+                                    onRename = renameConversationFolder,
+                                    onDelete = { id ->
+                                        deleteConversationFolder(id)
+                                        if (selectedFolderId == id) selectedFolderId = null
+                                    },
+                                )
                                 ConversationHistoryList(
-                                    conversations = library.conversations,
+                                    conversations = library.conversations.filter { selectedFolderId == null || it.folderId == selectedFolderId },
                                     selectedId = library.activeId,
                                     enabled = !saving && !snapshot.isGenerating && !conversationLoadFailed,
                                     enableMessageSearch = true,
+                                    folders = library.folders,
+                                    onMoveToFolder = { chat, folderId -> commitLibrary(library.moveToFolder(chat.id, folderId)) },
                                     onMessageSelect = { chat, target ->
                                         if (chat.id == library.activeId) {
                                             val node = session.snapshot.value.conversation.nodes

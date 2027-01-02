@@ -61,7 +61,7 @@ object ConversationLibraryImportCoordinator {
             val imported = accepted.map { it.conversation }
             val activeId = if (activateLastImported) imported.last().id else current.activeId
             ConversationLibraryImportSummary(
-                library = ConversationLibrary(current.conversations + imported, activeId),
+                library = ConversationLibrary(current.conversations + imported, activeId, current.folders),
                 importedIds = imported.map { it.id },
                 skippedConflictingIds = skippedIds,
             )

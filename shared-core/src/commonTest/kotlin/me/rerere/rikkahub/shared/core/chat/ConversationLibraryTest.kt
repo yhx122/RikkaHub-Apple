@@ -13,6 +13,47 @@ import kotlin.test.assertTrue
 
 class ConversationLibraryTest {
     @Test
+    fun conversationFoldersPersistAndSupportCreateRenameMoveAndDelete() {
+        val first = chat("first")
+        val second = chat("second")
+        val base = ConversationLibrary(listOf(first, second), first.id)
+        val folder = ConversationFolder("folder", "assistant", "Research", sortIndex = 4, createdAt = 7)
+
+        val moved = base.createFolder(folder).moveToFolder(second.id, folder.id)
+        val loaded = Json.decodeFromString<ConversationLibrary>(Json.encodeToString(moved))
+        assertEquals(folder, loaded.folders.single())
+        assertEquals(folder.id, loaded.conversations.single { it.id == second.id }.folderId)
+
+        val renamed = loaded.renameFolder(folder.id, "Archive")
+        assertEquals("Archive", renamed.folders.single().name)
+        val deleted = renamed.deleteFolder(folder.id)
+        assertTrue(deleted.folders.isEmpty())
+        assertNull(deleted.conversations.single { it.id == second.id }.folderId)
+    }
+
+    @Test
+    fun folderOperationsRejectInvalidIdentityAndCrossAssistantMoves() {
+        val library = ConversationLibrary(listOf(chat("one"), chat("two").copy(assistantId = "other")), "one")
+            .createFolder(ConversationFolder("folder", "assistant", "Research", createdAt = 1))
+
+        assertFails { library.createFolder(ConversationFolder("folder", "assistant", "Duplicate", createdAt = 2)) }
+        assertFails { library.createFolder(ConversationFolder("blank-name", "assistant", "  ", createdAt = 2)) }
+        assertFails { library.renameFolder("folder", " ") }
+        assertFails { library.moveToFolder("two", "folder") }
+        assertFails { library.moveToFolder("one", "missing") }
+        assertFails { library.moveToFolder("missing", null) }
+    }
+
+    @Test
+    fun legacyLibraryJsonDefaultsFolderCatalogAndConversationFolderId() {
+        val legacy = """{"conversations":[{"id":"one","assistantId":"assistant","createdAtEpochMillis":1}],"activeId":"one"}"""
+        val decoded = Json.decodeFromString<ConversationLibrary>(legacy)
+
+        assertTrue(decoded.folders.isEmpty())
+        assertNull(decoded.active.folderId)
+    }
+
+    @Test
     fun messageNodeFavoriteRoundTripsDefaultsForLegacySnapshotsAndTogglesImmutably() {
         val original = MessageNode(
             "node",
