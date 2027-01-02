@@ -1,5 +1,7 @@
 package me.rerere.rikkahub.shared.core.migration
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface ConversationCapsuleCommitResult {
@@ -27,7 +29,7 @@ object ConversationCapsuleCommitCoordinator {
         try {
             stagedFiles?.commit()
         } catch (cancelled: CancellationException) {
-            rollback(stagedFiles)
+            withContext(NonCancellable) { rollback(stagedFiles) }
             throw cancelled
         } catch (_: Exception) {
             rollback(stagedFiles)
@@ -37,7 +39,7 @@ object ConversationCapsuleCommitCoordinator {
         try {
             persist()
         } catch (cancelled: CancellationException) {
-            rollback(stagedFiles)
+            withContext(NonCancellable) { rollback(stagedFiles) }
             throw cancelled
         } catch (_: Exception) {
             return ConversationCapsuleCommitResult.PersistenceFailed(rollback(stagedFiles))

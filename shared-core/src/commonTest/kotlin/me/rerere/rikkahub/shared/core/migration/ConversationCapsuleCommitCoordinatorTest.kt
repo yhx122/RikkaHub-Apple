@@ -2,6 +2,11 @@ package me.rerere.rikkahub.shared.core.migration
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.test.runTest
 
 class ConversationCapsuleCommitCoordinatorTest {
@@ -49,6 +54,26 @@ class ConversationCapsuleCommitCoordinatorTest {
         assertEquals(1, staged.commits)
         assertEquals(1, staged.rollbacks)
         assertEquals(ConversationCapsuleCommitResult.AttachmentCommitFailed, result)
+    }
+
+    @Test
+    fun cancellationDuringPersistenceFinishesSuspendingAttachmentRollback() = runTest {
+        var rollbackFinished = false
+        val staged = object : ConversationCapsuleStagedFiles {
+            override val replacementUris = emptyMap<String, String>()
+            override suspend fun commit() = Unit
+            override suspend fun rollback() {
+                delay(1)
+                rollbackFinished = true
+            }
+        }
+        val commit = launch(start = CoroutineStart.UNDISPATCHED) {
+            ConversationCapsuleCommitCoordinator.commit(capsule(staged)) { awaitCancellation() }
+        }
+
+        commit.cancelAndJoin()
+
+        assertEquals(true, rollbackFinished)
     }
 
     private fun capsule(staged: ConversationCapsuleStagedFiles?) = ImportedOriginalConversationCapsule(
