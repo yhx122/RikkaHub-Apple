@@ -53,6 +53,10 @@ fun WorkspaceFileBrowserDialog(
     var readError by remember(store) { mutableStateOf<String?>(null) }
     var fileTooLarge by remember(store) { mutableStateOf(false) }
     var saving by remember(store) { mutableStateOf(false) }
+    var creating by remember(store) { mutableStateOf(false) }
+    var createMode by remember(store) { mutableStateOf(false) }
+    var createName by remember(store) { mutableStateOf("") }
+    var createError by remember(store) { mutableStateOf<String?>(null) }
     var saveError by remember(store) { mutableStateOf<String?>(null) }
     var savedNotice by remember(store) { mutableStateOf<String?>(null) }
     var navigationNotice by remember(store) { mutableStateOf<String?>(null) }
@@ -113,7 +117,8 @@ fun WorkspaceFileBrowserDialog(
     }
 
     val dirty = originalContent != null && draft != originalContent
-    val canSave = loadedPath == selectedPath && dirty && !fileTooLarge && !reading && !saving &&
+    val busy = saving || creating
+    val canSave = loadedPath == selectedPath && dirty && !fileTooLarge && !reading && !busy &&
         draft.length <= WorkspaceFileTools.MAX_WRITE_CHARS
     val requestDismiss = {
         if (dirty) navigationNotice = "有未保存的修改。请先保存，或明确放弃编辑后再关闭。"
@@ -121,7 +126,7 @@ fun WorkspaceFileBrowserDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (!saving) requestDismiss() },
+        onDismissRequest = { if (!busy) requestDismiss() },
         title = { Text("Workspace 文件") },
         text = {
             Column(
@@ -135,16 +140,64 @@ fun WorkspaceFileBrowserDialog(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     TextButton(
-                        enabled = directory.isNotBlank() && !listing && !saving && !dirty,
+                        enabled = directory.isNotBlank() && !listing && !busy && !dirty,
                         onClick = {
                             directory = directory.substringBeforeLast('/', "")
                             selectedPath = null
                         },
                     ) { Text("上级") }
                     TextButton(
-                        enabled = !listing && !saving && !dirty,
+                        enabled = !listing && !busy && !dirty,
                         onClick = { selectedPath = null; reloadRevision++ },
                     ) { Text("刷新") }
+                    TextButton(
+                        enabled = !listing && !busy && !dirty,
+                        onClick = {
+                            createMode = !createMode
+                            createName = ""
+                            createError = null
+                        },
+                    ) { Text(if (createMode) "取消新建" else "新建文件") }
+                }
+                if (createMode) {
+                    OutlinedTextField(
+                        value = createName,
+                        onValueChange = { createName = it; createError = null },
+                        label = { Text("文件名") },
+                        singleLine = true,
+                        enabled = !creating,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    createError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(
+                        enabled = !creating && createName.isNotBlank(),
+                        onClick = {
+                            val name = createName.trim()
+                            val path = if (directory.isBlank()) name else "$directory/$name"
+                            if (name != createName || name.isBlank() || name == "." || name == ".." ||
+                                '/' in name || '\\' in name || !WorkspaceFileTools.isSafeRelativePath(path)
+                            ) {
+                                createError = "请输入不含路径分隔符的安全文件名。"
+                            } else {
+                                scope.launch {
+                                    creating = true
+                                    createError = null
+                                    try {
+                                        store.createTextFile(path)
+                                        createMode = false
+                                        selectedPath = path
+                                        reloadRevision++
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        createError = "无法创建文件。该名称可能已存在，或 Workspace 存储不可写。"
+                                    } finally {
+                                        creating = false
+                                    }
+                                }
+                            }
+                        },
+                    ) { Text(if (creating) "创建中…" else "创建空文件") }
                 }
                 when {
                     listing -> Text("正在读取目录…", style = MaterialTheme.typography.bodySmall)
@@ -156,7 +209,7 @@ fun WorkspaceFileBrowserDialog(
                     else -> {
                         entries.orEmpty().take(WorkspaceFileTools.MAX_ENTRIES).forEach { entry ->
                             Card(
-                                Modifier.fillMaxWidth().clickable(enabled = !saving && !dirty) {
+                                Modifier.fillMaxWidth().clickable(enabled = !busy && !dirty && !createMode) {
                                     if (!WorkspaceFileTools.isSafeRelativePath(entry.path) || entry.path.isBlank()) {
                                         listError = "存储返回了不安全的路径，已阻止打开。"
                                     } else if (entry.directory) {
@@ -206,7 +259,7 @@ fun WorkspaceFileBrowserDialog(
                                     }
                                 },
                                 label = { Text("UTF-8 文本") },
-                                enabled = !saving && !fileTooLarge,
+                                enabled = !busy && !fileTooLarge,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 300.dp),
                             )
                             Text(
@@ -227,7 +280,7 @@ fun WorkspaceFileBrowserDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     TextButton(
-                        enabled = !saving,
+                        enabled = !busy,
                         onClick = {
                             draft = originalContent.orEmpty()
                             navigationNotice = null
@@ -277,7 +330,7 @@ fun WorkspaceFileBrowserDialog(
             }
         },
         dismissButton = {
-            if (selectedPath != null) TextButton(enabled = !saving, onClick = requestDismiss) { Text("关闭") }
+            if (selectedPath != null) TextButton(enabled = !busy, onClick = requestDismiss) { Text("关闭") }
         },
     )
 }

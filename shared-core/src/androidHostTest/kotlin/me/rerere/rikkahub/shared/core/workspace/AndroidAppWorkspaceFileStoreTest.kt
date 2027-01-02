@@ -52,4 +52,21 @@ class AndroidAppWorkspaceFileStoreTest {
             outside.deleteRecursively()
         }
     }
+
+    @Test
+    fun createsOnlyNewFilesInsideExistingDirectories() = runTest {
+        val appFiles = Files.createTempDirectory("workspace-create-test").toFile()
+        try {
+            val store = AndroidAppWorkspaceFileStore(appFiles, "assistant-1")
+            appFiles.resolve("Workspace/assistant-1/docs").mkdirs()
+
+            store.createTextFile("docs/new.md")
+            assertEquals("", store.readText("docs/new.md"))
+            assertFails { store.createTextFile("docs/new.md") }
+            assertFails { store.createTextFile("missing/new.md") }
+            assertFails { store.createTextFile("../outside.txt") }
+        } finally {
+            appFiles.deleteRecursively()
+        }
+    }
 }

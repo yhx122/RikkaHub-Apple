@@ -23,15 +23,17 @@ class WorkspaceFilesTest {
     @Test
     fun registryExposesBoundedReadListAndApprovalGatedWrite() = runTest {
         var written: Pair<String, String>? = null
+        val created = mutableListOf<String>()
         val store = object : WorkspaceFileStore {
             override suspend fun list(relativeDirectory: String) = (0..WorkspaceFileTools.MAX_ENTRIES).map {
                 WorkspaceFileEntry("f$it", "f$it", false, 3)
             }
             override suspend fun readText(relativePath: String, maxChars: Int) = "x".repeat(maxChars + 1)
             override suspend fun writeText(relativePath: String, content: String) { written = relativePath to content }
+            override suspend fun createTextFile(relativePath: String) { created += relativePath }
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
-        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
+        assertEquals(setOf(WorkspaceFileTools.LIST, WorkspaceFileTools.READ, WorkspaceFileTools.WRITE, WorkspaceFileTools.CREATE, WorkspaceFileTools.SEARCH), registry.definitions.map { it.name }.toSet())
         val listed = registry.execute(ChatPart.Tool("1", WorkspaceFileTools.LIST, "{\"path\":\"\"}"))
         assertTrue(listed is ToolExecutionResult.Success)
         assertTrue((listed as ToolExecutionResult.Success).outputJson.contains("\"truncated\":true"))
@@ -51,6 +53,12 @@ class WorkspaceFilesTest {
         val result = registry.execute(writePlan, approved = true)
         assertTrue(result is ToolExecutionResult.Success)
         assertEquals("notes.txt" to "saved", written)
+        val createPlan = registry.prepare(ChatPart.Tool("5", WorkspaceFileTools.CREATE, "{\"path\":\"notes/new.md\"}"))
+        assertTrue(createPlan is ToolExecutionPlan.RequiresApproval)
+        assertTrue(registry.execute(createPlan, approved = false) is ToolExecutionResult.Rejected)
+        assertTrue(created.isEmpty())
+        assertTrue(registry.execute(createPlan, approved = true) is ToolExecutionResult.Success)
+        assertEquals(listOf("notes/new.md"), created)
     }
 
     @Test
@@ -66,6 +74,7 @@ class WorkspaceFilesTest {
                 "first line\nPineapple is here\nthird line"
 
             override suspend fun writeText(relativePath: String, content: String) = Unit
+            override suspend fun createTextFile(relativePath: String) = Unit
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
         val result = registry.execute(
@@ -93,6 +102,7 @@ class WorkspaceFilesTest {
             }
 
             override suspend fun writeText(relativePath: String, content: String) = Unit
+            override suspend fun createTextFile(relativePath: String) = Unit
         }
         val registry = FunctionToolRegistry(WorkspaceFileTools.create(store))
         val invalid = registry.execute(

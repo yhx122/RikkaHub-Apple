@@ -18,6 +18,8 @@ interface WorkspaceFileStore {
     suspend fun readText(relativePath: String, maxChars: Int = WorkspaceFileTools.MAX_READ_CHARS): String
 /** Atomically replaces one UTF-8 workspace file and rejects symlinked paths. */
     suspend fun writeText(relativePath: String, content: String)
+    /** Creates a new empty UTF-8 file and fails if an entry already exists. */
+    suspend fun createTextFile(relativePath: String)
 }
 
 data class WorkspaceFileEntry(val name: String, val path: String, val directory: Boolean, val sizeBytes: Long)
@@ -26,6 +28,7 @@ object WorkspaceFileTools {
     const val LIST = "workspace_list_files"
     const val READ = "workspace_read_file"
     const val WRITE = "workspace_write_file"
+    const val CREATE = "workspace_create_file"
     const val SEARCH = "workspace_search_files"
     const val MAX_ENTRIES = 200
     const val MAX_READ_CHARS = 32 * 1024
@@ -89,6 +92,14 @@ object WorkspaceFileTools {
                 if (content.length > MAX_WRITE_CHARS) return@RegisteredFunctionTool error("content_too_large")
                 store.writeText(relative, content)
                 buildJsonObject { put("path", relative); put("written", true) }
+            },
+            RegisteredFunctionTool(
+                definition = OpenAiToolDefinition(CREATE, "Create a new empty UTF-8 file in the private app workspace. Existing entries are never overwritten.", schema("Relative path for the new file; its parent directory must already exist.")),
+                requiresApproval = { true },
+            ) { args ->
+                val relative = path(args)?.takeIf(String::isNotEmpty) ?: return@RegisteredFunctionTool error("invalid_path")
+                store.createTextFile(relative)
+                buildJsonObject { put("path", relative); put("created", true) }
             },
             RegisteredFunctionTool(OpenAiToolDefinition(SEARCH, "Find literal text in a bounded number of UTF-8 workspace files and return short matching lines.", searchSchema)) { args ->
                 val start = (args["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
