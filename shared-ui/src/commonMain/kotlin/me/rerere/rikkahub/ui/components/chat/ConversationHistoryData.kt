@@ -66,14 +66,22 @@ fun searchConversationMessages(
         conversations.forEach { conversation ->
             conversation.nodes.forEach { node ->
                 node.alternatives.forEachIndexed { alternativeIndex, message ->
-                    message.parts.filterIsInstance<ChatPart.Text>().forEach { part ->
-                        if (part.text.contains(needle, ignoreCase = true)) {
+                    message.parts.forEach { part ->
+                        val searchableText = when (part) {
+                            is ChatPart.Text -> part.text
+                            // Tool output is shown in the transcript and is often the useful
+                            // result users need to find later (search, shell, workspace, MCP).
+                            is ChatPart.Tool -> listOfNotNull(part.name, part.inputJson, part.output)
+                                .joinToString("\n")
+                            else -> null
+                        } ?: return@forEach
+                        if (searchableText.contains(needle, ignoreCase = true)) {
                             add(ConversationMessageSearchResult(
                                 conversation = conversation,
                                 nodeId = node.id,
                                 alternativeIndex = alternativeIndex,
                                 message = message,
-                                snippet = messageSearchSnippet(part.text, needle, contextCharacters),
+                                snippet = messageSearchSnippet(searchableText, needle, contextCharacters),
                             ))
                         }
                     }

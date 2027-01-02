@@ -55,7 +55,8 @@ internal fun McpResourceBrowserDialog(
     var contents by remember(server.id) { mutableStateOf<List<McpRemoteResourceContent>?>(null) }
     var error by remember(server.id) { mutableStateOf<String?>(null) }
     var templateError by remember(server.id) { mutableStateOf<String?>(null) }
-    var loading by remember(server.id) { mutableStateOf(false) }
+    var catalogLoading by remember(server.id) { mutableStateOf(false) }
+    var resourceLoading by remember(server.id) { mutableStateOf(false) }
     var reloadAttempt by remember(server.id) { mutableStateOf(0) }
     var readRequestRevision by remember(server.id) { mutableStateOf(0) }
     var copiedResourceUri by remember(server.id) { mutableStateOf<String?>(null) }
@@ -73,7 +74,7 @@ internal fun McpResourceBrowserDialog(
         contents = null
         copiedResourceUri = null
         insertedResourceUri = null
-        loading = true
+        catalogLoading = true
         error = null
         templateError = null
         try {
@@ -94,7 +95,7 @@ internal fun McpResourceBrowserDialog(
                     ?: "读取资源模板失败，请检查连接和服务器能力。"
             }
         }
-        loading = false
+        catalogLoading = false
     }
 
     fun readResource(uri: String) {
@@ -106,7 +107,7 @@ internal fun McpResourceBrowserDialog(
         copiedResourceUri = null
         insertedResourceUri = null
         error = null
-        loading = true
+        resourceLoading = true
         scope.launch {
             try {
                 val result = onReadResource(server, request.uri)
@@ -124,7 +125,7 @@ internal fun McpResourceBrowserDialog(
                 }
             } finally {
                 if (isCurrentMcpResourceReadRequest(request, selectedUri, readRequestRevision)) {
-                    loading = false
+                    resourceLoading = false
                 }
             }
         }
@@ -138,12 +139,12 @@ internal fun McpResourceBrowserDialog(
                 Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                TextButton(enabled = canRefreshMcpCatalog(loading), onClick = { reloadAttempt++ }) {
-                    Text(if (loading) "正在刷新资源…" else "刷新资源和模板")
+                TextButton(enabled = canRefreshMcpCatalog(catalogLoading), onClick = { reloadAttempt++ }) {
+                    Text(if (catalogLoading) "正在刷新资源…" else "刷新资源和模板")
                 }
                 when {
-                    loading && resources == null -> Text("正在读取资源…")
-                    !loading && resources?.isEmpty() == true && templates?.isEmpty() != false -> Text("服务器没有公开可读资源或资源模板。")
+                    catalogLoading && resources == null -> Text("正在读取资源…")
+                    !catalogLoading && resources?.isEmpty() == true && templates?.isEmpty() != false -> Text("服务器没有公开可读资源或资源模板。")
                     resources != null -> resources.orEmpty().forEach { resource ->
                         Card(Modifier.fillMaxWidth().clickable {
                             readResource(resource.uri)
@@ -157,13 +158,13 @@ internal fun McpResourceBrowserDialog(
                         }
                     }
                 }
-                if (shouldOfferMcpBrowserRetry(loading, resources != null, error)) {
-                    TextButton(enabled = !loading, onClick = { reloadAttempt++ }) { Text("重试读取资源列表") }
+                if (shouldOfferMcpBrowserRetry(catalogLoading, resources != null, error)) {
+                    TextButton(enabled = !catalogLoading, onClick = { reloadAttempt++ }) { Text("重试读取资源列表") }
                 }
                 if (onListResourceTemplates != null) {
                     Text("资源模板", style = MaterialTheme.typography.titleSmall)
                     when {
-                        loading && templates == null -> Text("正在读取资源模板…")
+                        catalogLoading && templates == null -> Text("正在读取资源模板…")
                         templates?.isEmpty() == true -> Text("服务器没有公开资源模板。", style = MaterialTheme.typography.bodySmall)
                         templates != null -> templates.orEmpty().forEach { template ->
                             Card(Modifier.fillMaxWidth().clickable {
@@ -172,7 +173,7 @@ internal fun McpResourceBrowserDialog(
                                 selectedUri = null
                                 contents = null
                                 copiedResourceUri = null
-                                loading = false
+                                resourceLoading = false
                                 error = null
                                 uriDraft = template.uriTemplate
                             }) {
@@ -191,7 +192,7 @@ internal fun McpResourceBrowserDialog(
                     }
                     templateError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        TextButton(enabled = !loading, onClick = { reloadAttempt++ }) { Text("重试读取资源模板") }
+                        TextButton(enabled = !catalogLoading, onClick = { reloadAttempt++ }) { Text("重试读取资源模板") }
                     }
                 }
                 selectedTemplate?.let { template ->
@@ -202,18 +203,18 @@ internal fun McpResourceBrowserDialog(
                         label = { Text("资源 URI") },
                         supportingText = { Text("将模板变量替换为实际值后再读取。") },
                         singleLine = true,
-                        enabled = !loading,
+                        enabled = !resourceLoading,
                         modifier = Modifier.fillMaxWidth().semantics {
                             contentDescription = "资源模板 URI，${template.name}"
                         },
                     )
                     Button(
-                        enabled = !loading && uriDraft.isNotBlank() && '{' !in uriDraft && '}' !in uriDraft,
+                        enabled = !resourceLoading && uriDraft.isNotBlank() && '{' !in uriDraft && '}' !in uriDraft,
                         onClick = { readResource(uriDraft.trim()) },
                         modifier = Modifier.semantics { contentDescription = "读取填写的 MCP 资源 URI" },
                     ) { Text("读取资源 URI") }
                 }
-                if (loading && contents == null && selectedUri != null) Text("正在读取资源内容…")
+                if (resourceLoading && contents == null && selectedUri != null) Text("正在读取资源内容…")
                 if (selectedUri != null && contents != null) {
                     Text("预览：$selectedUri", style = MaterialTheme.typography.titleSmall)
                     val copyText = mcpResourceTextForDraft(contents.orEmpty())
@@ -253,8 +254,8 @@ internal fun McpResourceBrowserDialog(
                     }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-                if (shouldOfferMcpResourceReadRetry(loading, selectedUri, contents != null, error)) {
-                    TextButton(enabled = !loading, onClick = { selectedUri?.let(::readResource) }) {
+                if (shouldOfferMcpResourceReadRetry(resourceLoading, selectedUri, contents != null, error)) {
+                    TextButton(enabled = !resourceLoading, onClick = { selectedUri?.let(::readResource) }) {
                         Text("重试读取资源")
                     }
                 }

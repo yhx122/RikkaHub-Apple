@@ -74,7 +74,7 @@ object AndroidBackupSettingsImportAdapter {
     private val stablePreferenceKeys = setOf(
         "dynamicColor", "themeId", "favoriteModels", "chatModelId", "fastModelId",
         "fastModelReasoningLevel", "memoryModelId", "memoryModelReasoningLevel", "imageGenerationModelId",
-        "translateModeId", "ocrModelId", "enableAutoTitle", "titlePrompt", "enableSuggestion",
+        "translateModeId", "ocrModelId", "ocrPrompt", "enableAutoTitle", "titlePrompt", "enableSuggestion",
         "suggestionPrompt", "enableAutoCompress", "autoCompressThreshold", "translatePrompt",
         "translateTargetLanguage", "translateThinkingBudget", "quickMessages",
     )

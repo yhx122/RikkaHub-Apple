@@ -45,6 +45,7 @@ class McpFunctionToolAdapter(
     private val session: McpSessionBoundary,
     private val authorization: McpToolAuthorization,
     private val json: Json = Json,
+    private val onDiscoveryFailure: suspend (serverId: String) -> Unit = {},
 ) {
     suspend fun createRegistry(serverIds: List<String>): FunctionToolRegistry =
         FunctionToolRegistry(createTools(serverIds), json)
@@ -62,7 +63,15 @@ class McpFunctionToolAdapter(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // One offline server must not hide tools from the other selected MCP servers.
+                // One offline server must not hide tools from the other selected MCP servers,
+                // but the caller still needs a visible signal that this server's tools are absent.
+                try {
+                    onDiscoveryFailure(serverId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Discovery reporting must not take down the other servers' tools.
+                }
                 emptyList()
             }
             remoteTools.filter(McpRemoteTool::enabled).forEach remoteTool@{ remote ->

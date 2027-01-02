@@ -52,6 +52,48 @@ class McpFunctionToolAdapterTest {
     }
 
     @Test
+    fun failedServerDiscoveryReportsUnavailableServerAndKeepsOtherTools() = runTest {
+        val unavailable = mutableListOf<String>()
+        val adapter = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String): List<McpRemoteTool> {
+                    if (serverId == "offline") error("private response body must not escape")
+                    return listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                }
+
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject) =
+                    McpRemoteToolResult(emptyList())
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+            onDiscoveryFailure = { unavailable += it },
+        )
+
+        val registry = adapter.createRegistry(listOf("offline", "online"))
+
+        assertEquals(listOf("offline"), unavailable)
+        assertEquals(listOf("mcp_0"), registry.definitions.map { it.name })
+    }
+
+    @Test
+    fun approvedRemoteCallStillPropagatesCoroutineCancellation() = runTest {
+        val adapter = McpFunctionToolAdapter(
+            session = object : McpSessionBoundary {
+                override suspend fun listTools(serverId: String) = listOf(McpRemoteTool("lookup", inputSchemaJson = "{}"))
+                override suspend fun callTool(serverId: String, toolName: String, arguments: JsonObject): McpRemoteToolResult =
+                    throw CancellationException("cancelled")
+            },
+            authorization = McpToolAuthorization { _, _, _ -> true },
+        )
+
+        val registry = adapter.createRegistry(listOf("server"))
+        val call = ChatPart.Tool("cancelled-call", "mcp_0", "{}")
+        val plan = registry.prepare(call)
+        assertTrue(plan is ToolExecutionPlan.RequiresApproval)
+
+        kotlin.test.assertFailsWith<CancellationException> { registry.execute(plan, approved = true) }
+    }
+
+    @Test
     fun listsEnabledToolsAndRoutesArgumentsToStatefulSession() = runTest {
         var routedServer = ""
         var routedName = ""

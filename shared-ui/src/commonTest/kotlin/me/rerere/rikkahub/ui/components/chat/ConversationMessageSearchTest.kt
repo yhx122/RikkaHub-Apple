@@ -62,6 +62,34 @@ class ConversationMessageSearchTest {
     }
 
     @Test
+    fun searchesVisibleToolResultsAndKeepsTheirMessageBranch() {
+        val conversation = ChatConversation(
+            id = "tool-history",
+            assistantId = "assistant",
+            createdAtEpochMillis = 1,
+            nodes = listOf(MessageNode("assistant-node", listOf(
+                ChatMessage(
+                    id = "assistant-tools",
+                    role = ChatRole.ASSISTANT,
+                    parts = listOf(ChatPart.Tool(
+                        callId = "call-1",
+                        name = "search_web",
+                        inputJson = """{"query":"needle"}""",
+                        output = """{"title":"needle result"}""",
+                    )),
+                    createdAtEpochMillis = 2,
+                ),
+            ))),
+        )
+
+        val result = searchConversationMessages(listOf(conversation), "needle").single()
+
+        assertEquals("assistant-tools", result.message.id)
+        assertEquals("assistant-node", result.nodeId)
+        assertTrue(result.snippet.contains("needle"))
+    }
+
+    @Test
     fun scrollTargetResolvesOnlyInOwningConversationAndNode() {
         val conversation = ChatConversation(
             id = "target",

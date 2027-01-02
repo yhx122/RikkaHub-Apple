@@ -55,6 +55,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -261,6 +263,7 @@ fun RikkaHubAppleRoot(
     val mcpCatalogLoad = remember(mcpCatalogRepository) { runCatching(mcpCatalogRepository::load) }
     var mcpCatalog by remember(mcpCatalogLoad) { mutableStateOf(mcpCatalogLoad.getOrElse { AndroidMcpServerCatalog() }) }
     var mcpCatalogFailed by remember(mcpCatalogLoad) { mutableStateOf(mcpCatalogLoad.isFailure) }
+    var mcpToolDiscoveryWarning by remember(mcpCatalog) { mutableStateOf<String?>(null) }
     val profileLoad = remember(profileRepository) { runCatching(profileRepository::load) }
     var catalog by remember(profileLoad) { mutableStateOf(profileLoad.getOrElse { ProviderProfileCatalog() }) }
     val conversationLoad = remember(conversationRepository) { runCatching(conversationRepository::load) }
@@ -539,8 +542,16 @@ fun RikkaHubAppleRoot(
     }
     val mcpToolCatalogRevision = (mcpBoundary as? McpToolCatalogRevisionSource)
         ?.toolCatalogRevision?.collectAsState()?.value ?: 0L
-    val mcpAdapter = remember(mcpBoundary) {
-        McpFunctionToolAdapter(mcpBoundary, McpToolAuthorization { _, _, _ -> true })
+    val mcpAdapter = remember(mcpBoundary, mcpCatalog) {
+        McpFunctionToolAdapter(
+            session = mcpBoundary,
+            authorization = McpToolAuthorization { _, _, _ -> true },
+            onDiscoveryFailure = { serverId ->
+                val serverName = mcpCatalog.servers.firstOrNull { it.id == serverId }?.name
+                    ?.takeIf(String::isNotBlank) ?: serverId
+                mcpToolDiscoveryWarning = "MCP 服务器“$serverName”暂时无法读取工具；恢复连接后下一轮对话会重试。"
+            },
+        )
     }
     val mcpRegistryFactory = remember(mcpAdapter) { McpChatToolRegistryFactory(mcpAdapter) }
     var activeToolDefinitions by remember(initialConversation.config?.webSearchEnabled, activeSearchTools) {
@@ -663,6 +674,7 @@ fun RikkaHubAppleRoot(
                 }
             }
             val registry = runCatching {
+                mcpToolDiscoveryWarning = null
                 mcpRegistryFactory.createRegistry(mcpCatalog, config?.mcpServerIds.orEmpty(), baseTools)
             }.getOrElse { FunctionToolRegistry(baseTools) }
             if (session.updateToolRegistry(registry.takeIf { it.definitions.isNotEmpty() })) {
@@ -1399,7 +1411,7 @@ fun RikkaHubAppleRoot(
                             )
                             ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
+                        ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed, mcpToolDiscoveryWarning = mcpToolDiscoveryWarning)
                     }
                 } else {
                     var providerPanelOpen by remember { mutableStateOf(profile == null) }
@@ -1415,7 +1427,7 @@ fun RikkaHubAppleRoot(
                                 ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
-                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
+                        ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onWorkspace = { workspaceOpen = true }, workspaceEnabled = activeWorkspaceId != null, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed, mcpToolDiscoveryWarning = mcpToolDiscoveryWarning)
                     }
                 }
             }
@@ -2965,6 +2977,7 @@ private fun ChatPanel(
     onScrollTargetConsumed: (ChatMessageScrollTarget) -> Unit,
     onRecoverLegacyPrimary: () -> Unit,
     conversationRecoveryFailed: Boolean,
+    mcpToolDiscoveryWarning: String?,
 ) {
     val chatId = snapshot.conversation.id
     val latestUserMessageId = latestEditableUserMessageId(snapshot.conversation)
@@ -3068,6 +3081,9 @@ private fun ChatPanel(
                 }
                 TextButton(enabled = !saving, onClick = onRecoverLegacyPrimary) { Text("尝试恢复会话") }
             }
+        }
+        mcpToolDiscoveryWarning?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         if (persistenceFailed) Text("会话保存失败；请检查设备剩余空间后重试。", color = MaterialTheme.colorScheme.error)
         speechError?.let { error ->

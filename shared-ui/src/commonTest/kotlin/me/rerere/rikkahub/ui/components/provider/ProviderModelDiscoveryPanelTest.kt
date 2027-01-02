@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.provider
 
 import me.rerere.rikkahub.shared.core.provider.DiscoveredModel
+import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
 import kotlinx.coroutines.sync.Mutex
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,6 +64,25 @@ class ProviderModelDiscoveryPanelTest {
         assertEquals(false, failed.hasLoaded)
         assertEquals("无法连接 Provider。", failed.errorMessage)
         assertEquals("old", failed.filterQuery)
+    }
+
+    @Test
+    fun staleProviderRequestCannotReplaceModelsOrFailureForCurrentProvider() {
+        val oldProvider = ProviderModelDiscoveryKey("old", "https://old.test/v1", ProviderProtocol.OPENAI)
+        val newProvider = ProviderModelDiscoveryKey("new", "https://new.test/v1", ProviderProtocol.ANTHROPIC)
+        val currentState = ProviderModelDiscoveryUiState(providerKey = newProvider)
+            .beginAttempt(newProvider)
+            .succeeded(listOf(DiscoveredModel("new-model")), newProvider)
+        val oldInFlightState = ProviderModelDiscoveryUiState(providerKey = oldProvider).beginAttempt(oldProvider)
+
+        val afterLateSuccess = currentState.succeeded(listOf(DiscoveredModel("old-model")), oldProvider)
+        val afterLateFailure = currentState.failed("old provider failed", oldProvider)
+        val afterOldFinally = currentState.finishAttempt(oldProvider)
+
+        assertEquals(listOf(DiscoveredModel("new-model")), afterLateSuccess.models)
+        assertEquals(null, afterLateFailure.errorMessage)
+        assertTrue(afterOldFinally.hasLoaded)
+        assertFalse(oldInFlightState.hasLoaded)
     }
 
     @Test

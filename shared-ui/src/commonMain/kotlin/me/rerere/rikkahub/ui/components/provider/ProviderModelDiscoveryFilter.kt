@@ -1,9 +1,19 @@
 package me.rerere.rikkahub.ui.components.provider
 
 import me.rerere.rikkahub.shared.core.provider.DiscoveredModel
+import me.rerere.rikkahub.shared.core.provider.ProviderProtocol
+
+/** Distinguishes results from requests started against a previous provider configuration. */
+internal data class ProviderModelDiscoveryKey(
+    val id: String,
+    val baseUrl: String,
+    val protocol: ProviderProtocol,
+)
 
 /** Visible discovery state, including errors announced by the model panel. */
 internal data class ProviderModelDiscoveryUiState(
+    val providerKey: ProviderModelDiscoveryKey? = null,
+    val activeRequestKey: ProviderModelDiscoveryKey? = null,
     val models: List<DiscoveredModel> = emptyList(),
     val isLoading: Boolean = false,
     val hasLoaded: Boolean = false,
@@ -12,7 +22,10 @@ internal data class ProviderModelDiscoveryUiState(
 )
 
 /** Refreshing results clears stale choices and errors while preserving the user's model filter. */
-internal fun ProviderModelDiscoveryUiState.beginAttempt(): ProviderModelDiscoveryUiState = copy(
+internal fun ProviderModelDiscoveryUiState.beginAttempt(
+    requestKey: ProviderModelDiscoveryKey? = providerKey,
+): ProviderModelDiscoveryUiState = copy(
+    activeRequestKey = requestKey,
     models = emptyList(),
     isLoading = true,
     hasLoaded = false,
@@ -21,7 +34,9 @@ internal fun ProviderModelDiscoveryUiState.beginAttempt(): ProviderModelDiscover
 
 internal fun ProviderModelDiscoveryUiState.succeeded(
     models: List<DiscoveredModel>,
-): ProviderModelDiscoveryUiState = copy(
+    requestKey: ProviderModelDiscoveryKey? = activeRequestKey,
+): ProviderModelDiscoveryUiState = if (requestKey != providerKey || requestKey != activeRequestKey) this else copy(
+    activeRequestKey = null,
     models = models,
     isLoading = false,
     hasLoaded = true,
@@ -29,12 +44,23 @@ internal fun ProviderModelDiscoveryUiState.succeeded(
 )
 
 /** Error state keeps the message for assistive announcement and never exposes stale results. */
-internal fun ProviderModelDiscoveryUiState.failed(message: String): ProviderModelDiscoveryUiState = copy(
+internal fun ProviderModelDiscoveryUiState.failed(
+    message: String,
+    requestKey: ProviderModelDiscoveryKey? = activeRequestKey,
+): ProviderModelDiscoveryUiState = if (requestKey != providerKey || requestKey != activeRequestKey) this else copy(
+    activeRequestKey = null,
     models = emptyList(),
     isLoading = false,
     hasLoaded = false,
     errorMessage = message,
 )
+
+/** A cancelled or superseded request may finish after the visible provider has changed. */
+internal fun ProviderModelDiscoveryUiState.finishAttempt(
+    requestKey: ProviderModelDiscoveryKey,
+): ProviderModelDiscoveryUiState = if (
+    providerKey != requestKey || activeRequestKey != requestKey
+) this else copy(isLoading = false, activeRequestKey = null)
 
 internal fun ProviderModelDiscoveryUiState.actionLabel(): String = when {
     errorMessage != null -> "重试发现"

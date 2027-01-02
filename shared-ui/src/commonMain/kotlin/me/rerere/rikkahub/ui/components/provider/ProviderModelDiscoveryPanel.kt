@@ -41,8 +41,9 @@ fun ProviderModelDiscoveryPanel(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val providerKey = ProviderModelDiscoveryKey(profile.id, profile.baseUrl, profile.protocol)
     var state by remember(profile.id, profile.baseUrl, profile.protocol) {
-        mutableStateOf(ProviderModelDiscoveryUiState())
+        mutableStateOf(ProviderModelDiscoveryUiState(providerKey = providerKey))
     }
     val visibleModels = remember(state.models, state.filterQuery) { filterDiscoveredModels(state.models, state.filterQuery) }
     val scope = rememberCoroutineScope()
@@ -55,9 +56,9 @@ fun ProviderModelDiscoveryPanel(
                 onClick = {
                     scope.launch {
                         if (requestMutex.tryLock()) {
-                            state = state.beginAttempt()
+                            state = state.beginAttempt(providerKey)
                             try {
-                                state = state.succeeded(discovery.discover(profile))
+                                state = state.succeeded(discovery.discover(profile), providerKey)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: ModelDiscoveryException) {
@@ -67,11 +68,11 @@ fun ProviderModelDiscoveryPanel(
                                         "无法连接 Provider；检查地址或网络后可重试。"
                                     else -> "Provider 返回的模型列表格式无效；修正配置后可重试。"
                                 }
-                                state = state.failed(message)
+                                state = state.failed(message, providerKey)
                             } catch (_: Exception) {
-                                state = state.failed("无法连接 Provider。请检查地址、凭据和网络后重试。")
+                                state = state.failed("无法连接 Provider。请检查地址、凭据和网络后重试。", providerKey)
                             } finally {
-                                state = state.copy(isLoading = false)
+                                state = state.finishAttempt(providerKey)
                                 requestMutex.unlock()
                             }
                         }
