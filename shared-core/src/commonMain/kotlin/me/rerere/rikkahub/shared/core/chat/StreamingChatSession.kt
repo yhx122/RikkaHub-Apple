@@ -49,9 +49,9 @@ class StreamingChatSession(
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val newId: () -> String = { Uuid.random().toString() },
     toolRegistry: FunctionToolRegistry? = null,
-    private val maxToolRounds: Int = 4,
+    private val maxToolRounds: Int? = null,
 ) {
-    init { require(maxToolRounds > 0) { "Maximum tool rounds must be positive" } }
+    init { require(maxToolRounds == null || maxToolRounds > 0) { "Maximum tool rounds must be positive" } }
 
     private val mutableSnapshot = MutableStateFlow(ChatSessionSnapshot(initialConversation))
     private val generationMutex = Mutex()
@@ -490,6 +490,11 @@ class StreamingChatSession(
         var errorMessage: String? = null
         var stopped = false
         var toolRounds = initialToolRounds
+        val roundLimit = maxToolRounds ?: if (conversation.config?.agentModeEnabled == true) {
+            MAX_AGENT_TOOL_ROUNDS
+        } else {
+            DEFAULT_TOOL_ROUNDS
+        }
         mutableSnapshot.value = ChatSessionSnapshot(conversation, isGenerating = true)
 
         try {
@@ -585,7 +590,7 @@ class StreamingChatSession(
                     )
                 }
                 val registeredTools = toolRegistry
-                if (toolRounds >= maxToolRounds) {
+                if (toolRounds >= roundLimit) {
                     errorMessage = "The tool execution limit was reached."
                     val rejectedTools = pendingTools.map { tool ->
                         tool.copy(output = TOOL_NOT_EXECUTED_JSON, approval = ToolApproval.DENIED)
@@ -875,6 +880,8 @@ class StreamingChatSession(
     )
 
     private companion object {
+        const val DEFAULT_TOOL_ROUNDS = 4
+        const val MAX_AGENT_TOOL_ROUNDS = 12
         const val MAX_TOOL_CALLS_PER_ROUND = 32
         const val MAX_TOOL_CALL_ID_CHARS = 1024
         const val MAX_TOOL_NAME_CHARS = 1024

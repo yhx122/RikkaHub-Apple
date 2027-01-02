@@ -1689,4 +1689,43 @@ class StreamingChatSessionTest {
         assertEquals(2, turns)
         assertEquals("The tool execution limit was reached.", session.snapshot.value.errorMessage)
     }
+
+    @Test
+    fun agentModeAllowsLongerSequentialToolWorkflows() = runTest {
+        var executions = 0
+        var requests = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("agent_step", "Agent step", "{}")) {
+                executions++
+                JsonObject(mapOf("step" to kotlinx.serialization.json.JsonPrimitive(executions)))
+            }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation(
+                id = "agent-long-workflow",
+                assistantId = "assistant",
+                config = ConversationConfig(agentModeEnabled = true),
+                createdAtEpochMillis = 1,
+            ),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                requests++
+                flow {
+                    if (requests <= 5) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "agent-call-$requests", "agent_step", "{}"))
+                    } else {
+                        emit(ChatStreamEvent.TextDelta("Finished all steps."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("Complete a five-step task")))!!.join()
+
+        assertEquals(5, executions)
+        assertEquals(6, requests)
+        assertEquals("Finished all steps.", session.snapshot.value.conversation.selectedMessages.last().textContent())
+        assertNull(session.snapshot.value.errorMessage)
+    }
 }
