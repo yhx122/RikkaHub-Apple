@@ -127,6 +127,14 @@ class KtorMcpSessionBoundary(
         serverLocks.getOrPut(serverId, ::Mutex)
     }
 
+    /** Closes any cached HTTP/SSE session for a server without disturbing other servers. */
+    suspend fun disconnect(serverId: String) {
+        if (serverId.isBlank()) return
+        lockForServer(serverId).withLock {
+            discardSession(serverId)
+        }
+    }
+
     override suspend fun listTools(serverId: String): List<McpRemoteTool> = lockForServer(serverId).withLock {
         val active = session(serverId)
         try {

@@ -61,6 +61,7 @@ fun McpServerProfilesPanel(
     saving: Boolean = false,
     onSave: (AndroidMcpServerConfigRecord) -> Boolean,
     onRemove: (String) -> Boolean,
+    onDisconnect: suspend (String) -> Unit = {},
     onTestConnection: suspend (AndroidMcpServerConfigRecord) -> McpProfileConnectionTestResult,
     onListPrompts: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemotePrompt>)? = null,
     onGetPrompt: (suspend (AndroidMcpServerConfigRecord, String, JsonObject) -> McpRemotePromptResult)? = null,
@@ -299,6 +300,9 @@ fun McpServerProfilesPanel(
                                     unknownCommonOptions = existing?.unknownCommonOptions ?: JsonObject(emptyMap()),
                                 )
                                 if (onSave(record)) {
+                                    if (existing?.enabled == true && !record.enabled) {
+                                        scope.launch { onDisconnect(record.id) }
+                                    }
                                     McpAuthorizationChallengeRegistry.clear(record.id)
                                     connectionResults = invalidateMcpConnectionResultAfterProfileSave(connectionResults, existing, record)
                                     creating = false
@@ -384,6 +388,7 @@ fun McpServerProfilesPanel(
                 TextButton(enabled = !saving, onClick = {
                     when (removeMcpServerWithCredentials(server, credentialVault, onRemove)) {
                         McpServerRemovalResult.REMOVED -> {
+                            scope.launch { onDisconnect(server.id) }
                             McpAuthorizationChallengeRegistry.clear(server.id)
                             deleting = null
                             deleteError = null

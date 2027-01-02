@@ -1082,6 +1082,7 @@ fun RikkaHubAppleRoot(
                                 }
                                 saved
                             },
+                            onDisconnect = mcpBoundary::disconnect,
                             onTestConnection = { server ->
                                 try {
                                     McpProfileConnectionTestResult.Connected(mcpBoundary.listTools(server.id).size)

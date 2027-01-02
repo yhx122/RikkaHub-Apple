@@ -54,6 +54,71 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
+    fun disconnectIsScopedToServerAndNextUseCreatesANewSession() = runTest {
+        val initializations = mutableMapOf<String, Int>()
+        val client = HttpClient(MockEngine { request ->
+            val host = request.url.host
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializations[host] = initializations.getOrDefault(host, 0) + 1
+                    respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                }
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("tools/list") -> {
+                    val id = Json.parseToJsonElement(body).jsonObject.getValue("id")
+                    respond("""{"jsonrpc":"2.0","id":$id,"result":{"tools":[]}}""")
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, resolveServer = { serverId ->
+            McpHttpServer("https://$serverId.test/rpc")
+        })
+
+        boundary.listTools("first")
+        boundary.listTools("second")
+        boundary.disconnect("first")
+        boundary.listTools("second")
+        boundary.listTools("first")
+
+        assertEquals(2, initializations["first.test"])
+        assertEquals(1, initializations["second.test"])
+        client.close()
+    }
+
+    @Test
+    fun disconnectClosesLegacySseSessionAndReopensOnNextUse() = runTest {
+        var sseOpens = 0
+        val client = HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Get) {
+                sseOpens++
+                respond(
+                    "event: endpoint\ndata: https://mcp.test/messages\n\n",
+                    headers = headersOf(HttpHeaders.ContentType, "text/event-stream"),
+                )
+            } else {
+                val body = (request.body as TextContent).text
+                when {
+                    body.contains("initialize") -> respond("""{"jsonrpc":"2.0","id":1,"result":{}}""")
+                    body.contains("notifications/initialized") -> respond("")
+                    else -> respond("""{"jsonrpc":"2.0","id":2,"result":{"tools":[]}}""")
+                }
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, {
+            McpHttpServer("https://mcp.test/sse", McpHttpTransport.SSE)
+        })
+
+        boundary.listTools("sse-server")
+        boundary.disconnect("sse-server")
+        boundary.listTools("sse-server")
+
+        assertEquals(2, sseOpens)
+        client.close()
+    }
+
+    @Test
     fun expiredResourceReadSessionReinitializesOnceAndRetriesRead() = runTest {
         var initializations = 0
         var resourceReads = 0
