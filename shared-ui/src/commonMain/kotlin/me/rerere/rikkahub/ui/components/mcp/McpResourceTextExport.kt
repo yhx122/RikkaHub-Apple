@@ -47,3 +47,9 @@ internal fun mcpResourceTextForDraft(
 
 
 private const val MAX_MCP_RESOURCE_DRAFT_CHARACTERS = 64 * 1024
+
+/** Allows known opaque resource URIs, while requiring template variables to be filled in first. */
+internal fun canReadMcpResourceUri(uriDraft: String, loading: Boolean, templateSelected: Boolean): Boolean {
+    val uri = uriDraft.trim()
+    return !loading && uri.isNotEmpty() && (!templateSelected || ('{' !in uri && '}' !in uri))
+}

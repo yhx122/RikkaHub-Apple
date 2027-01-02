@@ -106,6 +106,7 @@ internal fun McpResourceBrowserDialog(
         val request = McpResourceReadRequest(uri.trim(), readRequestRevision)
         selectedUri = request.uri
         selectedTemplate = null
+        uriDraft = request.uri
         contents = null
         copiedResourceUri = null
         copiedImageResourceUri = null
@@ -202,23 +203,28 @@ internal fun McpResourceBrowserDialog(
                 }
                 selectedTemplate?.let { template ->
                     Text("读取资源模板：${template.name}", style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = uriDraft,
-                        onValueChange = { uriDraft = it },
-                        label = { Text("资源 URI") },
-                        supportingText = { Text("将模板变量替换为实际值后再读取。") },
-                        singleLine = true,
-                        enabled = !resourceLoading,
-                        modifier = Modifier.fillMaxWidth().semantics {
-                            contentDescription = "资源模板 URI，${template.name}"
-                        },
-                    )
-                    Button(
-                        enabled = !resourceLoading && uriDraft.isNotBlank() && '{' !in uriDraft && '}' !in uriDraft,
-                        onClick = { readResource(uriDraft.trim()) },
-                        modifier = Modifier.semantics { contentDescription = "读取填写的 MCP 资源 URI" },
-                    ) { Text("读取资源 URI") }
                 }
+                OutlinedTextField(
+                    value = uriDraft,
+                    onValueChange = { uriDraft = it },
+                    label = { Text("资源 URI") },
+                    supportingText = {
+                        Text(
+                            if (selectedTemplate == null) "可输入服务器提供的资源 URI，也可从上方列表选择。"
+                            else "将模板变量替换为实际值后再读取。",
+                        )
+                    },
+                    singleLine = true,
+                    enabled = !resourceLoading,
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = selectedTemplate?.let { "资源模板 URI，${it.name}" } ?: "MCP 资源 URI"
+                    },
+                )
+                Button(
+                    enabled = canReadMcpResourceUri(uriDraft, resourceLoading, selectedTemplate != null),
+                    onClick = { readResource(uriDraft.trim()) },
+                    modifier = Modifier.semantics { contentDescription = "读取填写的 MCP 资源 URI" },
+                ) { Text("读取资源 URI") }
                 if (resourceLoading && contents == null && selectedUri != null) Text("正在读取资源内容…")
                 if (selectedUri != null && contents != null) {
                     Text("预览：$selectedUri", style = MaterialTheme.typography.titleSmall)

@@ -28,6 +28,27 @@ class SkillFrontmatterTest {
     }
 
     @Test
+    fun acceptsNestedOptionalMetadataLikeAndroidSkillManager() {
+        val content = """---
+            |name: annotated-skill
+            |description: Use the skill when metadata accompanies the instructions.
+            |metadata:
+            |  author: RikkaHub community
+            |  version: "1.2"
+            |  links:
+            |    - https://example.invalid/guide
+            |    - https://example.invalid/reference
+            |---
+            |Instructions remain available.
+        """.trimMargin()
+
+        val metadata = assertIs<SkillValidationResult.Valid>(SkillValidator.validate(content)).metadata
+
+        assertEquals("annotated-skill", metadata.name)
+        assertEquals("Use the skill when metadata accompanies the instructions.", metadata.description)
+    }
+
+    @Test
     fun acceptsQuotedStringScalarsAndRejectsAndroidInvalidNames() {
         val valid = """---
             |name: 'my skill'

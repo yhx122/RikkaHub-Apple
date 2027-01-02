@@ -42,4 +42,13 @@ class McpResourceTextExportTest {
         assertEquals(64 * 1024, defaultBounded!!.length)
     }
 
+    @Test
+    fun knownUrisCanBeReadWithoutCatalogEntryButUnexpandedTemplatesCannot() {
+        assertEquals(true, canReadMcpResourceUri("db:///records/42", loading = false, templateSelected = false))
+        assertEquals(false, canReadMcpResourceUri("  ", loading = false, templateSelected = false))
+        assertEquals(false, canReadMcpResourceUri("file:///{name}", loading = false, templateSelected = true))
+        assertEquals(true, canReadMcpResourceUri("file:///report.md", loading = false, templateSelected = true))
+        assertEquals(false, canReadMcpResourceUri("db:///records/42", loading = true, templateSelected = false))
+    }
+
 }

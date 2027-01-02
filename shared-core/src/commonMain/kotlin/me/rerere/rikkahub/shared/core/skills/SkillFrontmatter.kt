@@ -24,13 +24,22 @@ object SkillFrontmatterParser {
 
         val values = linkedMapOf<String, String>()
         var index = 1
+        var acceptsNestedValue = false
         while (index < end) {
             val line = lines[index]
             if (line.isBlank() || line.trimStart().startsWith('#')) {
                 index++
                 continue
             }
-            if (line.firstOrNull()?.isWhitespace() == true) return SkillFrontmatterParseResult.MissingOrMalformed
+            if (line.firstOrNull()?.isWhitespace() == true) {
+                // Android's SafeConstructor accepts nested optional metadata maps and lists.
+                // They do not affect SkillManager's indexed fields, but rejecting them here
+                // made otherwise valid imported Agent Skills impossible to install.
+                if (!acceptsNestedValue) return SkillFrontmatterParseResult.MissingOrMalformed
+                index++
+                continue
+            }
+            acceptsNestedValue = false
             val separator = line.indexOf(':')
             if (separator <= 0) return SkillFrontmatterParseResult.MissingOrMalformed
             val key = line.substring(0, separator).trim()
@@ -38,6 +47,14 @@ object SkillFrontmatterParser {
                 return SkillFrontmatterParseResult.MissingOrMalformed
             }
             val rawValue = line.substring(separator + 1).trimStart()
+            if (rawValue.isBlank()) {
+                // A blank YAML value may introduce a nested map/list (such as `metadata:`).
+                // Ignore its subtree, as the Android SkillManager only consumes top-level
+                // name, description, and compatibility strings.
+                acceptsNestedValue = true
+                index++
+                continue
+            }
             val blockMarker = rawValue.substringBefore(" #").trim()
             if (blockMarker == ">" || blockMarker == ">-" || blockMarker == ">+" ||
                 blockMarker == "|" || blockMarker == "|-" || blockMarker == "|+"

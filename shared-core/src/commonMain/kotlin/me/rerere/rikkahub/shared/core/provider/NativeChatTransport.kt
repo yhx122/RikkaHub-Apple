@@ -425,8 +425,12 @@ class NativeChatTransport(
         put("type", "tool_result")
         put("tool_use_id", callId)
         put("content", output)
-        // Preserve the explicit error marker used by tool rejection results in Anthropic's API.
-        if (runCatching { json.parseToJsonElement(output).jsonObject["error"] != null }.getOrDefault(false)) {
+        // Only mark our execution sentinels as failures. A successful tool may legitimately
+        // return domain data with an "error" field (for example, a search miss).
+        val errorCode = runCatching {
+            json.parseToJsonElement(output).jsonObject["error"]?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+        if (errorCode in setOf("tool_not_executed", "tool_execution_failed", "tool_execution_interrupted", "tool_result_too_large")) {
             put("is_error", true)
         }
     }
