@@ -1,5 +1,11 @@
 # 功能范围与实施状态
 
+## 当前稳定批次（2027-01-02，`8ac69d9`）
+
+- Agent 多步工具批次先写入消息树；每个已完成工具结果立即进入 conversation history。执行前持久化“结果可能不确定”标记，取消或进程重启后跳过可能已产生副作用的调用，并继续把全部结果交回模型。聊天消息显示针对当前工具批次的继续执行按钮，防止重复展示在历史消息。
+- Android 会话 capsule 导出现在写出新设置的 favorite 节点，即使源 Android 节点没有旧 `isFavorite` 扩展字段。Skills 开关为 VoiceOver 增加技能名、下一个操作和启用状态播报；MCP 过期资源读取、AgentLoop 混合审批/结果恢复增加回归覆盖。
+- 共享 JVM `shared-core` 521/521、AI 315/315 通过；`:shared-core:compileAndroidMain` 与 `:shared-ui:compileAndroidMain` 通过。#90 对旧 SHA `c584700` 的五路 Apple 验证全通过；#91 对 `8ac69d9` 已派发，五个 Job 排队，当前 SHA 尚无 Apple 验证。
+
 ## 最新功能批次（2027-01-01）
 
 - Apple 构建发现并修复 Skill 平台存储 common source 中 JVM-only `toSortedMap()`；改为通用排序迭代，新增稳定资源路径 JSON 顺序测试。Android CMP compile 通过，Apple 修复后的新 SHA 仍待验证。

@@ -1,5 +1,14 @@
 # RikkaHub-Apple 总指挥交接
 
+## 当前稳定交接（2027-01-02）
+
+- 最新本地与远端 `main` 一致：`8ac69d95d8384359d46798f43f91559ec8c42513`，工作树干净。普通 push 在隔离网络中先遇到 DNS 超时，改用已授权的网络 push 成功；没有重写历史。
+- Agent 工具序列现能逐步保存工具结果、在取消/重启后保守恢复并避免重放不确定副作用；用户可继续中断批次。另修复 capsule 新 favorite 导出、Skills Toggle VoiceOver 名称/状态，并补 Agent、Skills、MCP 和迁移回归。
+- 完整共享验证：`:shared-core:testAndroidHostTest` 521/521、`:ai:testDebugUnitTest` 315/315；`:shared-core:compileAndroidMain`、`:shared-ui:compileAndroidMain` 通过。JDK 27 仍有 Kotlin JVM target 回退提示，iOS Native 在 Windows 上不可编译。
+- Apple #90 对 `c584700` 五路全通过（19m47s）；#91 对当前 SHA `8ac69d9` 已成功派发，iOS Simulator、ARM64 Framework、Xcode Release app（无 IPA）、Apple API interop、共享/Android 五个 Job 均排队。没有对同 SHA 重复派发。
+- 依据固定 18 组功能权重与 100/75/30/0 四档重新估算为 **42.3%**：Apple 验证 0%、实现未验 34%、部分实现 56%、未移植 10%。Agent 执行闭环从未移植转为部分实现，贡献 **1.5 个百分点**；其余 0.4 点来自按源码将已存在的 MCP 管理、备份、Provider 高级配置、iPad 适配和设置基础从“未移植”纠正为“部分实现”。完整 Agent 编排仍缺计划/长任务/Workspace。
+- 下一批优先：当前 SHA #91 Apple 结果出来后处理首个真实错误；恢复开发后推进 Agent 计划与后台续跑，再补 iOS 文件夹可见管理、Android Room 数据表迁移和 BetterText/文档实际解析。暂不生成 IPA。
+
 ## 当前冲刺增量（2027-01-01）
 
 - 基于 `d762857` 的 #82 (`53137575811`) 已派发到五路验证；Apple interop 首个真实错误是 shared-ui common `PlatformSkillStore.kt` 使用 JVM-only `Map.toSortedMap()`。已改为 `entries.sortedBy` 并在 store JSON 测试中覆盖稳定排序，Android CMP 编译通过。#82 上已经运行的其他 job 未取消。
