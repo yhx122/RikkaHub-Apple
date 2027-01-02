@@ -45,12 +45,7 @@ object AppleConversationCapsuleFileStore : ConversationCapsuleFileStore {
         attachments: List<ConversationCapsuleAttachment>,
     ): ConversationCapsuleStagedFiles {
         cleanupAbandonedStagingBeforeFirstImport()
-        require(attachments.map { it.sourceUrl }.distinct().size == attachments.size) {
-            "Attachment source URLs must be unique"
-        }
-        require(attachments.all { it.sourceUrl.startsWith("file://") && it.fileName.isNotBlank() }) {
-            "Attachment metadata is invalid"
-        }
+        ConversationCapsuleAttachmentLimits.validate(attachments)
 
         val batchId = NSUUID().UUIDString.lowercase()
         val stagingPath = "$stagingRootPath/$batchId"

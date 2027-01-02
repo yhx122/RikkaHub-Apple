@@ -25,22 +25,12 @@ class AndroidConversationCapsuleFileStore(
         attachments: List<ConversationCapsuleAttachment>,
     ): ConversationCapsuleStagedFiles {
         cleanAbandonedStagingOnce()
-        require(attachments.size <= maxAttachmentCount) { "Attachment batch exceeds the supported count" }
-        require(attachments.map { it.sourceUrl }.distinct().size == attachments.size) {
-            "Attachment batch contains duplicate source URLs"
-        }
-        var totalBytes = 0L
-        attachments.forEach { attachment ->
-            require(attachment.sourceUrl.startsWith("file://") && !attachment.sourceUrl.contains('\u0000') &&
-                attachment.fileName.isNotBlank() && !attachment.fileName.contains('\u0000')
-            ) {
-                "Attachment metadata is invalid"
-            }
-            val size = attachment.bytes.size.toLong()
-            require(size <= maxAttachmentBytes) { "Attachment exceeds the supported size" }
-            totalBytes += size
-            require(totalBytes <= maxBatchBytes) { "Attachment batch exceeds the supported size" }
-        }
+        ConversationCapsuleAttachmentLimits.validate(
+            attachments,
+            maxAttachmentBytes = maxAttachmentBytes,
+            maxBatchBytes = maxBatchBytes,
+            maxAttachmentCount = maxAttachmentCount,
+        )
 
         val batchId = UUID.randomUUID().toString()
         val stageDir = contained(stagingRoot, File(stagingRoot, batchId))
@@ -148,9 +138,9 @@ class AndroidConversationCapsuleFileStore(
         if (startsWith("file:/") && !startsWith("file:///")) replaceFirst("file:/", "file:///") else this
 
     companion object {
-        const val DEFAULT_MAX_ATTACHMENT_BYTES = 64L * 1024 * 1024
-        const val DEFAULT_MAX_BATCH_BYTES = 256L * 1024 * 1024
-        const val DEFAULT_MAX_ATTACHMENT_COUNT = 256
+        const val DEFAULT_MAX_ATTACHMENT_BYTES = ConversationCapsuleAttachmentLimits.DEFAULT_MAX_ATTACHMENT_BYTES
+        const val DEFAULT_MAX_BATCH_BYTES = ConversationCapsuleAttachmentLimits.DEFAULT_MAX_BATCH_BYTES
+        const val DEFAULT_MAX_ATTACHMENT_COUNT = ConversationCapsuleAttachmentLimits.DEFAULT_MAX_ATTACHMENT_COUNT
         private val UUID_PATTERN = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
         private val cleanupLock = Any()
         private val cleanedRoots = mutableSetOf<String>()
