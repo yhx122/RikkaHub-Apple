@@ -297,11 +297,10 @@ class NativeChatTransport(
     }
 
     private fun geminiBody(messages: List<ChatMessage>) = buildJsonObject {
-        val toolNames = messages.asSequence()
-            .filter { it.role == ChatRole.ASSISTANT }
-            .flatMap { it.parts.asSequence() }
-            .filterIsInstance<ChatPart.Tool>()
-            .associate { it.callId to it.name }
+        // Resolve function responses against calls already encountered in transcript order.
+        // Gemini call IDs can be scoped to one model turn; pre-indexing the whole history lets
+        // a later reuse of an ID overwrite the name needed by an earlier response.
+        val toolNames = mutableMapOf<String, String>()
         val system = messages.filter { it.role == ChatRole.SYSTEM }.flatMap { it.parts }.mapNotNull { part ->
             when (part) {
                 is ChatPart.Text -> part.text
@@ -325,6 +324,11 @@ class NativeChatTransport(
                         put("parts", buildJsonArray { toolResults.forEach { add(geminiToolResult(it, toolNames)) } })
                     })
                     continue
+                }
+                if (message.role == ChatRole.ASSISTANT) {
+                    message.parts.filterIsInstance<ChatPart.Tool>().forEach { tool ->
+                        if (tool.callId.isNotBlank()) toolNames[tool.callId] = tool.name
+                    }
                 }
                 add(buildJsonObject {
                     put("role", if (message.role == ChatRole.ASSISTANT) "model" else "user")
