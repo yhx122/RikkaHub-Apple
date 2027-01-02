@@ -20,6 +20,8 @@ import platform.Foundation.NSUUID
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.dataWithBytes
+import platform.Foundation.fileHandleForReadingAtPath
 import platform.posix.rename
 
 /** App-private workspace in Application Support. */
@@ -110,8 +112,8 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
                 checkNotSymlink(current)
             }
         }
-        val canonicalRoot = NSURL.fileURLWithPath(root).URLByResolvingSymlinksInPath.path ?: error("Invalid workspace root")
-        val canonicalCandidate = NSURL.fileURLWithPath(current).URLByResolvingSymlinksInPath.path ?: error("Invalid workspace path")
+        val canonicalRoot = NSURL.fileURLWithPath(root).URLByResolvingSymlinksInPath()?.path ?: error("Invalid workspace root")
+        val canonicalCandidate = NSURL.fileURLWithPath(current).URLByResolvingSymlinksInPath()?.path ?: error("Invalid workspace path")
         require(canonicalCandidate == canonicalRoot || canonicalCandidate.startsWith("$canonicalRoot/")) { "Workspace path escapes root" }
         return current
     }
