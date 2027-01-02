@@ -26,6 +26,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.shared.core.skills.IndexedSkill
@@ -279,7 +282,14 @@ private fun SkillCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = skill.enabled, onCheckedChange = onEnabledChange)
+                Switch(
+                    checked = skill.enabled,
+                    onCheckedChange = onEnabledChange,
+                    modifier = Modifier.semantics {
+                        contentDescription = skillToggleAccessibilityLabel(skill.metadata.name, skill.enabled)
+                        stateDescription = skillToggleAccessibilityState(skill.enabled)
+                    },
+                )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onPreview) { Text("查看") }

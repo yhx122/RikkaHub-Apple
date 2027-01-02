@@ -56,9 +56,9 @@ class StreamingChatSessionTest {
         val tools = snapshot.conversation.selectedMessages.flatMap(ChatMessage::parts).filterIsInstance<ChatPart.Tool>()
         assertEquals(listOf("first", "second"), executions)
         assertTrue(snapshot.wasStopped)
-        assertEquals(1, tools.size)
-        assertEquals("first-call", tools.single().callId)
-        assertEquals("{\"ok\":true}", tools.single().output)
+        assertEquals(2, tools.size)
+        assertEquals("{\"ok\":true}", tools.single { it.callId == "first-call" }.output)
+        assertTrue(tools.single { it.callId == "second-call" }.output.orEmpty().contains("tool_execution_interrupted"))
         assertTrue(snapshot.conversation.selectedMessages.any { it.role == ChatRole.TOOL && it.toolCallId == "first-call" })
     }
 
@@ -1268,7 +1268,7 @@ class StreamingChatSessionTest {
     }
 
     @Test
-    fun cancellingApprovedBatchResumesOnlyToolsWithoutPersistedResults() = runTest {
+    fun cancellingApprovedBatchDoesNotRepeatAnInterruptedTool() = runTest {
         var firstCalls = 0
         var secondCalls = 0
         var providerTurns = 0
@@ -1303,7 +1303,10 @@ class StreamingChatSessionTest {
                         emit(ChatStreamEvent.ToolCallDelta(1, "second-call", "second", "{}"))
                     } else {
                         assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "first-call" })
-                        assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "second-call" })
+                        assertTrue(messages.any {
+                            it.role == ChatRole.TOOL && it.toolCallId == "second-call" &&
+                                it.textContent().contains("tool_execution_interrupted")
+                        })
                         emit(ChatStreamEvent.TextDelta("both steps completed"))
                     }
                 }
@@ -1314,6 +1317,7 @@ class StreamingChatSessionTest {
 
         session.send(listOf(ChatPart.Text("run both steps")))!!.join()
         assertTrue(session.resolveToolApproval("first-call", approved = true))
+        assertFalse(session.canResumeApprovedToolCalls)
         assertTrue(session.resolveToolApproval("second-call", approved = true))
         runCurrent()
         assertEquals(1, firstCalls)
@@ -1322,15 +1326,66 @@ class StreamingChatSessionTest {
         session.stop()
         runCurrent()
         assertFalse(session.snapshot.value.isGenerating)
+        assertTrue(session.snapshot.value.wasStopped)
+        assertTrue(session.canResumeApprovedToolCalls)
         assertEquals("{\"step\":\"first\"}", session.snapshot.value.conversation.selectedMessages
             .flatMap { it.parts }.filterIsInstance<ChatPart.Tool>().single { it.callId == "first-call" }.output)
+        assertTrue(session.snapshot.value.conversation.selectedMessages
+            .flatMap { it.parts }.filterIsInstance<ChatPart.Tool>().single { it.callId == "second-call" }
+            .output.orEmpty().contains("tool_execution_interrupted"))
 
         assertTrue(session.resumeApprovedToolCalls())
         runCurrent()
         assertEquals(1, firstCalls)
-        assertEquals(2, secondCalls)
+        assertEquals(1, secondCalls)
         assertEquals(2, providerTurns)
         assertTrue(session.snapshot.value.conversation.selectedMessages.last().textContent().contains("both steps completed"))
+    }
+
+    @Test
+    fun recreatedSessionContinuesInterruptedBatchWithoutRepeatingTool() = runTest {
+        var toolCalls = 0
+        var resumedProviderTurns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("side-effect", "Side effect", "{}")) {
+                toolCalls++
+                awaitCancellation()
+            }),
+        )
+        val interrupted = StreamingChatSession(
+            initialConversation = ChatConversation("restart-tool", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                flow { emit(ChatStreamEvent.ToolCallDelta(0, "restart-call", "side-effect", "{}")) }
+            },
+            toolRegistry = registry,
+        )
+        val interruptedJob = interrupted.send(listOf(ChatPart.Text("run side effect")))!!
+        runCurrent()
+        interrupted.stop()
+        interruptedJob.join()
+        val persisted = interrupted.snapshot.value.conversation
+        assertTrue(persisted.selectedMessages.flatMap { it.parts }.filterIsInstance<ChatPart.Tool>()
+            .single().output.orEmpty().contains("tool_execution_interrupted"))
+
+        val restored = StreamingChatSession(
+            initialConversation = persisted,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                resumedProviderTurns++
+                assertTrue(messages.any { it.role == ChatRole.TOOL && it.toolCallId == "restart-call" })
+                flow { emit(ChatStreamEvent.TextDelta("continued after restart")) }
+            },
+            toolRegistry = registry,
+        )
+        runCurrent()
+
+        assertEquals(1, toolCalls)
+        assertEquals(1, resumedProviderTurns)
+        assertTrue(restored.snapshot.value.conversation.selectedMessages.last().textContent().contains("continued after restart"))
+        assertEquals(1, restored.snapshot.value.conversation.selectedMessages.count {
+            it.role == ChatRole.TOOL && it.toolCallId == "restart-call"
+        })
     }
 
     @Test

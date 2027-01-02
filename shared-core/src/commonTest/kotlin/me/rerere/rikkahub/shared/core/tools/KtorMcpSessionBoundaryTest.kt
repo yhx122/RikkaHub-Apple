@@ -20,6 +20,44 @@ import kotlin.test.assertTrue
 
 class KtorMcpSessionBoundaryTest {
     @Test
+    fun expiredResourceReadSessionReinitializesOnceAndRetriesRead() = runTest {
+        var initializations = 0
+        var resourceReads = 0
+        val readSessionIds = mutableListOf<String?>()
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializations++
+                    respond(
+                        """{"jsonrpc":"2.0","id":1,"result":{}}""",
+                        headers = headersOf("Mcp-Session-Id" to listOf("resource-session-$initializations")),
+                    )
+                }
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("resources/read") -> {
+                    readSessionIds.add(request.headers["Mcp-Session-Id"])
+                    resourceReads++
+                    if (resourceReads == 1) respond("expired", HttpStatusCode.NotFound)
+                    else {
+                        val requestId = Json.parseToJsonElement(body).jsonObject.getValue("id")
+                        respond("""{"jsonrpc":"2.0","id":$requestId,"result":{"contents":[{"uri":"file:///notes.md","text":"Recovered"}]}}""")
+                    }
+                }
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { McpHttpServer("https://mcp.test/rpc") })
+
+        val contents = boundary.readResource("resource-reconnect", "file:///notes.md")
+
+        assertEquals(2, initializations)
+        assertEquals(listOf<String?>("resource-session-1", "resource-session-2"), readSessionIds)
+        assertEquals("Recovered", contents.single().text)
+        client.close()
+    }
+
+    @Test
     fun boundedBodyDecoderPreservesUtf8CharactersSplitAcrossReads() {
         val expected = "MCP returned café, 東京, and 🙂"
         val bytes = expected.encodeToByteArray()

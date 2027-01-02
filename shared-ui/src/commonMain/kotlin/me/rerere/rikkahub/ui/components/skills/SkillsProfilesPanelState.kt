@@ -16,3 +16,9 @@ internal fun skillRepositoryFailureMessage(result: SkillRepositoryResult): Strin
 /** Do not tell users the catalog is empty when loading it actually failed. */
 internal fun skillCatalogEmptyMessage(loadFailed: Boolean): String =
     if (loadFailed) "无法确认已安装的技能，请检查存储后重试。" else "尚未安装技能。"
+
+internal fun skillToggleAccessibilityLabel(name: String, enabled: Boolean): String =
+    "${if (enabled) "停用" else "启用"}技能 $name"
+
+internal fun skillToggleAccessibilityState(enabled: Boolean): String =
+    if (enabled) "已启用" else "已停用"

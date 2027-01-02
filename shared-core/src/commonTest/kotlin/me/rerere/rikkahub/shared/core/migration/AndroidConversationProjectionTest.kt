@@ -15,9 +15,54 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.chat.ChatMessage
+import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.ChatUsage
+import me.rerere.rikkahub.shared.core.chat.AndroidConversationRawPayload
+import me.rerere.rikkahub.shared.core.chat.AndroidConversationRowPayload
+import me.rerere.rikkahub.shared.core.chat.AndroidMessageNodePayload
+import me.rerere.rikkahub.shared.core.chat.MessageNode
 
 class AndroidConversationProjectionTest {
+    @Test
+    fun exportPersistsNewFavoriteWhenSourceNodeHadNoFavoriteExtension() {
+        val conversation = ChatConversation(
+            id = conversationId,
+            assistantId = assistantId,
+            nodes = listOf(MessageNode(
+                nodeId,
+                listOf(ChatMessage(id = messageId, role = ChatRole.USER, parts = emptyList<ChatPart>(), createdAtEpochMillis = 1)),
+                selectedIndex = 0,
+                isFavorite = true,
+            )),
+            createdAtEpochMillis = 1,
+            androidRawPayload = AndroidConversationRawPayload(
+                row = AndroidConversationRowPayload(
+                    id = conversationId, assistantId = assistantId, title = "Imported", legacyNodesJson = "[]",
+                    createAtEpochMillis = 1, updateAtEpochMillis = 1, chatSuggestionsJson = "[]", isPinned = false,
+                    customSystemPrompt = "", modeInjectionIdsJson = "[]", lorebookIdsJson = "[]", workspaceCwd = "",
+                    folderId = "", configJson = "{}", preview = "",
+                ),
+                nodes = listOf(AndroidMessageNodePayload(
+                    nodeId, conversationId, 0,
+                    listOf(buildJsonObject {
+                        put("id", messageId)
+                        put("role", "user")
+                        put("parts", buildJsonArray { })
+                    }),
+                    0,
+                )),
+            ),
+        )
+
+        val exported = assertIs<OriginalConversationCapsuleExportResult.Valid>(
+            OriginalConversationCapsuleExporter.exportAndroidProjection(conversation, emptyList()),
+        ).capsule
+        val node = Json.parseToJsonElement(exported.manifestJson).jsonObject["nodes"]!!.jsonArray.single().jsonObject
+        assertEquals("true", node["isFavorite"]!!.jsonPrimitive.content)
+    }
+
     @Test
     fun snapshotReloadThenExporterKeepsUnknownAndroidRowNodeMessageAndPartFields() = runTest {
         val sourceUrl = "file:///android/files/upload/photo.png"

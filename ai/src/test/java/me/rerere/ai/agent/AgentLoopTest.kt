@@ -206,6 +206,33 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `recreated loop skips persisted success and resumes approved and denied tools`() = runTest {
+        val executed = mutableListOf<String>()
+        val tools = listOf(
+            tool("completed") { executed += "completed"; ok() },
+            tool("approved") { executed += "approved"; ok() },
+            tool("denied") { executed += "denied"; ok() },
+        )
+        val persistedAssistant = assistant(
+            UIMessagePart.Tool("call-completed", "completed", "{}", output = listOf(UIMessagePart.Text("already done"))),
+            UIMessagePart.Tool("call-approved", "approved", "{}", approvalState = ToolApprovalState.Approved),
+            UIMessagePart.Tool("call-denied", "denied", "{}", approvalState = ToolApprovalState.Denied("user declined")),
+        )
+        provider.stream {
+            text("resumed")
+            finish()
+        }
+
+        val finished = runToEnd(request(messages = listOf(UIMessage.user("continue"), persistedAssistant), tools = tools)).finished()
+
+        assertEquals(AgentFinishReason.Completed, finished.reason)
+        assertEquals(listOf("approved"), executed)
+        assertEquals("already done", finished.message.tool("call-completed").outputText())
+        assertEquals("ok", finished.message.tool("call-approved").outputText())
+        assertTrue(finished.message.tool("call-denied").outputText().contains("user declined"))
+    }
+
+    @Test
     fun `resuming re-checks approval for tools that have not been decided`() = runTest {
         var executed = false
         val tools = listOf(tool("shell", needsApproval = true) {

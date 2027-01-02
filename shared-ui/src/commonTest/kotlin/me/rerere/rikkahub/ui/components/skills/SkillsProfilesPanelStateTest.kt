@@ -36,6 +36,14 @@ class SkillsProfilesPanelStateTest {
     }
 
     @Test
+    fun skillToggleAccessibilityNamesTheSkillAndItsNextAction() {
+        assertEquals("启用技能 research", skillToggleAccessibilityLabel("research", enabled = false))
+        assertEquals("停用技能 research", skillToggleAccessibilityLabel("research", enabled = true))
+        assertEquals("已启用", skillToggleAccessibilityState(enabled = true))
+        assertEquals("已停用", skillToggleAccessibilityState(enabled = false))
+    }
+
+    @Test
     fun platformStoreJsonPreservesSkillTextAndEnablement() {
         val stored = listOf(StoredSkill(
             "---\nname: demo\ndescription: test\n---\nbody",

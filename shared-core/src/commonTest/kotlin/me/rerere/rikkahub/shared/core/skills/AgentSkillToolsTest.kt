@@ -7,9 +7,41 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class AgentSkillToolsTest {
+    @Test
+    fun installedSkillEnablementFlowsIntoPromptAndOnDemandResourceActivation() = kotlinx.coroutines.test.runTest {
+        var stored: List<StoredSkill> = emptyList()
+        val repository = SkillsRepository(object : SkillStore {
+            override suspend fun read(): List<StoredSkill> = stored
+            override suspend fun write(skills: List<StoredSkill>): Boolean {
+                stored = skills.toList()
+                return true
+            }
+        })
+        val packageValue = SkillPackage(
+            skillMarkdown = skill("research", "Follow the cited research workflow.", enabled = false).content,
+            resources = mapOf("references/rubric.md" to "Prefer primary sources."),
+        )
+        assertIs<SkillRepositoryResult.Success>(repository.install(packageValue))
+        assertEquals(emptyList(), repository.enabledSkills(setOf("research")))
+        assertIs<SkillRepositoryResult.Success>(repository.setEnabled("research", true))
+
+        val selected = repository.enabledSkills(setOf("research"))
+        val context = AgentSkillTools.promptContext(selected)
+        val tool = AgentSkillTools.create(selected).single()
+        val activated = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "references/rubric.md")
+        })
+
+        assertTrue(context.contains("<name>research</name>"))
+        assertTrue(context.contains("<resource>references/rubric.md</resource>"))
+        assertEquals("Prefer primary sources.", activated["instructions"]?.jsonPrimitive?.content)
+    }
+
     @Test
     fun publishesOnlySelectedEnabledSkillSummariesAndActivatesByExactName() = kotlinx.coroutines.test.runTest {
         val selected = skill("research", "Use primary sources.", enabled = true)

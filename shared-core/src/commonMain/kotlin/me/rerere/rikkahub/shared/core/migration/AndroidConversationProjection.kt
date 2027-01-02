@@ -125,7 +125,7 @@ fun OriginalConversationCapsuleExporter.exportAndroidProjection(
 
 /** Keeps a capsule's optional node-level favorite field in sync when it originally existed. */
 internal fun AndroidMessageNodePayload.withProjectedFavorite(isFavorite: Boolean?): AndroidMessageNodePayload {
-    if (isFavorite == null || "isFavorite" !in unknownFields) return this
+    if (isFavorite == null) return this
     return copy(unknownFields = JsonObject(unknownFields + ("isFavorite" to JsonPrimitive(isFavorite))))
 }
 

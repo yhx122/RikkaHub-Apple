@@ -3115,6 +3115,11 @@ private fun MessageCard(
                     )
                 }
             }
+            if (snapshot.wasStopped && session.canResumeApprovedToolCalls(message.id)) {
+                Button(onClick = session::resumeApprovedToolCalls) {
+                    Text("继续工具执行")
+                }
+            }
             ChatMessageInitialLoading(message, snapshot.isGenerating)
             if (message.role == me.rerere.rikkahub.shared.core.chat.ChatRole.ASSISTANT) {
                 val speechText = message.parts.filterIsInstance<ChatPart.Text>().joinToString("\n") { it.text }.trim()
