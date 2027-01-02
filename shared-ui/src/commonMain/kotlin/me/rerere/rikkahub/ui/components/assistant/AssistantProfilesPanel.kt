@@ -22,11 +22,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import me.rerere.rikkahub.shared.core.assistant.AssistantCustomHeader
 import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
+import me.rerere.rikkahub.shared.core.assistant.AssistantHeaderCredentialStore
+import me.rerere.rikkahub.shared.core.assistant.AssistantPatch
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileCatalog
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
 import me.rerere.rikkahub.shared.core.assistant.PatchField
+import me.rerere.rikkahub.shared.core.security.CredentialVault
 import kotlin.uuid.Uuid
 
 /** Assistant CRUD panel. Repository owns durable writes; callback lets the host refresh dependent UI. */
@@ -37,7 +43,9 @@ fun AssistantProfilesPanel(
     availableSkills: List<AssistantSkillOption> = emptyList(),
     onCatalogPersisted: (AssistantProfileCatalog) -> Unit = {},
     modifier: Modifier = Modifier,
+    credentialVault: CredentialVault? = null,
 ) {
+    val headerCredentialStore = remember(credentialVault) { credentialVault?.let(::AssistantHeaderCredentialStore) }
     val initialLoad = remember(repository) { runCatching(repository::load) }
     var catalog by remember(initialLoad) { mutableStateOf(initialLoad.getOrNull()) }
     var status by remember(initialLoad) {
@@ -76,15 +84,24 @@ fun AssistantProfilesPanel(
         }
         saving = true
         val creating = creatingId
-        val success = if (creating != null) {
-            repository.create(normalized)
+        val targetId = creating ?: catalog?.currentAssistantId
+        val previousHeaders = targetId?.let { catalog?.entries?.get(it)?.let(::headersOf) }.orEmpty()
+        val nextHeaders = headersOf(normalized)
+        val sanitized = if (headerCredentialStore == null) normalized else normalized.withAssistantPatch(
+            AssistantPatch(customHeaders = PatchField.Set(nextHeaders.map { it.copy(value = "") })),
+        )
+        fun persist(): Boolean = if (creating != null) {
+            repository.create(sanitized)
         } else {
-            val id = catalog?.currentAssistantId
-            val patch = AssistantConfigEditorState.from(normalized).toPatchOrNull()?.let { value ->
-                value.copy(name = PatchField.Set(AssistantConfigEditorState.from(normalized).name.trim()))
+            val id = targetId
+            val patch = AssistantConfigEditorState.from(sanitized).toPatchOrNull()?.let { value ->
+                value.copy(name = PatchField.Set(AssistantConfigEditorState.from(sanitized).name.trim()))
             }
             id != null && patch != null && repository.update(id, patch)
         }
+        val success = if (headerCredentialStore != null && targetId != null) {
+            headerCredentialStore.transact(targetId, previousHeaders, nextHeaders, ::persist)
+        } else persist()
         saving = false
         if (!success) {
             status = if (creatingId != null) "无法创建助手；ID 可能重复或存储失败。" else "助手未保存；请检查设置或设备存储。"
@@ -129,8 +146,14 @@ fun AssistantProfilesPanel(
             val editorId = creatingId ?: current.currentAssistantId
             val snapshot = if (creatingId != null) newAssistantProfileSnapshot(creatingId!!) else editorId?.let { current.entries[it] }
             if (snapshot != null) {
+                val editorSnapshot = if (headerCredentialStore == null || editorId == null) snapshot else {
+                    val resolvedHeaders = headersOf(snapshot).map { header ->
+                        headerCredentialStore.get(editorId, header.name)?.let { header.copy(value = it) } ?: header
+                    }
+                    snapshot.withAssistantPatch(AssistantPatch(customHeaders = PatchField.Set(resolvedHeaders)))
+                }
                 AssistantConfigEditor(
-                    snapshot = snapshot,
+                    snapshot = editorSnapshot,
                     availableMcpServers = availableMcpServers,
                     availableSkills = availableSkills,
                     saving = saving,
@@ -152,14 +175,26 @@ fun AssistantProfilesPanel(
             confirmButton = {
                 TextButton(onClick = {
                     deleteTarget = null
-                    if (repository.delete(id)) refreshAfterWrite()
-                    else status = if ((catalog?.orderedAssistantIds?.size ?: 0) <= 1) "至少保留一个助手。" else "助手删除失败。"
+                    val oldHeaders = catalog?.entries?.get(id)?.let(::headersOf).orEmpty()
+                    val deleted = if (headerCredentialStore == null) repository.delete(id) else {
+                        headerCredentialStore.transact(id, oldHeaders, emptyList()) { repository.delete(id) }
+                    }
+                    if (deleted) refreshAfterWrite()
+                    else status = if ((catalog?.orderedAssistantIds?.size ?: 0) <= 1) "至少保留一个助手。" else "助手删除失败；安全凭据未删除。"
                 }) { Text("删除") }
             },
             dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("取消") } },
         )
     }
 }
+
+private fun headersOf(snapshot: AssistantConfigSnapshot): List<AssistantCustomHeader> =
+    (snapshot.assistant["customHeaders"] as? JsonArray).orEmpty().mapNotNull { value ->
+        val header = value as? JsonObject ?: return@mapNotNull null
+        val name = (header["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
+        val content = (header["value"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+        AssistantCustomHeader(name, content)
+    }
 
 private fun newAssistantProfileSnapshot(id: String): AssistantConfigSnapshot = AssistantConfigSnapshot.decode(
     """{"assistant":{"id":"$id","name":"新助手","systemPrompt":"","streamOutput":true,"autoConsolidateMemory":true,"contextMessageLimit":0},"conversationConfig":{}}""",

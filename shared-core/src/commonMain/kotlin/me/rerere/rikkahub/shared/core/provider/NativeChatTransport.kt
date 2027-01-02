@@ -47,6 +47,7 @@ class NativeChatTransport(
     private val topP: Double? = null,
     private val maxTokens: Int? = null,
     private val oauthAccessToken: String? = null,
+    private val additionalHeaders: List<Pair<String, String>> = emptyList(),
     private val customBody: JsonObject = JsonObject(emptyMap()),
 ) : ChatStreamTransport {
     private val oauthTokens = OAuthAccessTokenResolver(client, vault)
@@ -75,6 +76,12 @@ class NativeChatTransport(
         }
         val generatedBody = if (anthropic) anthropicBody(messages) else geminiBody(messages)
         val body = mergeCustomRequestBody(generatedBody, customBody)
+        val resolvedHeaders = mergeRequestHeaders(
+            additionalHeaders,
+            profile.customHeaderNames.mapNotNull { name ->
+                vault.getSecret(profile.id, "header:$name")?.let { name to it }
+            },
+        )
         client.preparePost(endpoint) {
             contentType(ContentType.Application.Json)
             if (anthropic) {
@@ -85,9 +92,7 @@ class NativeChatTransport(
                 if (bearerToken != null) header(HttpHeaders.Authorization, "Bearer $bearerToken")
                 else key?.takeIf(String::isNotBlank)?.let { header("x-goog-api-key", it) }
             }
-            profile.customHeaderNames.forEach { name ->
-                vault.getSecret(profile.id, "header:$name")?.let { value -> header(name, value) }
-            }
+            resolvedHeaders.forEach { (name, value) -> header(name, value) }
             setBody(json.encodeToString(JsonObject.serializer(), body))
             timeout { requestTimeoutMillis = 120_000 }
         }.execute { response ->

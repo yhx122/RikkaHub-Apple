@@ -96,22 +96,37 @@ class AndroidBackupSettingsImportAdapterTest {
     }
 
     @Test
-    fun reportsAccountTokensAndSkipsAssistantHeadersThatCannotUseVault() {
+    fun importsAssistantHeaderSecretsIntoVaultAndSkipsAccountTokens() {
+        val assistants = MemoryAssistantStore()
+        val providers = MemoryProviderStore()
+        val vault = MemoryVault()
         val plan = AndroidBackupSettingsImportAdapter.prepare(
             decodeSettings(
                 """{
-                    "assistants":[{"id":"11111111-1111-1111-1111-111111111111","customHeaders":[{"name":"Authorization","value":"Bearer secret"}]}],
+                    "assistants":[{"id":"11111111-1111-1111-1111-111111111111","customHeaders":[{"name":"Authorization","value":"Bearer secret","futureHeader":{"keep":true}}]}],
                     "providers":[{"type":"chatgpt","id":"22222222-2222-2222-2222-222222222222","credential":{"accessToken":"token-secret"}}]
                 }""".encodeToByteArray(),
             ),
-            assistantStore = MemoryAssistantStore(),
-            providerRepository = ProviderProfileRepository(MemoryProviderStore()),
+            assistantStore = assistants,
+            providerRepository = ProviderProfileRepository(providers),
         )
 
-        assertTrue(plan.issues.any { "Apple assistant-vault mapping" in it })
         assertTrue(plan.issues.any { "account tokens" in it })
-        assertTrue(plan.credentials.isEmpty())
+        assertEquals(1, plan.importedAssistantCount)
+        assertEquals(1, plan.credentials.size)
+        assertFalse(plan.assistantCatalogJson.contains("Bearer secret"))
+        assertTrue(plan.assistantCatalogJson.contains("futureHeader"))
         assertFalse(plan.toString().contains("token-secret"))
+
+        val applied = AndroidBackupSettingsImportAdapter.apply(
+            plan, assistants, providers, ProviderProfileRepository(providers), vault,
+        )
+        assertIs<AndroidBackupSettingsApplyResult.Applied>(applied)
+        assertEquals(
+            "Bearer secret",
+            vault.getSecret("11111111-1111-1111-1111-111111111111", "assistant-header:authorization"),
+        )
+        assertFalse(assistants.serialized.orEmpty().contains("Bearer secret"))
     }
 
     @Test

@@ -109,6 +109,7 @@ import me.rerere.rikkahub.shared.core.chat.ReasoningLevel
 import me.rerere.rikkahub.shared.core.chat.StreamingChatSession
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileCatalog
+import me.rerere.rikkahub.shared.core.assistant.AssistantHeaderCredentialStore
 import me.rerere.rikkahub.shared.core.assistant.AssistantPatch
 import me.rerere.rikkahub.shared.core.assistant.PatchField
 import me.rerere.rikkahub.shared.core.assistant.PromptInjectionCatalogRepository
@@ -211,6 +212,7 @@ import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 import me.rerere.rikkahub.shared.core.skills.SkillsRepository
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryUnavailableException
 import me.rerere.rikkahub.shared.core.skills.AgentSkillTools
+import me.rerere.rikkahub.shared.core.workspace.WorkspaceFileTools
 import me.rerere.rikkahub.ui.components.tools.FunctionToolApprovalCard
 import me.rerere.rikkahub.ui.components.provider.ProviderModelDiscoveryPanel
 import me.rerere.rikkahub.ui.components.ai.ReasoningLevelPicker
@@ -219,6 +221,7 @@ import me.rerere.rikkahub.ui.settings.LatexRenderingToggle
 import me.rerere.rikkahub.ui.settings.rememberLatexRenderingSetting
 import me.rerere.rikkahub.ui.settings.StringPreferenceStore
 import me.rerere.rikkahub.ui.settings.rememberPlatformStringPreferenceStore
+import me.rerere.rikkahub.ui.components.workspace.rememberPlatformWorkspaceFileStore
 import me.rerere.rikkahub.ui.theme.RikkaHubAppleTheme
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
@@ -235,6 +238,7 @@ fun RikkaHubAppleRoot(
     val latexRendering = rememberLatexRenderingSetting()
     val assistantStore = rememberPlatformAssistantProfileStore()
     val assistantRepository = remember(assistantStore) { AssistantProfileRepository(assistantStore) }
+    val assistantHeaderCredentials = remember(credentialVault) { AssistantHeaderCredentialStore(credentialVault) }
     val promptInjectionStore = rememberPlatformPromptInjectionCatalogStore()
     val promptInjectionRepository = remember(promptInjectionStore) { PromptInjectionCatalogRepository(promptInjectionStore) }
     var assistantCatalog by remember(assistantRepository) {
@@ -543,6 +547,17 @@ fun RikkaHubAppleRoot(
                     is PromptInjectionCatalogResult.Failure -> error("Assistant prompt injection settings could not be loaded: ${result.reason}")
                 }
             },
+            loadAssistantHeaders = { assistantId ->
+                val assistant = latestAssistantCatalog.value.entries[assistantId]?.assistant
+                (assistant?.get("customHeaders") as? JsonArray).orEmpty().mapNotNull { item ->
+                    val header = item as? JsonObject ?: return@mapNotNull null
+                    val name = header["name"]?.let { (it as? JsonPrimitive)?.contentOrNull }?.takeIf(String::isNotBlank)
+                        ?: return@mapNotNull null
+                    val stored = assistantHeaderCredentials.get(assistantId, name)
+                    val legacy = header["value"]?.let { (it as? JsonPrimitive)?.contentOrNull }
+                    (stored ?: legacy)?.takeIf(String::isNotBlank)?.let { name to it }
+                }
+            },
             loadMemoryContext = { conversation ->
                 val assistant = latestAssistantCatalog.value.entries[conversation.assistantId]?.assistant
                 val enabled = assistant?.get("enableMemory")?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
@@ -574,6 +589,11 @@ fun RikkaHubAppleRoot(
         }
     }
     val snapshot by androidx.compose.runtime.key(session) { session.snapshot.collectAsState() }
+    val activeAssistant = assistantCatalog.entries[snapshot.conversation.assistantId]?.assistant
+    val activeWorkspaceId = activeAssistant?.get("workspaceId")
+        ?.let { (it as? JsonPrimitive)?.contentOrNull }
+        ?.takeIf(::isSafeWorkspaceId)
+    val workspaceFileStore = rememberPlatformWorkspaceFileStore(activeWorkspaceId ?: "disabled")
     LaunchedEffect(
         session,
         snapshot.conversation.config?.agentModeEnabled,
@@ -583,12 +603,15 @@ fun RikkaHubAppleRoot(
         skillsOpen,
         assistantCatalog,
         snapshot.conversation.assistantId,
+        activeWorkspaceId,
+        workspaceFileStore,
         snapshot.isGenerating,
         activeSearchTools,
         mcpCatalog,
     ) {
         if (!snapshot.isGenerating) {
             val config = snapshot.conversation.config
+            val assistant = activeAssistant
             val baseTools = buildList {
                 if (config?.webSearchEnabled == true) addAll(activeSearchTools)
                 if (config?.agentModeEnabled == true) {
@@ -600,8 +623,8 @@ fun RikkaHubAppleRoot(
                         emptyList()
                     }
                     addAll(AgentSkillTools.create(selectedSkills))
+                    if (activeWorkspaceId != null) addAll(WorkspaceFileTools.create(workspaceFileStore))
                 }
-                val assistant = assistantCatalog.entries[snapshot.conversation.assistantId]?.assistant
                 val memoryEnabled = assistant?.get("enableMemory")
                     ?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
                 if (memoryEnabled) {
@@ -979,6 +1002,7 @@ fun RikkaHubAppleRoot(
                         }
                         AssistantProfilesPanel(
                             repository = assistantRepository,
+                            credentialVault = credentialVault,
                             availableMcpServers = mcpCatalog.assistantOptions().map { AssistantMcpServerOption(it.id, it.name) },
                             availableSkills = installedAssistantSkills,
                             modifier = Modifier.weight(1f),
@@ -1363,6 +1387,10 @@ fun RikkaHubAppleRoot(
         }
     }
 }
+
+private fun isSafeWorkspaceId(value: String): Boolean =
+    value.isNotBlank() && value.length <= 128 && value != "." && value != ".." &&
+        '/' !in value && WorkspaceFileTools.isSafeRelativePath(value)
 
 private fun ProviderProtocol.displayLabel() = when (this) {
     ProviderProtocol.OPENAI -> "OpenAI Compatible"

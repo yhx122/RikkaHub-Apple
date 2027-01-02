@@ -1,0 +1,109 @@
+package me.rerere.rikkahub.shared.core.workspace
+
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.reinterpret
+import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSFileHandle
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSize
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeDirectory
+import platform.Foundation.NSFileTypeSymbolicLink
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSURL
+import platform.Foundation.NSUserDomainMask
+
+/** Read-only workspace in this app's Application Support directory. */
+@OptIn(ExperimentalForeignApi::class)
+class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
+    private val fileManager = NSFileManager.defaultManager
+    private val supportRoot = (NSSearchPathForDirectoriesInDomains(
+        NSApplicationSupportDirectory,
+        NSUserDomainMask,
+        true,
+    ).firstOrNull() as? String) ?: error("Application Support directory is unavailable")
+    private val workspaceContainer = "$supportRoot/RikkaHub/Workspace"
+    private val root: String
+
+    init {
+        require(workspaceId.isNotBlank() && WorkspaceFileTools.isSafeRelativePath(workspaceId) && '/' !in workspaceId) {
+            "Invalid workspace id"
+        }
+        createDirectory("$supportRoot/RikkaHub")
+        createDirectory(workspaceContainer)
+        root = "$workspaceContainer/$workspaceId"
+        createDirectory(root)
+        resolve("")
+    }
+
+    override suspend fun list(relativeDirectory: String): List<WorkspaceFileEntry> {
+        val directory = resolve(relativeDirectory)
+        require(isDirectory(directory)) { "Workspace path is not a directory" }
+        val names = fileManager.contentsOfDirectoryAtPath(directory, error = null) as? List<*> ?: emptyList<Any>()
+        return names.asSequence().mapNotNull { it as? String }
+            .filter { name -> runCatching { resolve(join(relativeDirectory, name)) }.isSuccess }
+            .take(WorkspaceFileTools.MAX_ENTRIES + 1)
+            .map { name ->
+                val path = resolve(join(relativeDirectory, name))
+                val directoryEntry = isDirectory(path)
+                val size = (fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileSize) as? Number)?.toLong() ?: 0L
+                WorkspaceFileEntry(name, join(relativeDirectory, name), directoryEntry, if (directoryEntry) 0 else size)
+            }.toList()
+    }
+
+    override suspend fun readText(relativePath: String, maxChars: Int): String {
+        require(maxChars in 1..WorkspaceFileTools.MAX_READ_CHARS)
+        val path = resolve(relativePath)
+        require(!isDirectory(path)) { "Workspace path is not a file" }
+        val handle = NSFileHandle.fileHandleForReadingAtPath(path) ?: error("Could not open workspace file")
+        val bytes = try {
+            handle.readDataOfLength((maxChars.toULong() * 4uL + 4uL))
+        } finally {
+            handle.closeFile()
+        }
+        val raw = if (bytes.length == 0uL) ByteArray(0) else bytes.bytes?.reinterpret<ByteVar>()?.readBytes(bytes.length.toInt())
+            ?: error("Could not read workspace file")
+        val text = raw.decodeToString(throwOnInvalidSequence = false)
+        return text.take(maxChars + 1)
+    }
+
+    private fun resolve(relativePath: String): String {
+        require(WorkspaceFileTools.isSafeRelativePath(relativePath)) { "Invalid workspace path" }
+        var current = root
+        checkNotSymlink(current)
+        if (relativePath.isNotEmpty()) {
+            relativePath.split('/').forEach { segment ->
+                current = "$current/$segment"
+                checkNotSymlink(current)
+            }
+        }
+        val canonicalRoot = NSURL.fileURLWithPath(root).URLByResolvingSymlinksInPath.path ?: error("Invalid workspace root")
+        val canonicalCandidate = NSURL.fileURLWithPath(current).URLByResolvingSymlinksInPath.path ?: error("Invalid workspace path")
+        require(canonicalCandidate == canonicalRoot || canonicalCandidate.startsWith("$canonicalRoot/")) { "Workspace path escapes root" }
+        return current
+    }
+
+    private fun checkNotSymlink(path: String) {
+        if (!fileManager.fileExistsAtPath(path)) return
+        val type = fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) as? String
+        require(type != NSFileTypeSymbolicLink) { "Workspace symlinks are not allowed" }
+    }
+
+    private fun isDirectory(path: String): Boolean =
+        (fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) as? String) == NSFileTypeDirectory
+
+    private fun createDirectory(path: String) {
+        if (fileManager.fileExistsAtPath(path)) {
+            checkNotSymlink(path)
+            return
+        }
+        check(fileManager.createDirectoryAtPath(path, withIntermediateDirectories = true, attributes = null, error = null)) {
+            "Could not create app-private workspace"
+        }
+        checkNotSymlink(path)
+    }
+
+    private fun join(directory: String, name: String): String = if (directory.isEmpty()) name else "$directory/$name"
+}

@@ -39,6 +39,76 @@ import kotlin.test.assertTrue
 
 class ProfileChatTransportTest {
     @Test
+    fun assistantVaultHeadersReachTheActualProviderRequest() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "assistant-header-provider",
+            name = "Header Provider",
+            baseUrl = "https://api.test/v1",
+            modelId = "model",
+            customHeaderNames = listOf("X-Tenant"),
+        )
+        var tenantHeader: String? = null
+        val client = HttpClient(MockEngine { request ->
+            tenantHeader = request.headers["X-Tenant"]
+            respond(ByteReadChannel("data: [DONE]\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = ProfileChatTransport(
+                client,
+                RecordingVault(mapOf((profile.id to "header:X-Tenant") to "model-tenant-secret")),
+                loadAssistantHeaders = { assistantId ->
+                    assertEquals("assistant-with-secret", assistantId)
+                    listOf("X-Tenant" to "assistant-tenant-secret")
+                },
+            ) { ProviderProfileCatalog(listOf(profile), profile.id) }
+            val conversation = ChatConversation(
+                "assistant-header-chat", "assistant-with-secret", createdAtEpochMillis = 1,
+                config = ConversationConfig(providerId = profile.id),
+            )
+
+            transport.stream(conversation, emptyList()).toList()
+
+            assertEquals("model-tenant-secret", tenantHeader)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
+    fun nativeProviderHeaderOverridesSameAssistantHeaderAndIsSentOnce() = runTest {
+        val profile = OpenAiCompatibleProfile(
+            id = "assistant-header-native-provider",
+            name = "Native Header Provider",
+            baseUrl = "https://api.test",
+            modelId = "model",
+            customHeaderNames = listOf("X-Tenant"),
+            protocol = ProviderProtocol.ANTHROPIC,
+        )
+        var tenantHeaders: List<String>? = null
+        val client = HttpClient(MockEngine { request ->
+            tenantHeaders = request.headers.getAll("X-Tenant")
+            respond(ByteReadChannel("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n".encodeToByteArray()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream"))
+        })
+        try {
+            val transport = ProfileChatTransport(
+                client,
+                RecordingVault(mapOf((profile.id to "header:X-Tenant") to "model-tenant-secret")),
+                loadAssistantHeaders = { listOf("X-Tenant" to "assistant-tenant-secret") },
+            ) { ProviderProfileCatalog(listOf(profile), profile.id) }
+            val conversation = ChatConversation(
+                "native-assistant-header-chat", "assistant-with-secret", createdAtEpochMillis = 1,
+                config = ConversationConfig(providerId = profile.id),
+            )
+
+            transport.stream(conversation, emptyList()).toList()
+
+            assertEquals(listOf("model-tenant-secret"), tenantHeaders)
+        } finally {
+            client.close()
+        }
+    }
+
+    @Test
     fun openAiResponsesProfileUsesResponsesSseEndpointForConversation() = runTest {
         val profile = OpenAiCompatibleProfile(
             id = "responses-provider",

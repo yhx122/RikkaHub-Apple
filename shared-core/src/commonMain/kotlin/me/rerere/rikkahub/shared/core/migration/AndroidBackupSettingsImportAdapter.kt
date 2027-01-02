@@ -14,6 +14,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.assistant.AssistantConfigSnapshot
+import me.rerere.rikkahub.shared.core.assistant.AssistantCustomHeader
+import me.rerere.rikkahub.shared.core.assistant.AssistantHeaderCredentialStore
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileRepository
 import me.rerere.rikkahub.shared.core.assistant.AssistantProfileStore
 import me.rerere.rikkahub.shared.core.provider.OpenAiCompatibleProfile
@@ -93,6 +95,7 @@ object AndroidBackupSettingsImportAdapter {
 
         val importedAssistantRows = (sourceDocument.fields["assistants"] as? JsonArray).orEmpty()
         val importedSnapshots = linkedMapOf<String, AssistantConfigSnapshot>()
+        val assistantCredentialCandidates = mutableListOf<AndroidBackupSettingCredential>()
         importedAssistantRows.forEachIndexed { index, element ->
             val assistant = element as? JsonObject
             val id = (assistant?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -100,22 +103,30 @@ object AndroidBackupSettingsImportAdapter {
                 issues += "Assistant entry $index has no valid string ID and was skipped."
             } else if (currentAssistants.entries.keys.any { it.equals(id, ignoreCase = true) }) {
                 issues += "Assistant $id already exists and was kept unchanged."
-            } else if ((assistant["customHeaders"] as? JsonArray).orEmpty().any { header ->
-                    val value = (header as? JsonObject)?.string("value")
-                    !value.isNullOrBlank()
-                }
-            ) {
-                issues += "Assistant $id contains custom header values that have no Apple assistant-vault mapping; the assistant was skipped to avoid storing credentials in preferences."
             } else {
+                val headers = parseAssistantHeaders(assistant["customHeaders"])
+                if (headers == null) {
+                    issues += "Assistant $id contains malformed or duplicate custom headers and was skipped."
+                    return@forEachIndexed
+                }
                 val snapshotRaw = buildJsonObject {
-                    put("assistant", assistant)
+                    put("assistant", assistant.withRedactedCustomHeaders())
                     put("conversationConfig", JsonNull)
                 }
                 val snapshot = runCatching { AssistantConfigSnapshot.decode(snapshotRaw.toString()) }.getOrNull()
                 if (snapshot == null) issues += "Assistant $id could not be validated and was skipped."
                 else if (importedSnapshots.keys.any { it.equals(id, ignoreCase = true) }) {
                     issues += "Backup contains duplicate assistant ID $id; the duplicate entry was skipped."
-                } else importedSnapshots[id] = snapshot
+                } else {
+                    importedSnapshots[id] = snapshot
+                    headers.filter { it.value.isNotBlank() }.forEach { header ->
+                        assistantCredentialCandidates += AndroidBackupSettingCredential(
+                            id,
+                            AssistantHeaderCredentialStore.credentialName(header.name),
+                            header.value,
+                        )
+                    }
+                }
             }
         }
         val finalAssistantIds = currentAssistants.orderedAssistantIds + importedSnapshots.keys
@@ -293,7 +304,7 @@ object AndroidBackupSettingsImportAdapter {
                     credentialName.equals(mcpCredential.credentialName, ignoreCase = true)
             }
         }
-        val mergedCredentials = credentialCandidates.values + mcpCredentialCandidates
+        val mergedCredentials = assistantCredentialCandidates + credentialCandidates.values + mcpCredentialCandidates
         val preferences = JsonObject(sourceDocument.fields.filterKeys { it in stablePreferenceKeys })
         if (preferences.isNotEmpty()) {
             issues += "Compatible non-secret preferences were mapped, but this shared module has no portable settings store; the host must persist the returned preference payload."
@@ -361,6 +372,18 @@ object AndroidBackupSettingsImportAdapter {
                 rollbackFailed = false,
             )
         }
+        val newlyImportedAssistantIds = assistantIds(plan.assistantCatalogJson) - assistantIds(plan.baseAssistantStoreJson)
+        val orphanedAssistantCredential = plan.credentials.firstOrNull { credential ->
+            credential.profileId in newlyImportedAssistantIds &&
+                credential.credentialName.startsWith(ASSISTANT_HEADER_CREDENTIAL_PREFIX) &&
+                vault.getSecret(credential.profileId, credential.credentialName) != null
+        }
+        if (orphanedAssistantCredential != null) {
+            return AndroidBackupSettingsApplyResult.Failed(
+                "An assistant header credential already exists for an ID in this backup; nothing was overwritten. Review the assistant catalog before importing.",
+                rollbackFailed = false,
+            )
+        }
         val previousAssistantJson = assistantStore.read()
         val previousProviderJson = providerStore.read()
         val previousAssistantCount = previousAssistantJson?.let(::assistantCount) ?: 0
@@ -385,7 +408,7 @@ object AndroidBackupSettingsImportAdapter {
             attemptedSecrets += credential
             if (!vault.setSecret(credential.profileId, credential.credentialName, credential.value)) {
                 return AndroidBackupSettingsApplyResult.Failed(
-                    "CredentialVault refused a provider credential; catalogues were not changed.",
+                    "CredentialVault refused an imported credential; catalogues were not changed.",
                     rollbackFailed = restoreSecrets(),
                 )
             }
@@ -503,6 +526,39 @@ object AndroidBackupSettingsImportAdapter {
         (Json.parseToJsonElement(serialized).jsonObject["assistantIds"] as? JsonArray)?.size ?: 0
     }.getOrDefault(0)
 
+    private fun assistantIds(serialized: String?): Set<String> = runCatching {
+        val root = Json.parseToJsonElement(serialized ?: return@runCatching emptySet()).jsonObject
+        (root["assistantIds"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun parseAssistantHeaders(element: JsonElement?): List<AssistantCustomHeader>? {
+        if (element == null || element === JsonNull) return emptyList()
+        val headers = element as? JsonArray ?: return null
+        val parsed = headers.map { value ->
+            val header = value as? JsonObject ?: return null
+            val name = header.string("name")?.takeIf { AssistantHeaderCredentialStore.isValidHeaderName(it) } ?: return null
+            val rawValue = header["value"]
+            val contents = when {
+                rawValue == null || rawValue === JsonNull -> ""
+                (rawValue as? JsonPrimitive)?.isString == true -> rawValue.content
+                else -> return null
+            }
+            AssistantCustomHeader(name, contents)
+        }
+        if (parsed.map { it.name.lowercase() }.distinct().size != parsed.size) return null
+        return parsed
+    }
+
+    private fun JsonObject.withRedactedCustomHeaders(): JsonObject {
+        if ("customHeaders" !in this) return this
+        val original = (this["customHeaders"] as? JsonArray).orEmpty()
+        val redacted = JsonArray(original.mapIndexed { index, element ->
+            val header = element as JsonObject
+            JsonObject(header + ("value" to JsonPrimitive("")))
+        })
+        return JsonObject(this + ("customHeaders" to redacted))
+    }
+
     private fun parseHeaders(element: JsonElement?): List<Pair<String, String>>? {
         if (element == null || element === JsonNull) return emptyList()
         val headers = element as? JsonArray ?: return null
@@ -565,6 +621,7 @@ object AndroidBackupSettingsImportAdapter {
 
     private const val EMPTY_PROVIDER_CATALOG = "{\"profiles\":[],\"activeProfileId\":null}"
     private const val EMPTY_ASSISTANT_CATALOG = "{\"assistantIds\":[],\"entries\":{}}"
+    private const val ASSISTANT_HEADER_CREDENTIAL_PREFIX = "assistant-header:"
     private val PROVIDER_FIELDS = setOf(
         "type", "id", "name", "baseUrl", "apiKey", "models", "customHeaders", "useResponseApi",
         "includeHistoryReasoning", "chatCompletionsPath", "responsesPath", "vertexAI", "useServiceAccount",

@@ -35,6 +35,8 @@ class ProfileChatTransport(
     private val loadMemoryContext: suspend (ChatConversation) -> String = { "" },
     /** Supplies the selected Assistant's linked Mode injections and Lorebooks. */
     private val loadPromptInjections: suspend (Set<String>, Set<String>) -> PromptInjectionCatalog = { _, _ -> PromptInjectionCatalog() },
+    /** Resolves assistant-scoped secret headers from the platform credential vault. */
+    private val loadAssistantHeaders: suspend (String) -> List<Pair<String, String>> = { emptyList() },
     private val catalog: () -> ProviderProfileCatalog,
 ) : ChatStreamTransport {
     private val oauthTokens = OAuthAccessTokenResolver(client, vault)
@@ -66,6 +68,11 @@ class ProfileChatTransport(
         } else PromptInjectionCatalog()
         val requestMessages = applyPromptInjections(conversation, withMemory, promptInjections)
         val tools = filterAssistantToolDefinitions(conversation, toolDefinitions(conversation, requestMessages))
+        val assistantHeaders = loadAssistantHeaders(conversation.assistantId)
+        val profileHeaders = profile.customHeaderNames.mapNotNull { name ->
+            vault.getSecret(profile.id, "header:$name")?.let { name to it }
+        }
+        val requestHeaders = mergeRequestHeaders(assistantHeaders, profileHeaders).toMap()
         val oauthToken = if (profile.oauth != null) {
             oauthTokens.resolve(profile.id, profile.oauth)
         } else null
@@ -84,6 +91,7 @@ class ProfileChatTransport(
                 oauthAccessToken = token,
                 imageResolver = imageResolver,
                 documentResolver = documentResolver,
+                additionalHeaders = assistantHeaders,
                 customBody = mergeCustomRequestBody(conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()), profile.customBody),
             ).stream(conversation, requestMessages)
             ProviderProtocol.OPENAI, ProviderProtocol.OPENAI_RESPONSES -> {
@@ -98,9 +106,7 @@ class ProfileChatTransport(
                     reasoningLevel = conversation.config?.effectiveReasoningLevel ?: ReasoningLevel.AUTO,
                     includeUsage = true,
                     tools = tools,
-                    headers = profile.customHeaderNames.mapNotNull { name ->
-                        vault.getSecret(profile.id, "header:$name")?.let { name to it }
-                    }.toMap(),
+                    headers = requestHeaders,
                     customBody = mergeCustomRequestBody(conversation.config?.customBody ?: kotlinx.serialization.json.JsonObject(emptyMap()), profile.customBody),
                 )
                 if (profile.protocol == ProviderProtocol.OPENAI_RESPONSES) openAiResponses.stream(request) else openAi.stream(request)
