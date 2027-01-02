@@ -31,7 +31,7 @@ class ProviderModelDiscoveryPanelTest {
     }
 
     @Test
-    fun freshAttemptClearsStaleModelsFilterAndPriorFailureBeforeLoading() {
+    fun freshAttemptClearsStaleModelsAndPriorFailureButKeepsModelFilter() {
         val original = ProviderModelDiscoveryUiState(
             models = listOf(DiscoveredModel("old-model")),
             isLoading = false,
@@ -46,7 +46,7 @@ class ProviderModelDiscoveryPanelTest {
         assertEquals(true, loading.isLoading)
         assertEquals(false, loading.hasLoaded)
         assertEquals(null, loading.errorMessage)
-        assertEquals("", loading.filterQuery)
+        assertEquals("stale query", loading.filterQuery)
     }
 
     @Test

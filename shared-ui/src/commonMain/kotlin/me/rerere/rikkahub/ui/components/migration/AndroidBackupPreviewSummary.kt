@@ -2,8 +2,10 @@ package me.rerere.rikkahub.ui.components.migration
 
 import me.rerere.rikkahub.shared.core.migration.AndroidBackupSettingsDocument
 import me.rerere.rikkahub.shared.core.migration.AndroidFullBackupArchive
+import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -15,6 +17,8 @@ data class AndroidBackupPreviewSummary(
     val hasWal: Boolean,
     val attachmentFileCount: Int,
     val ignoredEntryCount: Int,
+    /** Folder names recovered from the decoded Room rows and retained in conversation metadata. */
+    val importedFolderNames: List<String> = emptyList(),
 )
 
 fun summarizeAndroidFullBackup(
@@ -28,6 +32,22 @@ fun summarizeAndroidFullBackup(
     attachmentFileCount = backup.files.size,
     ignoredEntryCount = backup.ignoredEntryNames.size,
 )
+
+/** Names only; folder metadata remains in the imported raw payload for lossless round-tripping. */
+fun summarizeAndroidFolderNames(conversations: List<ChatConversation>): List<String> =
+    conversations.asSequence()
+        .flatMap { conversation ->
+            val folders = conversation.androidRawPayload?.row?.unknownFields?.get("androidConversationFolders") as? JsonArray
+            folders.orEmpty().asSequence()
+        }
+        .mapNotNull { folder ->
+            val value = (folder as? JsonObject)?.get("name") as? JsonPrimitive
+            value?.content?.trim()?.takeIf(String::isNotBlank)
+        }
+        .distinct()
+        .sorted()
+        .take(MAX_PREVIEWED_ANDROID_FOLDERS)
+        .toList()
 
 /** Displays only non-secret model-selection preferences that the importer can safely retain. */
 fun androidBackupModelPreferencePreview(preferences: Map<String, JsonElement>): List<String> {
@@ -56,6 +76,7 @@ fun androidBackupModelPreferencePreview(preferences: Map<String, JsonElement>): 
 }
 
 private const val MAX_PREFERENCE_PREVIEW_VALUE_CHARS = 160
+private const val MAX_PREVIEWED_ANDROID_FOLDERS = 20
 
 /** Keeps both format checks visible when the selected ZIP cannot be reviewed or imported. */
 fun capsuleArchiveImportFailure(capsuleIssues: List<String>, androidBackupIssues: List<String>): String = buildString {

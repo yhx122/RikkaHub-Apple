@@ -11,13 +11,12 @@ internal data class ProviderModelDiscoveryUiState(
     val filterQuery: String = "",
 )
 
-/** Starting a fresh request discards stale model choices and any old filter/error. */
+/** Refreshing results clears stale choices and errors while preserving the user's model filter. */
 internal fun ProviderModelDiscoveryUiState.beginAttempt(): ProviderModelDiscoveryUiState = copy(
     models = emptyList(),
     isLoading = true,
     hasLoaded = false,
     errorMessage = null,
-    filterQuery = "",
 )
 
 internal fun ProviderModelDiscoveryUiState.succeeded(

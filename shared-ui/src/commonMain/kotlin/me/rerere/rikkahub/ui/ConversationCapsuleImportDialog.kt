@@ -62,6 +62,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.rerere.rikkahub.ui.components.migration.CapsuleArchivePickerButton
 import me.rerere.rikkahub.ui.components.migration.AndroidBackupPreviewSummary
+import me.rerere.rikkahub.ui.components.migration.summarizeAndroidFolderNames
 import me.rerere.rikkahub.ui.components.migration.PickedCapsuleArchive
 import me.rerere.rikkahub.ui.components.migration.capsuleConversationIsSelectable
 import me.rerere.rikkahub.ui.components.migration.selectableCapsuleReviewKeys
@@ -204,9 +205,11 @@ internal fun ConversationCapsuleImportDialog(
                                                                     conversation = item.conversation, stagedFiles = item.stagedFiles,
                                                                 )
                                                             }.let { imports ->
+                                                                val folderNames = summarizeAndroidFolderNames(prepared.conversations.map { it.conversation })
                                                                 listOf(CapsuleReviewItem(
                                                                     key = nextReviewKey++, archiveName = archive.displayName,
-                                                                    conversation = null, stagedFiles = null, androidBackupPreview = preview,
+                                                                    conversation = null, stagedFiles = null,
+                                                                    androidBackupPreview = preview.copy(importedFolderNames = folderNames),
                                                                     androidSettingsPlan = settingsPlan,
                                                                     androidMemoryFiles = memoryFiles,
                                                                 )) + imports
@@ -422,6 +425,9 @@ internal fun ConversationCapsuleImportDialog(
                                         Text("识别的设置项 ${preview.recognizedSettingsCount} 个，未知设置项 ${preview.unknownSettingsCount} 个")
                                         Text("数据库 ${preview.databaseSizeBytes?.let { "$it bytes" } ?: "未包含"} · WAL ${if (preview.hasWal) "已包含" else "未包含"}")
                                         Text("应用文件 ${preview.attachmentFileCount} 个 · 忽略条目 ${preview.ignoredEntryCount} 个")
+                                        if (preview.importedFolderNames.isNotEmpty()) {
+                                            Text("恢复的 Android 文件夹（元数据保留）：${preview.importedFolderNames.joinToString("、")}")
+                                        }
                                         Text(
                                             "数据库以只读方式解析；选中的会话及引用附件会在确认后导入。助手与兼容 Provider 可单独确认导入。",
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,

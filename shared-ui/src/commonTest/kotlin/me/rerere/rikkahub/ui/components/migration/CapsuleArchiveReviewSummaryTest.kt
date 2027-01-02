@@ -1,10 +1,15 @@
 package me.rerere.rikkahub.ui.components.migration
 
+import me.rerere.rikkahub.shared.core.chat.AndroidConversationRawPayload
+import me.rerere.rikkahub.shared.core.chat.AndroidConversationRowPayload
 import me.rerere.rikkahub.shared.core.chat.ChatConversation
 import me.rerere.rikkahub.shared.core.chat.ChatMessage
 import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.chat.ChatRole
 import me.rerere.rikkahub.shared.core.chat.MessageNode
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import me.rerere.rikkahub.shared.core.migration.ConversationCapsuleStagedFiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +17,35 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CapsuleArchiveReviewSummaryTest {
+    @Test
+    fun androidFolderPreviewDeduplicatesAndSortsPreservedNames() {
+        fun conversation(id: String, names: List<String>) = ChatConversation(
+            id = id,
+            assistantId = "assistant",
+            createdAtEpochMillis = 1,
+            androidRawPayload = AndroidConversationRawPayload(
+                row = AndroidConversationRowPayload(
+                    id = id, assistantId = "assistant", title = "", legacyNodesJson = "[]",
+                    createAtEpochMillis = 1, updateAtEpochMillis = 1, chatSuggestionsJson = "[]",
+                    isPinned = false, customSystemPrompt = "", modeInjectionIdsJson = "[]", lorebookIdsJson = "[]",
+                    workspaceCwd = "", folderId = "", configJson = "{}", preview = "",
+                    unknownFields = buildJsonObject {
+                        put("androidConversationFolders", buildJsonArray {
+                            names.forEach { name -> add(buildJsonObject { put("name", name) }) }
+                        })
+                    },
+                ),
+                nodes = emptyList(),
+            ),
+        )
+
+        assertEquals(
+            listOf("Archive", "Research"),
+            summarizeAndroidFolderNames(listOf(conversation("c1", listOf("Research", "Archive")), conversation("c2", listOf("Research")))),
+        )
+        assertEquals(emptyList(), summarizeAndroidFolderNames(listOf(ChatConversation("plain", "assistant", createdAtEpochMillis = 1))))
+    }
+
     @Test
     fun reviewCountsIncludeEveryMessageAlternativeAndStagedAttachment() {
         val conversation = ChatConversation(
