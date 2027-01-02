@@ -22,6 +22,8 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.dataWithBytes
 import platform.Foundation.fileHandleForReadingAtPath
+import platform.Foundation.readDataOfLength
+import platform.Foundation.closeFile
 import platform.posix.rename
 
 /** App-private workspace in Application Support. */
