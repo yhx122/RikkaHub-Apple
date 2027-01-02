@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.components.skills
 
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
+import me.rerere.rikkahub.shared.core.skills.IndexedSkill
 
 /** User-facing errors for durable Skills catalog operations. */
 internal fun skillRepositoryFailureMessage(result: SkillRepositoryResult): String? =
@@ -22,3 +23,35 @@ internal fun skillToggleAccessibilityLabel(name: String, enabled: Boolean): Stri
 
 internal fun skillToggleAccessibilityState(enabled: Boolean): String =
     if (enabled) "已启用" else "已停用"
+
+internal data class SkillBulkRemovalOutcome(
+    val latestSkills: List<IndexedSkill>?,
+    val removedNames: Set<String>,
+    val failedNames: Set<String>,
+)
+
+/** Attempts every selected removal and keeps failed names available for a retry. */
+internal suspend fun removeSkillsInOrder(
+    names: List<String>,
+    remove: suspend (String) -> SkillRepositoryResult,
+): SkillBulkRemovalOutcome {
+    var latestSkills: List<IndexedSkill>? = null
+    val removed = linkedSetOf<String>()
+    val failed = linkedSetOf<String>()
+    names.distinct().forEach { name ->
+        when (val result = remove(name)) {
+            is SkillRepositoryResult.Success -> {
+                latestSkills = result.skills
+                removed += name
+            }
+            is SkillRepositoryResult.Failure -> failed += name
+        }
+    }
+    return SkillBulkRemovalOutcome(latestSkills, removed, failed)
+}
+
+internal fun skillBulkRemovalMessage(outcome: SkillBulkRemovalOutcome): String = when {
+    outcome.removedNames.isEmpty() -> "所选技能未移除，请重试。"
+    outcome.failedNames.isEmpty() -> "已移除 ${outcome.removedNames.size} 个技能。"
+    else -> "已移除 ${outcome.removedNames.size} 个技能；${outcome.failedNames.size} 个未能移除，仍保留在列表中。"
+}

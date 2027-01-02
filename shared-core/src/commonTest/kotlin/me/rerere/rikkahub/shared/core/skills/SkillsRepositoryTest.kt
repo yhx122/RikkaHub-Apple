@@ -4,6 +4,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class SkillsRepositoryTest {
     @Test
@@ -156,6 +157,21 @@ class SkillsRepositoryTest {
         assertEquals(true, assertIs<SkillRepositoryResult.Success>(repo.setEnabled("translate", true)).skills.single().enabled)
         assertEquals(false, assertIs<SkillRepositoryResult.Success>(repo.setEnabled("translate", false)).skills.single().enabled)
         assertEquals(emptyList(), assertIs<SkillRepositoryResult.Success>(repo.delete("translate")).skills)
+    }
+
+    @Test
+    fun enablementAndDeleteSurviveRepositoryRecreation() = runTest {
+        val store = MemoryStore()
+        val firstRepository = SkillsRepository(store)
+        assertIs<SkillRepositoryResult.Success>(firstRepository.install(skill("portable")))
+        assertIs<SkillRepositoryResult.Success>(firstRepository.setEnabled("portable", true))
+
+        val reloaded = SkillsRepository(store)
+        assertTrue(assertIs<SkillRepositoryResult.Success>(reloaded.load()).skills.single().enabled)
+        assertIs<SkillRepositoryResult.Success>(reloaded.delete("portable"))
+
+        val afterDelete = SkillsRepository(store)
+        assertEquals(emptyList(), assertIs<SkillRepositoryResult.Success>(afterDelete.load()).skills)
     }
 
     @Test

@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 import me.rerere.rikkahub.shared.core.skills.StoredSkill
 import me.rerere.rikkahub.shared.core.skills.SkillRepositoryResult
 
@@ -41,6 +42,31 @@ class SkillsProfilesPanelStateTest {
         assertEquals("停用技能 research", skillToggleAccessibilityLabel("research", enabled = true))
         assertEquals("已启用", skillToggleAccessibilityState(enabled = true))
         assertEquals("已停用", skillToggleAccessibilityState(enabled = false))
+    }
+
+    @Test
+    fun bulkRemovalAttemptsEachUniqueSkillAndLeavesFailuresSelectedForRetry() = runTest {
+        val calls = mutableListOf<String>()
+        val outcome = removeSkillsInOrder(listOf("alpha", "beta", "alpha", "gamma")) { name ->
+            calls += name
+            if (name == "beta") SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+            else SkillRepositoryResult.Success(emptyList())
+        }
+
+        assertEquals(listOf("alpha", "beta", "gamma"), calls)
+        assertEquals(setOf("alpha", "gamma"), outcome.removedNames)
+        assertEquals(setOf("beta"), outcome.failedNames)
+        assertEquals("已移除 2 个技能；1 个未能移除，仍保留在列表中。", skillBulkRemovalMessage(outcome))
+    }
+
+    @Test
+    fun bulkRemovalReportsWhenNothingCouldBeRemoved() = runTest {
+        val outcome = removeSkillsInOrder(listOf("alpha")) {
+            SkillRepositoryResult.Failure(SkillRepositoryResult.Reason.PERSISTENCE_FAILED)
+        }
+
+        assertEquals("所选技能未移除，请重试。", skillBulkRemovalMessage(outcome))
+        assertEquals(setOf("alpha"), outcome.failedNames)
     }
 
     @Test
