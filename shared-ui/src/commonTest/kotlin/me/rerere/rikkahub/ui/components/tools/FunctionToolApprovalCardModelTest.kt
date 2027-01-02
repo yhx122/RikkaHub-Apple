@@ -73,4 +73,25 @@ class FunctionToolApprovalCardModelTest {
         assertEquals("已批准 · 执行中", model.statusLabel)
         assertEquals(null, model.readableOutput)
     }
+
+    @Test
+    fun interruptedToolExplainsAmbiguousResultWithoutShowingProtocolJson() {
+        val model = FunctionToolApprovalCardModel.from(
+            ChatPart.Tool(
+                callId = "call-interrupted",
+                name = "filesystem.write",
+                inputJson = "{}",
+                output = "{\"error\":\"tool_execution_interrupted\",\"message\":\"The tool may have completed. It was not automatically repeated.\"}",
+                approval = ToolApproval.APPROVED,
+            ),
+            isGenerating = false,
+        )
+
+        assertEquals("执行中断 · 结果不确定", model.statusLabel)
+        assertEquals("恢复状态", model.outputLabel)
+        assertTrue(model.readableOutput.orEmpty().contains("操作可能已经完成"))
+        assertTrue(model.readableOutput.orEmpty().contains("没有自动重试"))
+        assertFalse(model.readableOutput.orEmpty().contains("tool_execution_interrupted"))
+        assertFalse(model.showDecisionButtons)
+    }
 }

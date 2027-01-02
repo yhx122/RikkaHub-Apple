@@ -114,7 +114,7 @@ class StreamingChatSession(
         }
         val restoredToolRounds = conversation.nodes.takeWhile { it.id != nodeId }.count { node ->
             node.selected?.parts?.any { it is ChatPart.Tool } == true
-        }
+        } + 1 // The persisted assistant batch being restored already consumed one round.
         val batch = PendingToolBatch(
             nodeId = nodeId,
             assistant = assistant,

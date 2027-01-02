@@ -174,6 +174,64 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun restoredToolBatchCountsTowardConfiguredRoundLimit() = runTest {
+        var followupToolExecutions = 0
+        var providerTurns = 0
+        val conversation = ChatConversation(
+            id = "restored-round-limit",
+            assistantId = "assistant",
+            nodes = listOf(
+                MessageNode("previous-round", listOf(ChatMessage(
+                    "previous-assistant",
+                    ChatRole.ASSISTANT,
+                    listOf(ChatPart.Tool("previous-call", "previous", "{}", output = "{}", approval = ToolApproval.AUTO)),
+                    1,
+                ))),
+                MessageNode("interrupted-round", listOf(ChatMessage(
+                    "interrupted-assistant",
+                    ChatRole.ASSISTANT,
+                    listOf(ChatPart.Tool(
+                        "interrupted-call",
+                        "interrupted",
+                        "{}",
+                        output = "{\"error\":\"tool_execution_interrupted\",\"message\":\"The tool may have completed. It was not automatically repeated.\"}",
+                        approval = ToolApproval.APPROVED,
+                    )),
+                    2,
+                ))),
+            ),
+            createdAtEpochMillis = 1,
+        )
+        val registry = FunctionToolRegistry(
+            listOf(
+                RegisteredFunctionTool(OpenAiToolDefinition("interrupted", "Interrupted", "{}")) {
+                    error("An uncertain side effect must not run again")
+                },
+                RegisteredFunctionTool(OpenAiToolDefinition("followup", "Follow up", "{}")) {
+                    followupToolExecutions++
+                    JsonObject(emptyMap())
+                },
+            ),
+        )
+        val session = StreamingChatSession(
+            initialConversation = conversation,
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, _ ->
+                providerTurns++
+                flow { emit(ChatStreamEvent.ToolCallDelta(0, "followup-call", "followup", "{}")) }
+            },
+            toolRegistry = registry,
+            maxToolRounds = 2,
+        )
+
+        runCurrent()
+
+        assertEquals(1, providerTurns)
+        assertEquals(0, followupToolExecutions)
+        assertEquals("The tool execution limit was reached.", session.snapshot.value.errorMessage)
+    }
+
+    @Test
     fun persistedPendingToolCallKeepsApprovalEvenWhenCurrentRegistryWouldAutoExecute() = runTest {
         var executions = 0
         val conversation = ChatConversation(
