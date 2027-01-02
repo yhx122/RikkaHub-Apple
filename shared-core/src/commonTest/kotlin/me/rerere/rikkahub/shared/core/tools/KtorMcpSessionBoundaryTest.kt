@@ -157,6 +157,40 @@ class KtorMcpSessionBoundaryTest {
     }
 
     @Test
+    fun removingReachableServerPublishesUnreachableRevisionAndCanReconnectWhenRestored() = runTest {
+        var config: McpHttpServer? = McpHttpServer("https://mcp.test/rpc")
+        var initializations = 0
+        val client = HttpClient(MockEngine { request ->
+            val body = (request.body as TextContent).text
+            val id = Json.parseToJsonElement(body).jsonObject["id"]
+            when {
+                body.contains("\"method\":\"initialize\"") -> {
+                    initializations++
+                    respond("""{"jsonrpc":"2.0","id":$id,"result":{}}""")
+                }
+                body.contains("notifications/initialized") -> respond("")
+                body.contains("tools/list") -> respond("""{"jsonrpc":"2.0","id":$id,"result":{"tools":[]}}""")
+                else -> error("Unexpected MCP request")
+            }
+        })
+        val boundary = KtorMcpSessionBoundary(client, { config })
+
+        assertTrue(boundary.listTools("server").isEmpty())
+        val reachableRevision = boundary.toolCatalogRevision.value
+        config = null
+
+        assertFailsWith<McpProtocolException> { boundary.listTools("server") }
+        val removedRevision = boundary.toolCatalogRevision.value
+        assertTrue(removedRevision > reachableRevision)
+
+        config = McpHttpServer("https://mcp.test/rpc")
+        assertTrue(boundary.listTools("server").isEmpty())
+        assertTrue(boundary.toolCatalogRevision.value > removedRevision)
+        assertEquals(2, initializations)
+        client.close()
+    }
+
+    @Test
     fun disconnectClosesLegacySseSessionAndReopensOnNextUse() = runTest {
         var sseOpens = 0
         val client = HttpClient(MockEngine { request ->

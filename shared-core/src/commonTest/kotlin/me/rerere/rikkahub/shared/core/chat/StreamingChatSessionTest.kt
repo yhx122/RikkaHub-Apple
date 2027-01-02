@@ -1136,6 +1136,49 @@ class StreamingChatSessionTest {
     }
 
     @Test
+    fun duplicateProviderCallIdsGetDistinctRejectionResultsAndCanRecover() = runTest {
+        var executions = 0
+        var turns = 0
+        val registry = FunctionToolRegistry(
+            listOf(RegisteredFunctionTool(OpenAiToolDefinition("echo", "Echo", "{}")) {
+                executions++
+                JsonObject(emptyMap())
+            }),
+        )
+        val session = StreamingChatSession(
+            initialConversation = ChatConversation("duplicate-call-id", "assistant", createdAtEpochMillis = 1),
+            scope = backgroundScope,
+            transport = ChatStreamTransport { _, messages ->
+                turns++
+                flow {
+                    if (turns == 1) {
+                        emit(ChatStreamEvent.ToolCallDelta(0, "reused-call", "echo", "{}"))
+                        emit(ChatStreamEvent.ToolCallDelta(1, "reused-call", "echo", "{}"))
+                    } else {
+                        val results = messages.filter { it.role == ChatRole.TOOL }
+                        assertEquals(2, results.size)
+                        assertEquals(2, results.map { it.toolCallId }.toSet().size)
+                        assertTrue(results.all { it.textContent() == "{\"error\":\"tool_not_executed\"}" })
+                        emit(ChatStreamEvent.TextDelta("The invalid tool batch was rejected."))
+                    }
+                }
+            },
+            toolRegistry = registry,
+        )
+
+        session.send(listOf(ChatPart.Text("run")))!!.join()
+
+        val tools = session.snapshot.value.conversation.selectedMessages.flatMap(ChatMessage::parts)
+            .filterIsInstance<ChatPart.Tool>()
+        assertEquals(0, executions)
+        assertEquals(2, turns)
+        assertEquals(2, tools.size)
+        assertEquals(2, tools.map { it.callId }.toSet().size)
+        assertTrue(tools.all { it.approval == ToolApproval.DENIED })
+        assertEquals("The invalid tool batch was rejected.", session.snapshot.value.conversation.selectedMessages.last().textContent())
+    }
+
+    @Test
     fun oversizedStreamedToolArgumentsAreRejectedWithoutCallingHandler() = runTest {
         val chunk = "x".repeat(70 * 1024)
         var handlerCalls = 0

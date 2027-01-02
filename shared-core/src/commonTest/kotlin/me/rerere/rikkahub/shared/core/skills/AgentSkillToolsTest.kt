@@ -165,6 +165,15 @@ class AgentSkillToolsTest {
         assertEquals("references/rubric.md", loaded["path"]?.jsonPrimitive?.content)
         assertEquals("Use primary sources.", loaded["instructions"]?.jsonPrimitive?.content)
 
+        // Android resolves a conventional Markdown link such as
+        // `[rubric](./references/rubric.md)` relative to the skill directory.
+        val dottedRelativeLink = tool.execute(buildJsonObject {
+            put("name", "research")
+            put("path", "./references/rubric.md")
+        })
+        assertEquals("references/rubric.md", dottedRelativeLink["path"]?.jsonPrimitive?.content)
+        assertEquals("Use primary sources.", dottedRelativeLink["instructions"]?.jsonPrimitive?.content)
+
         listOf("../outside", "/absolute", "missing.md").forEach { path ->
             val result = tool.execute(buildJsonObject { put("name", "research"); put("path", path) })
             assertTrue(result["error"] != null)

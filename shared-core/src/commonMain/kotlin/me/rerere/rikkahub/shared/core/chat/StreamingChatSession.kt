@@ -625,13 +625,16 @@ class StreamingChatSession(
                 }
                 val duplicateIds = bufferedCalls.map { it.first }.groupingBy { it.callId }.eachCount()
                     .filter { (id, count) -> id.isNotBlank() && count > 1 }.keys
-                val plans = bufferedCalls.map { (call, buffered) ->
+                val plans = bufferedCalls.mapIndexed { index, (call, buffered) ->
                     when {
                         buffered.callIdTooLarge -> ToolExecutionPlan.Rejected(call.copy(callId = ""), ToolExecutionProblem.INVALID_CALL_ID)
                         buffered.nameTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
                         buffered.callIdConflicted -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
                         buffered.argumentsTooLarge -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_ARGUMENTS)
-                        call.callId in duplicateIds -> ToolExecutionPlan.Rejected(call, ToolExecutionProblem.INVALID_CALL_ID)
+                        call.callId in duplicateIds -> ToolExecutionPlan.Rejected(
+                            call.copy(callId = duplicateRejectedCallId(index, call.callId)),
+                            ToolExecutionProblem.INVALID_CALL_ID,
+                        )
                         conversation.config?.webSearchEnabled != true &&
                             call.name in setOf(SearchFunctionTools.SEARCH_WEB, SearchFunctionTools.SCRAPE_WEB) ->
                             ToolExecutionPlan.Rejected(call, ToolExecutionProblem.UNKNOWN_TOOL)
@@ -789,6 +792,10 @@ class StreamingChatSession(
         .filter { it.problem == ToolExecutionProblem.UNKNOWN_TOOL }
         .filter { it.call.output == null }
         .mapTo(mutableSetOf()) { it.call.callId }
+
+    /** Invalid duplicate provider IDs still need distinct transcript result IDs for recovery. */
+    private fun duplicateRejectedCallId(index: Int, originalId: String): String =
+        "invalid-call-$index-${originalId.hashCode().toString(16)}"
 
     private suspend fun executeToolPlan(
         registry: FunctionToolRegistry,

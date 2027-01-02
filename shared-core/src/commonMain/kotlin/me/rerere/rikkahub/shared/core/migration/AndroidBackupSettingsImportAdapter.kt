@@ -76,7 +76,7 @@ object AndroidBackupSettingsImportAdapter {
         "fastModelReasoningLevel", "memoryModelId", "memoryModelReasoningLevel", "imageGenerationModelId",
         "translateModeId", "ocrModelId", "ocrPrompt", "enableAutoTitle", "titlePrompt", "enableSuggestion",
         "suggestionPrompt", "enableAutoCompress", "autoCompressThreshold", "translatePrompt",
-        "translateTargetLanguage", "translateThinkingBudget", "quickMessages",
+        "translateTargetLanguage", "translateThinkingBudget", "quickMessages", "defaultTTSPlaybackSpeed",
     )
 
     fun prepare(

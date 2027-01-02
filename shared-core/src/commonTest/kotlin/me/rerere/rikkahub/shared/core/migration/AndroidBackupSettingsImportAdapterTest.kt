@@ -71,7 +71,7 @@ class AndroidBackupSettingsImportAdapterTest {
                     "assistantId":"11111111-1111-1111-1111-111111111111",
                     "assistants":[{"id":"11111111-1111-1111-1111-111111111111","name":"Writer","enabledSkills":["research"],"futureField":{"keep":true}}],
                     "providers":[{"type":"openai","id":"22222222-2222-2222-2222-222222222222","name":"Work","baseUrl":"https://example.test/v1","apiKey":"provider-secret","futureProvider":{"keep":true,"nested":{"hint":"retain","token":"drop-provider-token"}},"models":[{"id":"33333333-3333-3333-3333-333333333333","modelId":"model-v1","displayName":"Model","futureModel":{"keep":"yes","apiKey":"drop-model-key"}}],"customHeaders":[{"name":"Authorization","value":"Bearer header-secret"}]}],
-                    "dynamicColor":false,"themeId":"night","ocrPrompt":"Read all visible text","webServerAccessPassword":"must-not-import"
+                    "dynamicColor":false,"themeId":"night","ocrPrompt":"Read all visible text","defaultTTSPlaybackSpeed":1.25,"webServerAccessPassword":"must-not-import"
                 }""".encodeToByteArray(),
             ),
             assistantStore = assistants,
@@ -80,8 +80,9 @@ class AndroidBackupSettingsImportAdapterTest {
 
         assertEquals(1, plan.providerCatalog.profiles.size)
         assertEquals(setOf("Authorization"), plan.providerCatalog.profiles.single().customHeaderNames.toSet())
-        assertEquals(setOf("dynamicColor", "themeId", "ocrPrompt"), plan.preferences.values.keys)
+        assertEquals(setOf("dynamicColor", "themeId", "ocrPrompt", "defaultTTSPlaybackSpeed"), plan.preferences.values.keys)
         assertEquals("Read all visible text", plan.preferences.values.getValue("ocrPrompt").jsonPrimitive.content)
+        assertEquals("1.25", plan.preferences.values.getValue("defaultTTSPlaybackSpeed").jsonPrimitive.content)
         assertFalse(plan.preferences.values.toString().contains("must-not-import"))
         assertFalse(plan.toString().contains("provider-secret"))
         assertFalse(plan.toString().contains("header-secret"))

@@ -96,8 +96,13 @@ object AgentSkillTools {
                 val body = if (path.isNullOrBlank()) {
                     extractInstructions(skill.content)
                 } else {
-                    if (!SkillPackageValidator.isSafeRelativePath(path)) return@RegisteredFunctionTool skillError("invalid_resource_path")
-                    if (path.equals("SKILL.md", ignoreCase = true)) {
+                    // Android resolves relative skill links against the skill directory, so
+                    // the common Markdown form `./references/file.md` is equivalent to
+                    // `references/file.md`. Normalize only harmless dot segments; `..`,
+                    // empty segments, absolute paths and platform separators remain rejected.
+                    val normalizedPath = normalizeResourcePath(path)
+                        ?: return@RegisteredFunctionTool skillError("invalid_resource_path")
+                    if (normalizedPath.equals("SKILL.md", ignoreCase = true)) {
                         resolvedPath = "SKILL.md"
                         skill.content
                     } else {
@@ -106,7 +111,7 @@ object AgentSkillTools {
                         // or interpreting it as a filesystem path.
                         val resource = skill.resources.entries.firstOrNull { (storedPath, _) ->
                             SkillPackageValidator.isSafeRelativePath(storedPath) &&
-                                (storedPath == path || storedPath.escapeXml() == path)
+                                (storedPath == normalizedPath || storedPath.escapeXml() == normalizedPath)
                         } ?: return@RegisteredFunctionTool skillError("resource_unavailable")
                         resolvedPath = resource.key
                         resource.value
@@ -125,6 +130,12 @@ object AgentSkillTools {
     }
 
     private fun skillError(code: String) = buildJsonObject { put("error", code) }
+
+    private fun normalizeResourcePath(path: String): String? {
+        if (path.startsWith('/') || '\\' in path) return null
+        val normalized = path.split('/').filterNot { it == "." }.joinToString("/")
+        return normalized.takeIf(SkillPackageValidator::isSafeRelativePath)
+    }
 
     private fun selectedEnabled(skills: List<IndexedSkill>): List<IndexedSkill> = skills
         .asSequence()

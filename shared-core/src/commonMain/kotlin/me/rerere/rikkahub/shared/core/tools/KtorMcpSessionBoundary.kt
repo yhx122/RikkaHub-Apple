@@ -417,6 +417,10 @@ class KtorMcpSessionBoundary(
         require(serverId.isNotBlank()) { "MCP server ID is required" }
         val config = resolveServer(serverId) ?: run {
             discardSession(serverId)
+            // The server may have been removed from settings while its session was
+            // previously reachable. Publish the transition even though no new session
+            // can be created, so chat registries drop its stale tool definitions.
+            markUnreachable(serverId)
             throw McpProtocolException("MCP server is not configured")
         }
         val existing = sessions[serverId]
