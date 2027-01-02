@@ -83,7 +83,7 @@ fun ImportedOriginalConversationCapsule.toChatConversation(): ChatConversation {
         systemPrompt = source.customSystemPrompt,
         folderId = source.folderId.takeIf(String::isNotBlank)?.let { folderId ->
             androidConversationFolderRows(source.unknownFields).firstOrNull {
-                it.id.equals(folderId, ignoreCase = true) && it.assistantId == source.assistantId
+                it.id.equals(folderId, ignoreCase = true) && it.assistantId.equals(source.assistantId, ignoreCase = true)
             }?.id
         },
         androidRawPayload = rawPayload,

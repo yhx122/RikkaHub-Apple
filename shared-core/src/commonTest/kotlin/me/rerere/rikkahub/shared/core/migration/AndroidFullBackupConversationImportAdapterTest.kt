@@ -100,7 +100,7 @@ class AndroidFullBackupConversationImportAdapterTest {
         val mapped = AndroidFullBackupRoomRowsMapper.map(
             conversations = listOf(row().copy(folderId = folderId.uppercase())),
             messageNodes = emptyList(),
-            folders = listOf(AndroidFullBackupFolderRow(folderId, assistantId, "Research", 0, 1)),
+            folders = listOf(AndroidFullBackupFolderRow(folderId, assistantId.uppercase(), "Research", 0, 1)),
         )!!.single()
         val prepared = AndroidFullBackupConversationImportAdapter.prepare(
             rows = listOf(mapped),
