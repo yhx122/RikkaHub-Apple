@@ -38,6 +38,7 @@ import me.rerere.rikkahub.shared.core.tools.McpRemoteResource
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceTemplate
 import me.rerere.rikkahub.shared.core.tools.rasterImageDataUri
+import me.rerere.rikkahub.shared.core.chat.ChatPart
 
 @Composable
 internal fun McpResourceBrowserDialog(
@@ -46,6 +47,7 @@ internal fun McpResourceBrowserDialog(
     onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>,
     onUseText: ((String) -> Unit)? = null,
+    onUseImage: ((ChatPart.Image) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var resources by remember(server.id) { mutableStateOf<List<McpRemoteResource>?>(null) }
@@ -264,6 +266,7 @@ internal fun McpResourceBrowserDialog(
                         if (content.hasBlob) {
                             val imageDataUri = content.rasterImageDataUri()
                             if (imageDataUri != null) {
+                                val chatImage = remember(imageDataUri) { mcpResourceImageForChat(content) }
                                 TextButton(
                                     onClick = {
                                         clipboard.setText(AnnotatedString(imageDataUri))
@@ -272,6 +275,17 @@ internal fun McpResourceBrowserDialog(
                                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                 ) {
                                     Text(if (copiedImageResourceUri == content.uri) "已复制图片数据 URI" else "复制图片数据 URI")
+                                }
+                                if (chatImage != null && onUseImage != null) {
+                                    TextButton(
+                                        onClick = {
+                                            onUseImage(chatImage)
+                                            insertedResourceUri = content.uri
+                                        },
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    ) {
+                                        Text(if (insertedResourceUri == content.uri) "已插入图片" else "插入图片到聊天")
+                                    }
                                 }
                             } else {
                                 Text(

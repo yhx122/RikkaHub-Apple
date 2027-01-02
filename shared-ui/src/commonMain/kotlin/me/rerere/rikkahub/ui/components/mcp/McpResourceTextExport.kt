@@ -1,6 +1,16 @@
 package me.rerere.rikkahub.ui.components.mcp
 
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
+import me.rerere.rikkahub.shared.core.chat.ChatPart
+import me.rerere.rikkahub.shared.core.attachments.decodeChatImageDataUri
+import me.rerere.rikkahub.shared.core.tools.rasterImageDataUri
+
+/** Converts only bounded MCP raster data supported by chat previews into a chat attachment. */
+internal fun mcpResourceImageForChat(content: McpRemoteResourceContent): ChatPart.Image? {
+    val dataUri = content.rasterImageDataUri() ?: return null
+    val decoded = decodeChatImageDataUri(dataUri) ?: return null
+    return ChatPart.Image(dataUri, decoded.mimeType)
+}
 
 /** Joins textual MCP resource blocks and bounds text copied or inserted into chat drafts. */
 internal fun mcpResourceTextForDraft(

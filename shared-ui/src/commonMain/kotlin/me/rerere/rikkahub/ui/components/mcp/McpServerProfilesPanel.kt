@@ -44,6 +44,7 @@ import me.rerere.rikkahub.shared.core.tools.McpRemotePromptResult
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResource
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceContent
 import me.rerere.rikkahub.shared.core.tools.McpRemoteResourceTemplate
+import me.rerere.rikkahub.shared.core.chat.ChatPart
 import me.rerere.rikkahub.shared.core.tools.McpServerCredentialNames
 import me.rerere.rikkahub.shared.core.tools.McpAuthorizationChallengeRegistry
 import me.rerere.rikkahub.shared.core.security.CredentialVault
@@ -70,6 +71,7 @@ fun McpServerProfilesPanel(
     onListResourceTemplates: (suspend (AndroidMcpServerConfigRecord) -> List<McpRemoteResourceTemplate>)? = null,
     onReadResource: (suspend (AndroidMcpServerConfigRecord, String) -> List<McpRemoteResourceContent>)? = null,
     onResourceSelected: ((String) -> Unit)? = null,
+    onResourceImageSelected: ((ChatPart.Image) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -441,6 +443,7 @@ fun McpServerProfilesPanel(
                 onListResourceTemplates = onListResourceTemplates,
                 onReadResource = readResource,
                 onUseText = onResourceSelected,
+                onUseImage = onResourceImageSelected,
                 onDismiss = { resourceServer = null },
             )
         } else {

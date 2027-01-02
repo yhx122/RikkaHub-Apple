@@ -1180,6 +1180,7 @@ fun RikkaHubAppleRoot(
                             onListResourceTemplates = { server -> mcpBoundary.listResourceTemplates(server.id) },
                             onReadResource = { server, uri -> mcpBoundary.readResource(server.id, uri) },
                             onResourceSelected = { draft -> updateDraft(library.activeId, draft) },
+                            onResourceImageSelected = { image -> pendingMcpPromptImages = pendingMcpPromptImages + image },
                             modifier = Modifier.weight(1f),
                         )
                     }
