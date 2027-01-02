@@ -42,10 +42,10 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
         require(workspaceId.isNotBlank() && WorkspaceFileTools.isSafeRelativePath(workspaceId) && '/' !in workspaceId) {
             "Invalid workspace id"
         }
-        createDirectory("$supportRoot/RikkaHub")
-        createDirectory(workspaceContainer)
+        ensureDirectoryExists("$supportRoot/RikkaHub")
+        ensureDirectoryExists(workspaceContainer)
         root = "$workspaceContainer/$workspaceId"
-        createDirectory(root)
+        ensureDirectoryExists(root)
         resolve("")
     }
 
@@ -148,7 +148,7 @@ class AppleAppWorkspaceFileStore(workspaceId: String) : WorkspaceFileStore {
     private fun isDirectory(path: String): Boolean =
         (fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) as? String) == NSFileTypeDirectory
 
-    private fun createDirectory(path: String) {
+    private fun ensureDirectoryExists(path: String) {
         if (fileManager.fileExistsAtPath(path)) {
             checkNotSymlink(path)
             return
