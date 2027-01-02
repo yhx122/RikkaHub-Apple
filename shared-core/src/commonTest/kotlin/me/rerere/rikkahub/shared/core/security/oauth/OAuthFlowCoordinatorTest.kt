@@ -17,6 +17,138 @@ import kotlin.test.assertTrue
 
 class OAuthFlowCoordinatorTest {
     @Test
+    fun pendingPkceSessionCanBeRestoredAfterProcessDeathAndConsumedOnce() = runTest {
+        var requests = 0
+        var saves = 0
+        var now = 10_000L
+        val store = InMemoryPendingOAuthStore()
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val coordinator = coordinator(client) { _, _ -> saves++; true }
+            val originalRegistry = OAuthPendingSessionRegistry(
+                nowMillis = { now },
+                pendingSessionStore = store,
+                recoveryCoordinator = coordinator,
+            )
+            val session = coordinator.begin(request().copy(clientSecret = "private-client-secret"))
+            assertTrue(originalRegistry.register(session))
+            assertTrue(store.payload!!.contains("private-client-secret"))
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+
+            // A new registry models a process relaunch while the system browser is active.
+            val relaunchedRegistry = OAuthPendingSessionRegistry(
+                nowMillis = { now },
+                pendingSessionStore = store,
+                recoveryCoordinator = coordinator,
+            )
+            assertTrue(relaunchedRegistry.hasPendingSession)
+            assertEquals(
+                OAuthFlowResult.Stored,
+                relaunchedRegistry.deliver("app://callback/path?code=auth-code&state=$state"),
+            )
+            assertEquals(null, store.payload)
+            assertEquals(OAuthFlowResult.InvalidCallback, relaunchedRegistry.deliver("app://callback/path?code=auth-code&state=$state"))
+            assertEquals(1, requests)
+            assertEquals(1, saves)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun coldStartMalformedCallbackConsumesPersistedSessionBeforeValidation() = runTest {
+        var requests = 0
+        var now = 20_000L
+        val store = InMemoryPendingOAuthStore()
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val coordinator = coordinator(client) { _, _ -> true }
+            val session = coordinator.begin(request())
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+            val initial = OAuthPendingSessionRegistry(nowMillis = { now }, pendingSessionStore = store, recoveryCoordinator = coordinator)
+            assertTrue(initial.register(session))
+            val relaunched = OAuthPendingSessionRegistry(nowMillis = { now }, pendingSessionStore = store, recoveryCoordinator = coordinator)
+
+            assertEquals(OAuthFlowResult.InvalidCallback, relaunched.deliver("not a uri"))
+            assertEquals(null, store.payload)
+            assertEquals(OAuthFlowResult.InvalidCallback, relaunched.deliver("app://callback/path?code=auth-code&state=$state"))
+            assertEquals(0, requests)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun pendingSessionIsNotRegisteredWhenSecurePersistenceFails() = runTest {
+        val store = InMemoryPendingOAuthStore(saveSucceeds = false)
+        val client = HttpClient(MockEngine {
+            error("No callback should be exchanged")
+        })
+        try {
+            val coordinator = coordinator(client) { _, _ -> true }
+            val registry = OAuthPendingSessionRegistry(pendingSessionStore = store, recoveryCoordinator = coordinator)
+            assertFalse(registry.register(coordinator.begin(request())))
+            assertFalse(registry.hasPendingSession)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun coldStartExpiredSessionIsDeletedWithoutExchange() = runTest {
+        var now = 100L
+        var requests = 0
+        val store = InMemoryPendingOAuthStore()
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("""{"access_token":"access"}""", headers = headersOf("Content-Type", "application/json"))
+        })
+        try {
+            val coordinator = coordinator(client) { _, _ -> true }
+            val initial = OAuthPendingSessionRegistry(
+                nowMillis = { now }, pendingSessionLifetimeMillis = 50,
+                pendingSessionStore = store, recoveryCoordinator = coordinator,
+            )
+            val session = coordinator.begin(request())
+            val state = Url(session.authorizationUrl).parameters["state"]!!
+            assertTrue(initial.register(session))
+            now = 150
+            val relaunched = OAuthPendingSessionRegistry(
+                nowMillis = { now }, pendingSessionLifetimeMillis = 50,
+                pendingSessionStore = store, recoveryCoordinator = coordinator,
+            )
+            assertEquals(OAuthFlowResult.InvalidCallback, relaunched.deliver("app://callback/path?code=auth-code&state=$state"))
+            assertEquals(null, store.payload)
+            assertEquals(0, requests)
+        } finally { client.close() }
+    }
+
+    @Test
+    fun coldStartPendingSessionCanBeCancelledAndCleared() = runTest {
+        var now = 30_000L
+        val store = InMemoryPendingOAuthStore()
+        val client = HttpClient(MockEngine { error("No callback should be exchanged") })
+        try {
+            val coordinator = coordinator(client) { _, _ -> true }
+            val initial = OAuthPendingSessionRegistry(
+                nowMillis = { now },
+                pendingSessionStore = store,
+                recoveryCoordinator = coordinator,
+            )
+            assertTrue(initial.register(coordinator.begin(request())))
+
+            val relaunched = OAuthPendingSessionRegistry(
+                nowMillis = { now },
+                pendingSessionStore = store,
+                recoveryCoordinator = coordinator,
+            )
+            assertTrue(relaunched.cancel())
+            assertFalse(relaunched.hasPendingSession)
+            assertEquals(OAuthFlowResult.Cancelled, relaunched.lastResult.value)
+        } finally { client.close() }
+    }
+
+    @Test
     fun pendingRegistryExpiresAbandonedTransactionsBeforeDeliveringCallback() = runTest {
         var now = 100L
         var requests = 0
@@ -212,5 +344,25 @@ class OAuthFlowCoordinatorTest {
         private var counter = 0
         override fun secureRandomBytes(size: Int): ByteArray = ByteArray(size) { (it + counter++).toByte() }
         override fun sha256(data: ByteArray): ByteArray = ByteArray(32) { 7 }
+    }
+
+    private class InMemoryPendingOAuthStore(private val saveSucceeds: Boolean = true) : OAuthPendingSessionStore {
+        var payload: String? = null
+            private set
+
+        override fun save(payload: String): Boolean {
+            if (!saveSucceeds) return false
+            this.payload = payload
+            return true
+        }
+
+        override fun consume(): String? = payload.also { payload = null }
+
+        override fun clear(): Boolean {
+            payload = null
+            return true
+        }
+
+        override fun hasPending(): Boolean = payload != null
     }
 }

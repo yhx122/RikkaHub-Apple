@@ -165,6 +165,7 @@ import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowRequest
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthFlowResult
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthHttpClient
 import me.rerere.rikkahub.shared.core.security.oauth.OAuthPendingSessionRegistry
+import me.rerere.rikkahub.shared.core.security.oauth.OAuthPendingSessionStore
 import me.rerere.rikkahub.shared.core.security.oauth.platformOAuthPkceCrypto
 import me.rerere.rikkahub.ui.components.ui.CardGroup
 import me.rerere.rikkahub.ui.components.attachments.AttachmentPickerButton
@@ -235,6 +236,7 @@ fun RikkaHubAppleRoot(
     credentialVault: CredentialVault,
     providerProfileStore: ProviderProfileStore,
     conversationSnapshotStore: ConversationSnapshotStore,
+    pendingOAuthSessionStore: OAuthPendingSessionStore,
 ) {
     var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
     val latexRendering = rememberLatexRenderingSetting()
@@ -286,6 +288,15 @@ fun RikkaHubAppleRoot(
     var saving by remember { mutableStateOf(false) }
     val client = remember { me.rerere.rikkahub.shared.core.provider.createPlatformChatHttpClient() }
     DisposableEffect(client) { onDispose { client.close() } }
+    val oauthRegistry = OAuthPendingSessionRegistry.shared
+    val oauthCoordinator = remember(client, credentialVault) {
+        OAuthFlowCoordinator(
+            platformOAuthPkceCrypto,
+            OAuthHttpClient(client),
+            OAuthCredentialVaultStore(credentialVault),
+        )
+    }
+    oauthRegistry.configureRecovery(pendingOAuthSessionStore, oauthCoordinator)
     val scope = rememberCoroutineScope()
     var exaCredentialRevision by remember(credentialVault) { mutableStateOf(0) }
     val searchPreferenceStore = rememberPlatformStringPreferenceStore()
@@ -1374,7 +1385,7 @@ fun RikkaHubAppleRoot(
                                 latexEnabled = latexRendering.enabled,
                                 onLatexToggle = latexRendering.onEnabledChange,
                             )
-                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
+                            ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxHeight(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
                     }
@@ -1389,7 +1400,7 @@ fun RikkaHubAppleRoot(
                         }
                         if (providerPanelOpen) {
                             Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
-                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
+                                ProviderPanel(catalog, activeProfileId, profileRepository, credentialVault, client, oauthRegistry, oauthCoordinator, searchPreferenceStore, jinaSearchUrl, jinaScrapeUrl, profileLoad.isFailure, !snapshot.isGenerating && !profileLoad.isFailure, onSelect = selectProfile, onSaved = saveCatalog, onSearchCredentialChanged = { exaCredentialRevision++ }, onSearchProviderSelected = { preferredSearchProviderId = it })
                             }
                         }
                         ChatPanel(Modifier.weight(1f).fillMaxWidth(), profile, snapshot, session, library.active.draftText, conversationLoadFailed, persistenceFailed, saving, latexRendering.enabled, library.active.androidRawPayload != null, updateDraft, updateReasoningLevel, onNewConversation = createNewConversation, onHistory = { historyOpen = true }, onFavorites = { favoritesOpen = true }, onImportCapsule = { capsuleImportOpen = true }, onExportCapsule = { capsuleExportOpen = true }, onAssistants = { assistantSettingsOpen = true }, onMcpServers = { mcpServersOpen = true }, onSkills = { skillsOpen = true }, onMemory = { memoryOpen = true }, onForkMessage = forkMessage, onSetNodeFavorite = setNodeFavorite, pendingScrollTarget = pendingChatScrollTarget, onScrollTargetConsumed = { target -> if (pendingChatScrollTarget?.requestId == target.requestId) pendingChatScrollTarget = null }, onRecoverLegacyPrimary = recoverLegacyPrimary, conversationRecoveryFailed = conversationRecoveryFailed)
@@ -1440,6 +1451,8 @@ private fun ProviderPanel(
     repository: ProviderProfileRepository,
     vault: CredentialVault,
     client: HttpClient,
+    oauthRegistry: OAuthPendingSessionRegistry,
+    oauthCoordinator: OAuthFlowCoordinator,
     searchPreferenceStore: StringPreferenceStore,
     configuredJinaSearchUrl: String,
     configuredJinaScrapeUrl: String,
@@ -1452,7 +1465,6 @@ private fun ProviderPanel(
 ) {
     val selected = catalog.profiles.firstOrNull { it.id == activeId }
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val oauthRegistry = OAuthPendingSessionRegistry.shared
     val oauthResult by oauthRegistry.lastResult.collectAsState()
     var protocol by remember(selected?.id) { mutableStateOf(selected?.protocol ?: ProviderProtocol.OPENAI) }
     var name by remember(selected?.id) { mutableStateOf(selected?.name.orEmpty()) }
@@ -1925,11 +1937,7 @@ private fun ProviderPanel(
                             val profile = selected ?: return@Button
                             val oauth = profile.oauth ?: return@Button
                             try {
-                                val flow = OAuthFlowCoordinator(
-                                    platformOAuthPkceCrypto,
-                                    OAuthHttpClient(client),
-                                    OAuthCredentialVaultStore(vault),
-                                ).begin(
+                                val flow = oauthCoordinator.begin(
                                     OAuthFlowRequest(
                                         providerId = profile.id,
                                         authorizationEndpoint = oauth.authorizationEndpoint,
@@ -1942,7 +1950,7 @@ private fun ProviderPanel(
                                         additionalParameters = oauth.authorizationParameters,
                                     ),
                                 )
-                                oauthRegistry.register(flow)
+                                check(oauthRegistry.register(flow)) { "无法安全保存待处理的授权事务。" }
                                 uriHandler.openUri(flow.authorizationUrl)
                                 oauthPending = true
                                 status = "已打开系统浏览器；完成授权后会自动保存令牌。"

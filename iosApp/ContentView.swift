@@ -7,7 +7,8 @@ struct ComposeRootView: UIViewControllerRepresentable {
         MainViewControllerKt.MainViewController(
             credentialVault: AppleKeychainCredentialVault(),
             providerProfileStore: AppleProviderProfileStore(),
-            conversationSnapshotStore: AppleConversationSnapshotStore()
+            conversationSnapshotStore: AppleConversationSnapshotStore(),
+            pendingOAuthSessionStore: AppleKeychainOAuthPendingSessionStore()
         )
     }
 
